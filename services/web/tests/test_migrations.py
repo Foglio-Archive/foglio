@@ -47,13 +47,32 @@ INDEXES = {
 # fmt: off
 # SQLite reflection drops DESC expressions, so these are checked by DDL text instead.
 DESC_INDEXES = {
-    "idx_email_otps_email_created": "(email, created_at DESC)",
-    "idx_records_watched": "(user_id, status, watched_date DESC, watched_at DESC, movie_id)",
-    "idx_records_bookmarked": "(user_id, status, bookmarked_at DESC)",
-    "idx_favorite_artists_user_added": "(user_id, added_at DESC)",
-    "idx_notifications_user_created": "(user_id, created_at DESC)",
-    "idx_notifications_user_read_created": "(user_id, read_at, created_at DESC)",
+    "idx_email_otps_email_created": (
+        "email_otps",
+        [("email", 0), ("created_at", 1)],
+    ),
+    "idx_records_watched": (
+        "user_movie_records",
+        [("user_id", 0), ("status", 0), ("watched_date", 1), ("watched_at", 1), ("movie_id", 0)],
+    ),
+    "idx_records_bookmarked": (
+        "user_movie_records",
+        [("user_id", 0), ("status", 0), ("bookmarked_at", 1)],
+    ),
+    "idx_favorite_artists_user_added": (
+        "favorite_artists",
+        [("user_id", 0), ("added_at", 1)],
+    ),
+    "idx_notifications_user_created": (
+        "notifications",
+        [("user_id", 0), ("created_at", 1)],
+    ),
+    "idx_notifications_user_read_created": (
+        "notifications",
+        [("user_id", 0), ("read_at", 0), ("created_at", 1)],
+    ),
 }
+"""index name -> (table, [(column, desc)] in key order); desc is PRAGMA index_xinfo's flag."""
 
 GENRE_IDS = {
     28, 12, 16, 35, 80, 99, 18, 10751, 14, 36,
@@ -102,6 +121,21 @@ def test_indexes_created(migrated_engine) -> None:
     with migrated_engine.connect() as conn:
         names = set(conn.scalars(text("SELECT name FROM sqlite_master WHERE type = 'index'")).all())
     assert INDEXES <= names
+
+
+@pytest.mark.parametrize("name", sorted(DESC_INDEXES))
+def test_desc_index_definition(migrated_engine, name) -> None:
+    table, expected = DESC_INDEXES[name]
+    with migrated_engine.connect() as conn:
+        actual_table = conn.scalar(
+            text("SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND name = :n"),
+            {"n": name},
+        )
+        # index_xinfo rows: (seqno, cid, name, desc, coll, key); key=1 are the indexed columns.
+        rows = conn.exec_driver_sql(f'PRAGMA index_xinfo("{name}")').all()
+    key_columns = [(r[2], r[3]) for r in sorted(rows) if r[5] == 1]
+    assert actual_table == table
+    assert key_columns == expected
 
 
 def test_genre_seed(migrated_engine) -> None:

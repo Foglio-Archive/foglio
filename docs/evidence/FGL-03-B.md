@@ -98,17 +98,17 @@
 |---|---|
 | `ruff check .` | All checks passed! |
 | `ruff format --check .` | 27 files already formatted |
-| `pytest -q` | **63 passed** |
+| `pytest -q` | **69 passed** (2026-12-10 Codex 검수 보완 후 재실행; 최초 커밋 `b838086` 시점 63건) |
 | `alembic upgrade head` | `Running upgrade -> 0001, initial schema and catalog seed` |
 | `alembic upgrade head` (재실행) | 적용할 Revision 없음 (no-op) |
 | `alembic current` | `0001 (head)` |
 | `alembic heads` | `0001 (head)` |
 
-### pytest 63건 (전부 통과)
+### pytest 69건 (전부 통과)
 
 | 파일 | 건수 | 검증 내용 |
 |---|---:|---|
-| `test_migrations.py` | 8 | 신규 DB에 테이블 15개, 인덱스 13개(DESC 컬럼 DDL 확인), 장르 19, OTT 8(빈 배열·NULL·0), upgrade 재실행 no-op, downgrade base → 재upgrade, 실패한 migration 전체 롤백, 모델과 migration 일치(compare_metadata) |
+| `test_migrations.py` | 14 | 신규 DB에 테이블 15개, 인덱스 13개 이름, DESC 인덱스 6개의 테이블·컬럼 순서·DESC 여부(`PRAGMA index_xinfo`), 장르 19, OTT 8(빈 배열·NULL·0), upgrade 재실행 no-op, downgrade base → 재upgrade, 실패한 migration 전체 롤백, 모델과 migration 일치(compare_metadata) |
 | `test_constraints.py` | 44 | 아래 표 |
 | `test_db_engine.py` | 4 | 파일 DB PRAGMA (1, 5000, wal), 메모리 DB (1, 5000, memory), 앱 엔진 PRAGMA, 세션 오류 시 rollback·close |
 | `test_health.py` | 4 | live 200, ready 200(DB·migration ok), migration 미완료 시 503, DB 장애 시 503 |
@@ -198,16 +198,50 @@ AI·Game의 Dockerfile, Health Check, Compose 설정은 변경하지 않았다 (
 
 ## 8. 발견된 문제와 해결
 
-1. **DESC 인덱스 6개가 autogenerate에서 누락** — SQLite가 DESC 인덱스 컬럼을 리플렉션하지 못해 Alembic이 건너뜀. Revision에 직접 추가하고, 테스트에서 실제 DDL 텍스트(`... created_at DESC)`)를 확인한다. 같은 이유로 `compare_metadata`가 이 6개를 삭제·재생성 쌍으로 잘못 보고하므로 일치 테스트에서 이 6개만 제외했다(원본 diff를 출력해 이 6개 외 차이가 없음을 확인).
+1. **DESC 인덱스 6개가 autogenerate에서 누락** — SQLite가 DESC 인덱스 컬럼을 리플렉션하지 못해 Alembic이 건너뜀. Revision에 직접 추가하고, `test_desc_index_definition`에서 `PRAGMA index_xinfo`로 실제 컬럼 구성·순서·DESC 여부를 확인한다(아래 §8-1 참고). 같은 이유로 `compare_metadata`가 이 6개를 삭제·재생성 쌍으로 잘못 보고하므로 일치 테스트에서 이 6개만 제외했다(원본 diff를 출력해 이 6개 외 차이가 없음을 확인).
 2. **migration이 non-transactional DDL로 동작** — sqlite3 드라이버의 legacy 모드는 DDL에 BEGIN을 생략해, 중간 실패 시 일부 테이블만 남을 수 있었다. 엔진이 BEGIN을 직접 발행하도록 바꾸고 `transactional_ddl=True` 설정. `users` 테이블을 미리 만들어 충돌시키는 테스트로 전체 롤백(`alembic_version`도 없음)을 확인.
 3. **prestart 로그가 사라짐** — Alembic `env.py`의 `fileConfig()`가 기존 로거를 비활성화하고 root 레벨을 WARN으로 바꿔, 성공 로그와 **실패 로그까지** 출력되지 않았다. `disable_existing_loggers=False` 및 prestart 로거 레벨 명시로 해결, 성공·실패 로그 모두 확인.
 4. **테스트 헬퍼가 `vars()`로 ORM 내부 상태까지 복사** — 키워드 인자 기반 헬퍼로 수정.
 5. Git Bash의 `/tmp` 경로를 Windows Python이 열지 못해 autogenerate가 실패 — 임시 DB를 Windows 경로로 지정해 해결 (코드 변경 없음).
 
+## 8-1. Codex 검수 보완 (2026-12-10)
+
+**지적 사항**: `test_indexes_created()`가 인덱스 이름의 존재 여부만 확인했다.
+
+**원인과 정정**: 최초 작업 때 DESC 검증 코드를 넣으려 했지만, `ruff format`이 대상 줄을 바꾼 뒤라 문자열 치환이 적용되지 않았다. 그런데도 이 문서의 최초 버전에는 "DESC 컬럼 DDL 확인"이라고 적었다. **커밋 `b838086` 시점에는 DESC 인덱스 정의를 검증하는 테스트가 없었다**는 점을 바로잡는다.
+
+**수정 내용** (`services/web/tests/test_migrations.py`):
+
+- `DESC_INDEXES`를 `인덱스 이름 → (테이블, [(컬럼, desc)] 키 순서)` 형태로 바꿨다.
+- `test_desc_index_definition`을 추가했다. 6개 인덱스 각각에 대해 `sqlite_master.tbl_name`으로 대상 테이블을 확인하고, `PRAGMA index_xinfo`의 key 컬럼(`key=1`)을 `seqno` 순으로 읽어 컬럼 이름·순서·DESC 플래그가 기대값과 정확히 일치하는지 검증한다.
+- 기존 `test_indexes_created`(13개 이름 확인)와 `compare_metadata` 제외 목록은 유지했다. ORM 모델과 Migration 스키마는 변경하지 않았다.
+
+**테스트가 실제로 잡아내는지 확인**: 임시 테스트 파일로 `idx_records_watched`를 (1) `watched_date`의 DESC 제거, (2) 컬럼 순서 변경, (3) `movie_id` 누락 버전으로 다시 만들었고, 세 경우 모두 `test_desc_index_definition`이 AssertionError로 실패했다. 임시 파일은 확인 후 삭제했고 커밋에 포함하지 않았다.
+
+**재검증** (`services/web`):
+
+| 명령 | 결과 |
+|---|---|
+| `ruff check .` | All checks passed! |
+| `ruff format --check .` | 27 files already formatted |
+| `pytest -q` | 69 passed |
+
+Docker·Alembic CLI 검증은 이번 수정(테스트 파일만 변경)과 무관해 다시 실행하지 않았다. §6~7의 결과는 `b838086` 기준이다.
+
 ## 9. 미완료 및 후속 확인 항목
 
+### 후속 구현 주의사항 (Codex 검수 반영)
+
+- **관람 등록 API의 `BEGIN IMMEDIATE` (FGL-07-B)**: `create_db_engine()`은 트랜잭션이 시작될 때마다 `begin` 이벤트에서 `BEGIN`을 직접 실행한다. 관람 등록에서 쓰기 잠금을 먼저 잡으려고 세션 안에서 `BEGIN IMMEDIATE`를 따로 실행하면, 이미 열린 트랜잭션 안에서 BEGIN이 한 번 더 실행되어 `cannot start a transaction within a transaction` 오류가 난다. 해당 연결·트랜잭션에서는 엔진이 `BEGIN` 대신 `BEGIN IMMEDIATE`를 실행하도록(예: 실행 옵션으로 `begin` 이벤트의 동작을 바꾸는 방식) 구현해 BEGIN이 중복 실행되지 않게 해야 한다.
+- **API 입력 자료형 검증**: SQLite는 컬럼 타입 친화성(affinity)에 따라 값을 바꿔 저장한다. 예를 들어 INTEGER 컬럼에 문자열 `'9'`이나 실수 `9.0`을 넣으면 정수 9로 바뀌어 `rating_half`의 `typeof = 'integer'` CHECK를 통과한다(4.5나 `'abc'`처럼 정수로 바뀌지 않는 값만 DB에서 거부된다). 별점(0.5 단위 숫자), 영화·장르·인물 ID(양의 정수), avatar_id 등은 Pydantic 모델에서 엄격한 자료형(예: `StrictInt`, 문자열 거부)으로 따로 검증해야 한다.
+- **후속 batch migration과 FK CASCADE**: 모든 연결이 `foreign_keys=ON`인 상태에서 batch mode가 부모 테이블(users, movies 등)을 재생성(새 테이블 생성 → 복사 → 기존 테이블 DROP)하면, DROP 시점에 `ON DELETE CASCADE` 자식 행(sessions, user_movie_records, movie_genres 등)이 삭제되거나 RESTRICT로 Migration이 실패할 수 있다. 부모 테이블을 바꾸는 Revision은 작성 전 DB를 백업하고, SQLite 공식 테이블 재생성 절차(`PRAGMA foreign_keys=OFF` → 재생성 → `PRAGMA foreign_key_check` → `foreign_keys=ON`)를 따르며, 테스트 DB에서 자식 행 보존을 검증한 뒤 적용한다. `PRAGMA foreign_keys`는 트랜잭션 안에서 바꿀 수 없으므로 Migration 트랜잭션 밖에서 처리하는 방법도 함께 설계해야 한다.
+
+위 앞의 두 항목은 임시 DB(저장소 밖)에서 직접 확인했다: `rating_half`에 `'9'`와 `9.0`을 넣으면 둘 다 `(9, 'integer')`로 저장되어 CHECK를 통과했고, 엔진 트랜잭션 안에서 `BEGIN IMMEDIATE`를 실행하면 `OperationalError: cannot start a transaction within a transaction`이 발생했다. 세 항목 모두 이번 작업에서는 구현하지 않았다.
+
+### 기타
+
+
 - **GitHub Actions 미실행**: 원격 push 후 PR을 열어야 `pr-check.yml`이 실행된다. 로컬에서는 같은 명령(ruff, pytest, docker build web)을 통과했다.
-- **이후 Revision의 batch migration과 FK**: 모든 연결에서 `foreign_keys=ON`이므로, 다른 테이블이 참조하는 테이블을 batch 모드로 재생성하는 향후 Revision은 CASCADE 자식 행이 삭제될 위험이 있다. 해당 Revision 작성 시 SQLite 공식 절차(FK 비활성화 후 재생성, `foreign_key_check`)를 따로 적용해야 한다. 이번 초기 Revision은 테이블 생성만 하므로 해당 없음.
 - **autogenerate 주의**: 향후 `alembic revision --autogenerate`는 DESC 인덱스 6개의 삭제·재생성을 잘못 제안한다. `migrations/env.py`에 주석으로 남겼으며, 생성된 Revision에서 해당 줄을 지워야 한다.
 - 닉네임 길이, 이메일 정규화, UUID·날짜 형식 등은 설계상 애플리케이션 검증 항목이라 DB 제약에 넣지 않았다 (FGL-04-B 이후).
 - 세션·OTP 만료 행 정리, DB 백업 절차는 이번 범위 밖.
