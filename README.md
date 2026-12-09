@@ -23,7 +23,7 @@
 | AI API | 8001 | 8000 | `/api/health/live`, `/api/health/ready` |
 | Game API | 8002 | 8000 | `/api/health/live`, `/api/health/ready` |
 
-백엔드 포트는 `127.0.0.1`에만 바인딩됩니다. Frontend는 서버 측에서만 `*_INTERNAL_URL`로 백엔드에 접근합니다.
+백엔드 포트는 `127.0.0.1`에만 바인딩됩니다. 브라우저는 같은 출처의 `/api/...`로 API를 부르고, 운영에서는 ALB가 각 백엔드로 나눠 보냅니다. Frontend 서버 측 코드는 `*_INTERNAL_URL`로 백엔드에 접근합니다. 로컬 rewrites는 실제 API를 연결하는 작업에서 추가합니다.
 
 ## 요구 사항
 

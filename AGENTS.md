@@ -12,7 +12,10 @@
 
 ## 서비스 경계
 
-- `frontend`: 브라우저에 노출되는 유일한 서비스. 백엔드는 서버 측 코드에서 `WEB_INTERNAL_URL`, `AI_INTERNAL_URL`, `GAME_INTERNAL_URL`로만 호출한다 (`frontend/lib/api/config.ts`).
+- `frontend`: 화면(`/`)을 내려 주는 서비스. API 경로는 노션 02, 03의 라우팅 계약을 따른다.
+  - 브라우저는 같은 출처의 상대 경로 `/api/...`로 API를 부른다. EKS에서는 ALB가 `/api/ai/*`를 AI, `/api/game/*`를 Game, 나머지 `/api/*`를 Web으로 보낸다.
+  - 로컬에는 ALB가 없으므로 `next.config.ts` rewrites로 같은 경로를 잇는다. 공개 API 경로만 허용 목록으로 연결하고 `/internal`, `/metrics`는 연결하지 않는다.
+  - 서버 컴포넌트와 Route Handler는 `WEB_INTERNAL_URL`, `AI_INTERNAL_URL`, `GAME_INTERNAL_URL`로 백엔드를 부른다 (`frontend/lib/api/config.ts`).
   - 내부 URL·비밀값을 `NEXT_PUBLIC_` 변수로 만들거나 클라이언트 컴포넌트에서 import하지 않는다.
 - `services/web`: 데이터베이스(SQLite)에 접근하는 **유일한** 서비스. 스키마 변경은 Alembic 마이그레이션으로만 한다.
 - `services/ai`: DB에 직접 접근하지 않는다. 필요한 데이터는 Web API를 통해 받는다. Bedrock 호출은 이 서비스에만 둔다.
