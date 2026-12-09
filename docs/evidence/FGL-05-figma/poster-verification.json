@@ -1,0 +1,102 @@
+[
+  {
+    "movie_id": 278,
+    "title": "쇼생크 탈출",
+    "poster_path": "/9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 496243,
+    "title": "기생충",
+    "poster_path": "/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 157336,
+    "title": "인터스텔라",
+    "poster_path": "/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 666277,
+    "title": "패스트 라이브즈",
+    "poster_path": "/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 693134,
+    "title": "듄: 파트 투",
+    "poster_path": "/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 120467,
+    "title": "그랜드 부다페스트 호텔",
+    "poster_path": "/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 49047,
+    "title": "그래비티",
+    "poster_path": "/kZ2nZw8D681aphje8NJi8EfbL1U.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/kZ2nZw8D681aphje8NJi8EfbL1U.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 27205,
+    "title": "인셉션",
+    "poster_path": "/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 329865,
+    "title": "컨택트",
+    "poster_path": "/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  },
+  {
+    "movie_id": 286217,
+    "title": "마션",
+    "poster_path": "/5BHuvQ6p9kfc091Z8RiFNhCwL4b.jpg",
+    "url": "https://image.tmdb.org/t/p/w500/5BHuvQ6p9kfc091Z8RiFNhCwL4b.jpg",
+    "http_status": 200,
+    "width": 500,
+    "height": 750,
+    "verification": "HTTP GET 후 작품 표지 직접 대조"
+  }
+]

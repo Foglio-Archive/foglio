@@ -1,0 +1,7 @@
+- navigation "주요 메뉴" [ref=f2e7] [box=375,37,231,23]:
+  - link "홈" [ref=f2e8] [cursor=pointer] [box=375,37,90,23]:
+    - /url: /
+  - link "탐색" [ref=f2e10] [cursor=pointer] [box=465,37,101,23]:
+    - /url: /search
+  - link "게임" [ref=f2e11] [cursor=pointer] [box=566,37,40,23]:
+    - /url: /quiz
