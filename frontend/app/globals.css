@@ -1,24 +1,30 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Figma 명세 2.1, 2.1.4 기준 디자인 토큰. 화면 코드에서 색상값을 직접 쓰지 않고 이 이름으로만 참조한다. */
+@theme {
+  --color-paper: #f7f1e8;
+  --color-accent: #801d38;
+  --color-accent-soft: #ead9da;
+  --color-ink: #211d1b;
+  --color-ink-muted: #716a65;
+  --color-line: #d8ccc3;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-}
+  --color-ticket-default: #f5ebdf;
+  --color-ticket-cream: #e8d5b5;
+  --color-ticket-rose: #d5a4a4;
+  --color-ticket-blue: #a8b9ce;
+  --color-ticket-burgundy: #a85b54;
+  --color-ticket-gold: #d9bd78;
+  --color-ticket-sage: #b9c4ad;
+  --color-ticket-brown: #c3a58b;
+  --color-ticket-charcoal: #41434a;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-ticket: "VT323", ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
 }
