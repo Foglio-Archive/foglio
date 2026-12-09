@@ -354,4 +354,13 @@ uid=10001(app) gid=999(app) groups=999(app)
 ## 17. 브랜치·커밋·Push 결과
 
 - 브랜치: `feat/FGL-05-tmdb` (기준 `origin/feat/FGL-04-auth` `8f41944`).
-- 커밋과 push 결과는 18장에 적는다.
+- 커밋 전 확인: `git status`(의도한 17개 파일만 스테이징), `git diff --cached --check`(통과), DB·.env·캐시·로그 파일 없음, 토큰 형태 문자열 없음.
+
+```
+$ git log --oneline -1
+d9df9f1 feat(tmdb): implement movie and people APIs (FGL-05)
+$ git push -u origin feat/FGL-05-tmdb
+ * [new branch]      feat/FGL-05-tmdb -> feat/FGL-05-tmdb
+```
+
+- 일반 push다. main 병합, PR 생성, 강제 push는 하지 않았다. 이 기록은 다음 문서 커밋으로 추가했다.
