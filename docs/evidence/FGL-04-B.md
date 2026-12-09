@@ -602,3 +602,16 @@ R1로 새 엔드포인트나 응답 형식 변경은 없다. 동작 변화는 �
 - 메모리 limiter는 Web 단일 프로세스 전제다 (`ponytail:` 주석). 재시작하면 IP·로그인 기록이 초기화된다. 이메일당 OTP 발송 제한은 DB 기준이라 유지된다.
 - `TRUST_FORWARDED_FOR`는 A의 프록시가 `X-Forwarded-For`를 붙인 뒤 켠다 (20장). 그 전에는 IP 제한이 Frontend IP 하나에 걸린다.
 - FGL-03 PR #9 병합 후 브랜치 정리. 강제 push는 팀 합의 후에만 한다.
+
+### 21.8 커밋 및 Push 결과
+
+```
+$ git log --oneline -2
+72aa361 fix(auth): harden concurrency and OTP validation (FGL-04)
+57cb97f feat(auth): implement authentication and account settings (FGL-04)
+$ git push origin feat/FGL-04-auth
+   57cb97f..72aa361  feat/FGL-04-auth -> feat/FGL-04-auth
+```
+
+- 일반 push (fast-forward). main 병합, 브랜치 삭제, 강제 push는 하지 않았다.
+- 이 기록 자체는 다음 문서 커밋으로 추가했다.
