@@ -1,11 +1,11 @@
 """OTP mail senders: Amazon SES, or a mock limited to development/test (see config guard)."""
 
 import logging
+import uuid
 from functools import lru_cache
 from pathlib import Path
 
 import boto3
-from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core import clock
 from app.core.config import settings
@@ -25,11 +25,14 @@ def _body(code: str) -> str:
 
 class SesMailSender:
     def __init__(self, region: str, from_email: str) -> None:
-        self._client = boto3.client("sesv2", region_name=region)
+        self._region = region
         self._from = from_email
+        self._client = None  # created on first send, so a bad setup fails as MailError
 
     def send_otp(self, to: str, code: str) -> None:
         try:
+            if self._client is None:
+                self._client = boto3.client("sesv2", region_name=self._region)
             self._client.send_email(
                 FromEmailAddress=self._from,
                 Destination={"ToAddresses": [to]},
@@ -40,7 +43,7 @@ class SesMailSender:
                     }
                 },
             )
-        except (BotoCoreError, ClientError) as exc:
+        except Exception as exc:  # any SDK/network failure: never leak details to the caller
             code_name = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
             log.warning("ses send failed: %s %s", type(exc).__name__, code_name)
             raise MailError from None
@@ -49,6 +52,7 @@ class SesMailSender:
 class MockMailSender:
     """Keeps messages in memory; with MOCK_MAIL_DIR also writes one file per message.
 
+    File names are random (no user input in paths); the recipient is the first line.
     Never logs the code. Only reachable in development/test.
     """
 
@@ -57,11 +61,15 @@ class MockMailSender:
         self._dir = Path(outbox_dir) if outbox_dir else None
 
     def send_otp(self, to: str, code: str) -> None:
-        self.sent.append((to, code))
         if self._dir:
-            self._dir.mkdir(parents=True, exist_ok=True)
-            stamp = clock.now().strftime("%Y%m%dT%H%M%S%f")
-            (self._dir / f"{stamp}-{to}.txt").write_text(_body(code), encoding="utf-8")
+            name = f"{clock.now().strftime('%Y%m%dT%H%M%S%f')}-{uuid.uuid4().hex[:8]}.txt"
+            try:
+                self._dir.mkdir(parents=True, exist_ok=True)
+                (self._dir / name).write_text(f"To: {to}\n\n{_body(code)}", encoding="utf-8")
+            except OSError as exc:
+                log.warning("mock mail write failed: %s", type(exc).__name__)
+                raise MailError from None
+        self.sent.append((to, code))
 
 
 @lru_cache

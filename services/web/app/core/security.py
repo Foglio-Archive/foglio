@@ -5,7 +5,7 @@ import hmac
 import math
 import secrets
 import threading
-from collections import defaultdict, deque
+from collections import deque
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -60,46 +60,64 @@ def client_ip(request: Request) -> str:
 
 
 class RateLimiter:
-    """Sliding-window counters per key.
+    """Sliding-window counters per key; expired hits and idle keys are swept periodically.
 
     ponytail: process memory, correct for the single Web replica (SQLite, Recreate/1 replica);
     move to a shared store if Web ever runs more than one process.
     """
 
+    SWEEP_EVERY = 60.0  # seconds between full sweeps of idle keys
+
     def __init__(self) -> None:
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._hits: dict[str, deque[float]] = {}
+        self._windows: dict[str, int] = {}
         self._lock = threading.Lock()
+        self._last_sweep = 0.0
 
-    def _prune(self, key: str, window: int, now: float) -> deque[float]:
-        hits = self._hits[key]
-        while hits and hits[0] <= now - window:
-            hits.popleft()
-        return hits
+    def _sweep(self, now: float) -> None:
+        for key in list(self._hits):
+            hits = self._hits[key]
+            while hits and hits[0] <= now - self._windows[key]:
+                hits.popleft()
+            if not hits:
+                del self._hits[key], self._windows[key]
+        self._last_sweep = now
 
-    def retry_after(self, key: str, limit: int, window: int) -> int:
-        """Seconds until the key is allowed again; 0 when allowed now."""
+    def take(self, window: int, *rules: tuple[str, int]) -> tuple[int, float]:
+        """Count one hit on every key, atomically, only if all are under their limit.
+
+        Returns (0, stamp) when counted (pass stamp to release) or (seconds to wait, 0).
+        """
         now = clock.now().timestamp()
         with self._lock:
-            hits = self._prune(key, window, now)
-            return 0 if len(hits) < limit else max(1, math.ceil(hits[0] + window - now))
+            if now - self._last_sweep >= self.SWEEP_EVERY:
+                self._sweep(now)
+            wait = 0
+            for key, limit in rules:
+                hits = self._hits.get(key, ())
+                live = [t for t in hits if t > now - window]
+                if len(live) >= limit:
+                    wait = max(wait, math.ceil(live[-limit] + window - now), 1)
+            if wait:
+                return wait, 0.0
+            for key, _ in rules:
+                self._hits.setdefault(key, deque()).append(now)
+                self._windows[key] = window
+            return 0, now
 
-    def add(self, key: str) -> None:
+    def release(self, stamp: float, *keys: str) -> None:
+        """Undo a take() (e.g. a login that turned out to be valid)."""
         with self._lock:
-            self._hits[key].append(clock.now().timestamp())
-
-    def take(self, key: str, limit: int, window: int) -> int:
-        """Count one hit if allowed (atomic); otherwise return the wait in seconds."""
-        now = clock.now().timestamp()
-        with self._lock:
-            hits = self._prune(key, window, now)
-            if len(hits) >= limit:
-                return max(1, math.ceil(hits[0] + window - now))
-            hits.append(now)
-            return 0
+            for key in keys:
+                hits = self._hits.get(key)
+                if hits and stamp in hits:
+                    hits.remove(stamp)
 
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()
+            self._windows.clear()
+            self._last_sweep = 0.0
 
 
 limiter = RateLimiter()

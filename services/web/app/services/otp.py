@@ -37,8 +37,8 @@ def _rate_limited(wait: int) -> ApiError:
 def send(
     db: Session, email: str, request: Request, sender: SesMailSender | MockMailSender
 ) -> OtpChallenge:
-    wait = limiter.take(
-        f"otp-send:ip:{client_ip(request)}", settings.otp_send_ip_limit, settings.otp_send_window
+    wait, _ = limiter.take(
+        settings.otp_send_window, (f"otp-send:ip:{client_ip(request)}", settings.otp_send_ip_limit)
     )
     if wait:
         raise _rate_limited(wait)
@@ -111,10 +111,12 @@ def send(
 
 
 def verify(db: Session, body: OtpVerifyRequest, request: Request) -> EmailProof:
-    wait = limiter.take(
-        f"otp-verify:ip:{client_ip(request)}",
-        settings.otp_verify_ip_limit,
+    # Every attempt counts, unknown challenges included: per email (spread over challenges)
+    # and per IP (spread over emails).
+    wait, _ = limiter.take(
         settings.otp_verify_window,
+        (f"otp-verify:email:{body.email}", settings.otp_verify_email_limit),
+        (f"otp-verify:ip:{client_ip(request)}", settings.otp_verify_ip_limit),
     )
     if wait:
         raise _rate_limited(wait)

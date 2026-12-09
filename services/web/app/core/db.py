@@ -25,6 +25,8 @@ class Base(DeclarativeBase):
 
 def create_db_engine(url: str, **kwargs) -> Engine:
     """Engine for the app, Alembic and tests: every SQLite connection gets the same PRAGMAs."""
+    # Keep bound values (password hashes, token hashes, OTP MACs) out of exception text/logs.
+    kwargs.setdefault("hide_parameters", True)
     engine = create_engine(url, **kwargs)
     if engine.dialect.name != "sqlite":
         return engine
@@ -60,10 +62,14 @@ def begin_immediate(session: Session) -> None:
     """Start the session's next transaction with BEGIN IMMEDIATE (write lock before reads).
 
     Concurrent writers then queue on busy_timeout instead of racing on stale reads.
-    Ends any open read transaction first; call before the first query of the write.
+    An open read transaction is rolled back (never committed), so nothing staged before
+    this call can be written by accident; pending ORM changes are a bug and raise.
+    Loaded objects are expired and reload inside the new transaction.
     """
+    if session.new or session.dirty or session.deleted:
+        raise RuntimeError("begin_immediate() called with pending changes")
     if session.in_transaction():
-        session.commit()
+        session.rollback()
     for attempt in range(settings.db_busy_retries + 1):
         try:
             session.connection(execution_options={IMMEDIATE_OPTION: True})

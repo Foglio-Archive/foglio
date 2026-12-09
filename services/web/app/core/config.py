@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     otp_send_email_limit: int = 5
     otp_send_ip_limit: int = 20
     otp_send_window: int = 3600
+    otp_verify_email_limit: int = 10
     otp_verify_ip_limit: int = 30
     otp_verify_window: int = 600
     # Extra BEGIN IMMEDIATE attempts after busy_timeout (5 s) runs out, then 503 DB_BUSY.

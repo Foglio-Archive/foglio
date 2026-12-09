@@ -109,10 +109,12 @@ CurrentUser = Annotated[User, Depends(current_user)]
 OnboardedUser = Annotated[User, Depends(onboarded_user)]
 
 
-def register(db: Session, body: RegisterRequest) -> tuple[User, str]:
-    password_hash = hash_password(body.password)  # before the write lock
-    begin_immediate(db)
-    now = clock.to_db(clock.now())
+_PROOF_EXPIRED = (410, "OTP_EXPIRED", "이메일 인증이 만료되었습니다. 다시 인증해 주세요.")
+_EMAIL_IN_USE = (409, "EMAIL_IN_USE", "이미 가입된 이메일입니다.")
+
+
+def _usable_proof(db: Session, body: RegisterRequest, now: str) -> EmailOtp:
+    """The verified challenge behind body.email_proof, or the ApiError that rejects sign-up."""
     otp = db.scalars(
         select(EmailOtp).where(
             EmailOtp.proof_hash == sha256_hex(body.email_proof), EmailOtp.email == body.email
@@ -121,16 +123,26 @@ def register(db: Session, body: RegisterRequest) -> tuple[User, str]:
     if otp is None:
         raise ApiError(422, "OTP_INVALID", "이메일 인증을 다시 진행해 주세요.")
     if otp.consumed_at or otp.invalidated_at or (otp.proof_expires_at or "") <= now:
-        raise ApiError(410, "OTP_EXPIRED", "이메일 인증이 만료되었습니다. 다시 인증해 주세요.")
+        raise ApiError(*_PROOF_EXPIRED)
     if db.scalar(select(User.id).where(User.email == body.email)):
-        raise ApiError(409, "EMAIL_IN_USE", "이미 가입된 이메일입니다.")
+        raise ApiError(*_EMAIL_IN_USE)
+    return otp
+
+
+def register(db: Session, body: RegisterRequest) -> tuple[User, str]:
+    # Cheap read-only check first: a bad proof never costs an Argon2 hash.
+    _usable_proof(db, body, clock.to_db(clock.now()))
+    password_hash = hash_password(body.password)  # outside the write lock
+    begin_immediate(db)
+    now = clock.to_db(clock.now())
+    otp = _usable_proof(db, body, now)  # re-check under the lock: state may have changed
     consumed = db.execute(
         update(EmailOtp)
         .where(EmailOtp.id == otp.id, EmailOtp.consumed_at.is_(None))
         .values(consumed_at=now)
     )
     if consumed.rowcount != 1:
-        raise ApiError(410, "OTP_EXPIRED", "이메일 인증이 만료되었습니다. 다시 인증해 주세요.")
+        raise ApiError(*_PROOF_EXPIRED)
     user = User(
         id=str(uuid.uuid4()),
         email=body.email,
@@ -149,23 +161,30 @@ def register(db: Session, body: RegisterRequest) -> tuple[User, str]:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise ApiError(409, "EMAIL_IN_USE", "이미 가입된 이메일입니다.") from None
+        raise ApiError(*_EMAIL_IN_USE) from None
     return user, token
 
 
 def login(db: Session, body: LoginRequest, request: Request) -> tuple[User, str]:
-    keys = (
-        (f"login:email:{body.email}", settings.login_limit),
-        (f"login:ip:{client_ip(request)}", settings.login_ip_limit),
+    keys = (f"login:email:{body.email}", f"login:ip:{client_ip(request)}")
+    # Reserve a failure slot up front so concurrent attempts cannot all pass the check;
+    # a valid password (or an error) gives the slot back, so only failures count.
+    wait, stamp = limiter.take(
+        settings.login_window,
+        (keys[0], settings.login_limit),
+        (keys[1], settings.login_ip_limit),
     )
-    wait = max(limiter.retry_after(k, limit, settings.login_window) for k, limit in keys)
     if wait:
         raise ApiError(429, "RATE_LIMITED", "잠시 후 다시 시도해 주세요.", retry_after=wait)
-    user = db.scalars(select(User).where(User.email == body.email)).first()
-    # Unknown emails still pay for one Argon2 verification (dummy hash).
-    if not verify_password(user.password_hash if user else None, body.password) or not user:
-        for key, _ in keys:
-            limiter.add(key)
+    failed = False
+    try:
+        user = db.scalars(select(User).where(User.email == body.email)).first()
+        # Unknown emails still pay for one Argon2 verification (dummy hash).
+        failed = not verify_password(user.password_hash if user else None, body.password)
+    finally:
+        if not failed:
+            limiter.release(stamp, *keys)
+    if failed or user is None:
         raise ApiError(401, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.")
     begin_immediate(db)
     token = _add_session(db, user.id)

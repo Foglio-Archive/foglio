@@ -191,7 +191,8 @@ def test_wrong_code_counts_attempts_until_locked(client, mail):
     assert res.status_code == 410 and res.json()["error"]["code"] == "OTP_EXPIRED"
 
 
-def test_concurrent_wrong_codes_cannot_exceed_limit(mail):
+def test_concurrent_wrong_codes_cannot_exceed_limit(mail, monkeypatch):
+    monkeypatch.setattr(settings, "otp_verify_email_limit", 100)  # isolate the per-challenge cap
     email = unique_email()
     challenge_id, code = send_code(new_client(), mail, email)
     bad = wrong(code)

@@ -193,6 +193,7 @@
 | `OTP_SEND_EMAIL_LIMIT` / `OTP_SEND_WINDOW` | 이메일당 5회 / 3600초 | 60초 재발송 제한만으로는 시간당 60통까지 가능해, 메일 비용과 SES 평판(스팸 신고)을 막으려고 둔다 |
 | `OTP_SEND_IP_LIMIT` | IP당 20회 / 3600초 | 한 IP가 여러 이메일로 메일 폭탄을 보내는 것을 막는다 |
 | `OTP_VERIFY_IP_LIMIT` / `OTP_VERIFY_WINDOW` | IP당 30회 / 600초 | challenge당 5회 × 여러 challenge 추측을 IP 단위로도 묶는다 |
+| `OTP_VERIFY_EMAIL_LIMIT` (R1 추가) | 이메일당 10회 / 600초 (`OTP_VERIFY_WINDOW` 공유) | challenge를 재발급하며 이메일 하나를 여러 IP에서 추측하는 것을 묶는다. 존재하지 않는 challenge 요청도 센다 (21장) |
 | `DB_BUSY_RETRIES` | 2 | `busy_timeout` 5초 × (1+2) = 최대 약 15초 대기 후 503. ALB 기본 60초 idle timeout 안에 응답한다 |
 
 - 이메일당 OTP 발송 제한은 `email_otps` 테이블로 센다. BEGIN IMMEDIATE 안에서 세므로 영속적이고 동시 요청에도 안전하다.
@@ -437,3 +438,167 @@ uid=10001(app) gid=999(app) groups=999(app)
     ```powershell
     docker compose exec web sh -c 'cat /tmp/foglio-mail/*'
     ```
+
+## 21. R1 보완 — Codex 검수 지적 반영 (2026-12-10)
+
+- 기준 커밋: `57cb97f` (같은 브랜치 `feat/FGL-04-auth`에서 보완, rebase·force push 없음)
+- 위 1~20장은 최초 구현 기록이다. 기록은 보존하고, R1에서 바뀐 동작은 이 장에 적는다.
+
+### 21.1 지적 사항과 반영 여부
+
+| ID | 지적 | 반영 | 수정 전 | 수정 후 |
+|---|---|---|---|---|
+| R1-01 | 로그인 제한이 원자적이지 않음 | 반영 | `retry_after()`로 검사 → Argon2 검증 → 실패 시 `add()`. 검사와 기록 사이가 열려 있어 동시 요청이 모두 검사를 통과할 수 있었다 | `limiter.take()`가 이메일·IP 키를 한 잠금 안에서 검사하고 슬롯을 **예약**한다. 비밀번호가 맞거나 예외가 나면 `finally`에서 `release()`로 반납하고, 틀리면 예약이 그대로 실패 기록이 된다. Argon2는 limiter 잠금·SQLite 쓰기 잠금 밖에서 실행한다 |
+| R1-02 | OTP 검증에 이메일별 제한 없음 | 반영 | IP당 30회/600초만 | 이메일당 10회/600초(`OTP_VERIFY_EMAIL_LIMIT`)를 IP 제한과 함께 원자적으로 센다. 존재하지 않는 challenge, 다른 이메일의 challenge 요청도 센다. challenge당 오답 5회는 그대로 |
+| R1-03 | 잘못된 proof도 Argon2 해싱 비용을 냄 | 반영 | 해싱 → BEGIN IMMEDIATE → proof 검사 | 읽기 전용 사전 검사(`_usable_proof`: 없음 422, 소비·무효·만료 410, 가입된 이메일 409) → 통과한 경우에만 잠금 밖 해싱 → BEGIN IMMEDIATE 후 같은 검사를 다시 하고 proof 소비·사용자·세션을 한 트랜잭션으로 커밋. 조건부 UPDATE(`consumed_at IS NULL`)로 중복 사용 차단은 유지 |
+| R1-04 | 메일 오류 처리·로그 | 반영 | Mock 파일 쓰기 실패가 500으로 샐 수 있었고, 파일명에 이메일이 들어갔다. SES 클라이언트를 생성자에서 만들어 초기화 실패가 500이 됐다. SQLAlchemy 예외 문자열에 바인드 값이 포함될 수 있었다 | Mock: `OSError` → `MailError` → 503 + challenge 무효화, 파일명은 `시각-랜덤8자.txt`, 받는 사람은 파일 첫 줄 `To:`. SES: 첫 발송 때 클라이언트 생성, 생성·발송의 모든 예외 → `MailError`(로그는 예외 종류와 SES 오류 코드만). 엔진에 `hide_parameters=True` 기본 적용 (앱·Alembic 공통) |
+| R1-05 | Rate Limiter 메모리 무한 증가 | 반영 | `defaultdict`라 조회만 해도 키가 생기고 지워지지 않았다 | 키별 window를 기억하고, 60초마다 `take()` 안에서(같은 잠금) 만료 기록을 지우고 빈 키를 삭제한다. 단일 Web 프로세스 정책 유지, 새 인프라 없음 |
+| R1-06 | `begin_immediate()`가 열린 트랜잭션을 commit | 반영 | 열린 트랜잭션을 `commit()`으로 닫았다 | 열린 (읽기) 트랜잭션은 `rollback()`으로 닫는다. 미반영 ORM 변경(new/dirty/deleted)이 있으면 `RuntimeError`. 앞서 읽은 객체는 만료되어 쓰기 트랜잭션 안에서 다시 읽힌다 |
+
+### 21.2 수정 파일
+
+| 파일 | 내용 |
+|---|---|
+| `services/web/app/core/security.py` | `RateLimiter.take(window, *(key, limit))` 다중 키 원자 예약, `release(stamp, *keys)`, 주기 정리(`SWEEP_EVERY=60`). 사용처가 없어진 `retry_after()`·`add()` 삭제 |
+| `services/web/app/services/auth.py` | 로그인 예약/반납, 가입 proof 사전 검사(`_usable_proof`)와 잠금 후 재검사 |
+| `services/web/app/services/otp.py` | 검증 시 이메일·IP 동시 제한, 발송 IP 제한을 새 `take()` 시그니처로 |
+| `services/web/app/services/mail.py` | Mock 파일 실패 → `MailError`, 랜덤 파일명, SES 지연 생성과 전 예외 처리 |
+| `services/web/app/core/db.py` | `hide_parameters=True` 기본값, `begin_immediate()` rollback 경계와 미반영 변경 가드 |
+| `services/web/app/core/config.py` | `otp_verify_email_limit: int = 10` |
+| `services/web/tests/test_auth.py` | 동시 오답 12건 테스트가 challenge 상한(5회)만 보도록 이메일 제한을 높여 격리 (이메일 제한 10회가 2건을 먼저 막기 때문) |
+| `services/web/tests/test_hardening.py` | 신규 22개 (21.3) |
+
+- `compose.yaml`, `.env.example`: 변경 없음. `OTP_VERIFY_EMAIL_LIMIT`은 다른 제한 변수처럼 코드 기본값이 있어 넣지 않았다 (15장과 같은 기준).
+- 스키마·revision 0001 변경 없음. Frontend·AI·Game 변경 없음.
+
+### 21.3 추가 테스트 (`tests/test_hardening.py`, 22개)
+
+- R1-01 로그인 (6개):
+  - 같은 이메일 오답 8건 동시 → 401 정확히 5건, 429 3건, 기록 5건.
+  - 같은 IP·다른 이메일 6건 동시 (IP 제한 3) → 401 3건, 429 3건.
+  - 정답 4건 + 오답 8건 섞어 동시 → 401 ≤ 5, 남은 기록 수 == 401 수(성공은 반납), 이후 요청 결과가 남은 예산과 일치.
+  - 정답 로그인 10회 연속(제한의 2배) 모두 200, 기록 0.
+  - 검증 중 예외(500) → 예약 누수 없음.
+  - Argon2 검증 시점에 limiter 잠금이 풀려 있고, 다른 연결이 `BEGIN IMMEDIATE`를 timeout 0으로 바로 잡을 수 있음.
+- R1-02 OTP 검증 (4개):
+  - 존재하지 않는 challenge 10회 → 11번째는 정답이어도 429 + Retry-After, 다른 이메일은 영향 없음.
+  - IP를 바꿔도(X-Forwarded-For) 같은 이메일은 429, challenge 재발급으로도 풀리지 않음, 600초 경과 후 200.
+  - 같은 이메일 15건 동시 → 422 정확히 10건, 429 5건.
+  - 같은 IP·다른 이메일 9건 동시 (IP 제한 5) → 422 5건, 429 4건.
+- R1-03 가입 (1개): 없는 proof 422, 만료 proof 410, 소비된 proof 410, 가입된 이메일 409에서 `hash_password` 호출 0회, 유효 proof에서만 1회.
+  - 같은 proof 동시 가입 6건 → 1건만 201 (기존 `test_concurrent_register_uses_proof_once` 유지).
+- R1-04 메일·로그 (4개):
+  - 실제 파일 시스템 실패(디렉터리 자리에 파일) → 503, 메일함 비어 있음, challenge 무효화, 그 challenge 검증 410.
+  - Mock 파일명에 사용자 입력 없음(`../../evil@...`로 경로 탈출 불가), 내용 첫 줄 `To:`.
+  - `boto3.client` 생성 실패 → `MailError` (생성자는 SDK를 호출하지 않음).
+  - 실제 `IntegrityError` 문자열에 이메일·해시 값 없음, `hidden` 표기.
+  - 기존 `test_logs_never_contain_secrets` (비밀번호·코드·proof·토큰) 유지.
+- R1-05 Rate Limiter (3개): 1,000개 키 만료 후 정리(긴 window 키는 유지), 16스레드 × 20회 동시 `take()` → 정확히 50건 허용, `release()`는 자기 슬롯만 반납.
+- R1-06 트랜잭션 (3개): 앞선 Core UPDATE가 `begin_immediate()` 뒤 commit돼도 반영되지 않음, 미반영 ORM 변경이면 `RuntimeError`, 앞서 읽은 객체가 쓰기 트랜잭션에서 최신 값으로 다시 읽힘.
+- 설정 (1개): `OTP_VERIFY_EMAIL_LIMIT` 환경변수로 변경.
+- 회귀 확인: 수정 전 `app/`(57cb97f)으로 되돌려 돌리면 22개 중 18개 실패. 통과한 4개(정답 로그인 미계상, 예외 시 미계상, Argon2 잠금 밖, IP 동시 제한)는 원래 맞던 동작의 회귀 방지용이다.
+
+### 21.4 실행 결과
+
+```
+$ cd services/web
+$ .venv/Scripts/ruff check .
+All checks passed!
+$ .venv/Scripts/ruff format --check .
+45 files already formatted
+$ .venv/Scripts/python -m pytest -q        # 1회차
+164 passed in 19.57s
+$ .venv/Scripts/python -m pytest -q        # 2회차
+164 passed in 18.93s
+```
+
+- 최종 테스트 수: **164개** (FGL-03 69 + FGL-04 73 + R1 22). FGL-03 마이그레이션·롤백·Readiness 테스트 포함 전부 통과.
+- 로그 검사 (정적): `app/`의 로그 호출 6곳은 예외 종류·request_id·seed 개수만 남긴다. `prestart`의 `log.exception`은 기동 단계(마이그레이션·seed)용이고, `hide_parameters`로 SQL 값도 가려진다.
+
+### 21.5 Docker 검증 (실행)
+
+```
+$ docker compose config -q && echo config-ok
+config-ok
+$ docker compose build web                 # Image foglio-web Built
+$ MSYS_NO_PATHCONV=1 MOCK_MAIL_DIR=/tmp/foglio-mail docker compose up -d web
+ Container foglio-web-1 Recreated / Started
+$ docker compose ps web                    # Up (healthy)
+$ docker compose exec -T web id
+uid=10001(app) gid=999(app) groups=999(app)
+```
+
+- 기존 데이터 유지: 재빌드 전 `users=1, sessions=2, email_otps=1` → 검증 후 `users=4, sessions=7, email_otps=5`. `foglio_web-data` 볼륨 유지, 삭제 명령 실행 없음.
+- 인증 통합 흐름은 4번 실행했다. 앞의 3번은 기록으로만 남긴다:
+  - 1회차: 스크립트가 받는 사람 주소의 타임스탬프 숫자를 코드로 잘못 읽어 실패했다. 앱 문제가 아니라 스크립트 문제다.
+  - 2·3회차: 같은 호스트 IP의 로그인·검증 실패가 IP 제한 창 안에 쌓였다. 그래서 18~20단계가 IP 제한(429)으로 막혀 이메일 제한 확인이 섞였다.
+  - 그래서 메모리 limiter만 초기화되도록 `docker compose restart web` 후(볼륨 유지) 한 번 더 실행했다. 아래가 그 출력이다:
+
+```
+1 GET /api/health/live 200
+2 GET /api/health/ready {"status":"ok","database":"ok","migration":"ok"} 200
+3 send no Origin {"error":{"code":"CSRF_REJECTED",...
+4 POST otp/send 200 challenge_id=fe19f592...
+5 mock mailbox file=20261209T215234304055-38a71a5a.txt email_in_name=0 code_len=6
+6 verify wrong code 422
+7 verify 200 proof_len=43
+8 register bad proof "code":"OTP_INVALID"  422
+9 register 201
+10 register same proof again "code":"OTP_EXPIRED"  410
+11 GET /api/me 200
+12 genres count 19
+13 providers count 8
+14 onboarding 200
+15 PUT providers {"provider_codes":["wavve"],"genre_ids":[28],"onboarding_completed":true} 200
+16 logout 204
+17 me after logout 401
+17b login correct password 200
+17c GET /api/me/settings {"provider_codes":["wavve"],"genre_ids":[28],"onboarding_completed":true} 200
+18 6th login (correct pw) after 5 failures HTTP/1.1 429 Too Many Requests retry-after: 60
+19 other email correct-format login 401
+20 11th verify same email HTTP/1.1 429 Too Many Requests retry-after: 600
+```
+
+- 18: 같은 이메일 실패 5회 뒤에는 맞는 비밀번호도 60초 동안 429다 (실패 기준 제한 정책 유지).
+- 19: 같은 IP의 다른 이메일은 막히지 않는다.
+- 20: 존재하지 않는 challenge 10회 뒤 11번째는 429, 600초다.
+- 컨테이너 로그 180줄에서 이번 흐름의 비밀번호·OTP 코드·proof 값을 검색했고 0건이었다. `traceback|foglio_session=|email_proof|password`도 0건이었다.
+
+### 21.6 API 계약 (기존 구현 유지, 변경 없음)
+
+| 항목 | 값 |
+|---|---|
+| `User.id` | UUID 문자열 |
+| `ONBOARDING_ALREADY_COMPLETED` | 409 |
+| `OTP_EXPIRED` | 410 |
+| `OTP_INVALID` | 422 |
+| `RATE_LIMITED` | 429 + `Retry-After`(초) |
+| `DB_BUSY` | 503 + `Retry-After` |
+| `UPSTREAM_UNAVAILABLE` | 503 |
+
+R1로 새 엔드포인트나 응답 형식 변경은 없다. 동작 변화는 두 가지다:
+
+- OTP 검증이 이메일당 10회/600초에서 429를 낼 수 있다.
+- 가입 시 가입된 이메일 409가 proof 검사 다음, 해싱 전에 나온다 (코드·상태는 같음).
+
+**Notion 계약 문서 반영 필요 (03. API 상세 설계):**
+
+1. `User.id` 타입을 `string`(UUID)으로 명시.
+2. 오류 코드 `ONBOARDING_ALREADY_COMPLETED`(409) 추가.
+3. `POST /api/auth/otp/verify`의 429 `RATE_LIMITED` 조건에 이메일당 10회/600초 추가.
+4. 카탈로그 2개 엔드포인트는 로그인 필요(온보딩 전 허용)로 명시.
+
+**A 담당자 전달 사항:**
+
+- `frontend/lib/types/auth.ts`의 `User.id: number` → `string`. Frontend 코드는 B가 수정하지 않았다.
+- OTP 입력 화면: 429 `RATE_LIMITED`면 `Retry-After`를 보여 주고, 재발송으로는 풀리지 않는다고 안내한다 (이메일 단위 제한).
+- 로그인 화면: 실패 5회 뒤에는 맞는 비밀번호도 60초 동안 429다. `Retry-After`로 대기 시간을 보여 준다.
+- 로컬 메일함 파일명에는 더 이상 이메일이 없다. `grep -l "To: <이메일>" /tmp/foglio-mail/*`로 찾는다.
+
+### 21.7 남은 이슈
+
+- SES 실발송: 하지 않았다 (실제 AWS 리소스 생성 금지, 자격 증명 없음). 클라이언트 생성 실패와 발송 실패 경로는 스텁으로 검증했다.
+- Frontend 연동 E2E: 하지 않았다 (A 연동 전).
+- 메모리 limiter는 Web 단일 프로세스 전제다 (`ponytail:` 주석). 재시작하면 IP·로그인 기록이 초기화된다. 이메일당 OTP 발송 제한은 DB 기준이라 유지된다.
+- `TRUST_FORWARDED_FOR`는 A의 프록시가 `X-Forwarded-For`를 붙인 뒤 켠다 (20장). 그 전에는 IP 제한이 Frontend IP 하나에 걸린다.
+- FGL-03 PR #9 병합 후 브랜치 정리. 강제 push는 팀 합의 후에만 한다.
