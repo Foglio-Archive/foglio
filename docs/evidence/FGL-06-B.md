@@ -355,4 +355,17 @@ wall 2864 ms (전 섹션 200)
 ## 13. 커밋 SHA와 push 결과
 
 - 브랜치: `feat/FGL-06-home` (기준 `origin/feat/FGL-05-tmdb` `208eff3`).
-- 커밋과 push 결과는 아래에 추가한다.
+- 커밋 전 확인:
+  - `git status`: 의도한 10개 파일만 스테이징됐다.
+  - `git diff --cached --check`: 통과.
+  - DB, `.env`, 로그, 쿠키 파일 없음. 토큰 형태 문자열 없음.
+
+```
+$ git log --oneline -1
+a4dd92c feat(home): implement home sections and discovery APIs (FGL-06)
+$ git push -u origin feat/FGL-06-home
+ * [new branch]      feat/FGL-06-home -> feat/FGL-06-home
+```
+
+- 일반 push다. main 병합, PR 생성, 강제 push, 브랜치 삭제는 하지 않았다. PR은 Codex 검수 후에 만든다.
+- 이 기록은 다음 문서 커밋으로 추가했다.
