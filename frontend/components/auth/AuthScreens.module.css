@@ -1,0 +1,111 @@
+.split {
+  display: grid;
+  min-height: 100dvh;
+}
+
+.hero { display: none; position: relative; }
+.panel { padding: 40px 24px 64px; }
+.content { width: 100%; max-width: 558.984375px; margin-inline: auto; }
+.mobileLogo { display: inline-block; margin-bottom: 40px; }
+.title { font-size: 36px; line-height: 1.2; font-weight: 700; }
+.description { margin-top: 8.5546875px; color: var(--color-ink-muted); font-size: 18px; line-height: 28px; }
+.formSlot { margin-top: 30.0078125px; }
+.form { display: flex; flex-direction: column; gap: 9.4921875px; }
+
+/* 공용 입력 컴포넌트의 크기만 인증 화면 안에서 맞춘다. */
+.form > div:has(> label) { gap: 10.75px; }
+.form label { font-size: 18.984375px; line-height: 23px; }
+.form label + div {
+  height: 46.40625px;
+  border-radius: 8.4375px;
+  background: var(--color-surface);
+  padding-inline: 16.875px;
+  font-size: 20.0390625px;
+}
+.form label + div:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+.form input { width: 100%; }
+.form input:disabled { cursor: not-allowed; }
+.form label + div > button { min-width: 44px; min-height: 44px; font-size: 15px; }
+.form button:focus-visible, .form a:focus-visible, .brand:focus-visible, .mobileLogo:focus-visible, .heroLogo:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.form > button[type="submit"] { margin-top: 15.8203125px; height: 59.0625px; font-size: 20.0390625px; }
+.footer { margin-top: 8.4375px; font-size: 20.0390625px; line-height: 25px; font-weight: 700; color: var(--color-accent); }
+.message { border-radius: 8px; background: var(--color-accent-soft); padding: 12px 16px; font-size: 14px; color: var(--color-accent); }
+
+.onboarding { position: relative; min-height: 100dvh; padding: 28px 24px 64px; }
+.brand { display: inline-block; }
+.brand img { width: 150px; height: 68.4px; object-fit: contain; }
+.onboardingSection { width: 100%; max-width: 980px; margin: 40px auto 0; text-align: center; }
+.step { color: var(--color-accent); font-size: 20px; line-height: 30px; font-weight: 700; }
+.onboardingTitle { margin-top: 24px; font-size: 28px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+.onboardingDescription { margin-top: 17px; font-size: 18px; line-height: 28px; color: var(--color-ink-muted); text-wrap: balance; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 32px; }
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-width: 0;
+  height: 70px;
+  gap: 5.2734375px;
+  padding-inline: 8px;
+  border: 1.0546875px solid var(--color-line);
+  border-radius: 8.4375px;
+  background: var(--color-surface);
+  font-weight: 700;
+  transition: border-color 150ms, background-color 150ms;
+}
+.choice:not(:disabled):hover { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.choice:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.choice[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); box-shadow: inset 0 0 0 1px var(--color-accent); color: var(--color-accent); }
+.choice:disabled { opacity: 0.4; cursor: not-allowed; }
+.choiceLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.providerLogo { width: 54px; height: 33.75px; object-fit: contain; flex-shrink: 0; }
+.wordmark { width: 117px; height: 33.75px; }
+.check { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; }
+.genreChoices .choice { height: 61.171875px; }
+.actions { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; }
+.actions > button { width: 210.9375px; max-width: 50%; height: 58.0078125px; gap: 8px; font-size: 20.0390625px; }
+.actions > button:first-child { background: var(--color-surface); }
+.actions > button:first-child:not(:disabled):hover { background: var(--color-accent-soft); }
+.onboardingSection > .message { margin-top: 24px; text-align: left; }
+
+@media (min-width: 640px) {
+  .panel { padding-inline: 48px; }
+  .ottChoices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .genreChoices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .split { grid-template-columns: 887fr 1033fr; }
+  .hero { display: block; position: relative; overflow: hidden; }
+  .heroOverlay { position: absolute; inset: 0; background: var(--color-cinema-overlay); opacity: 0.18; }
+  .heroLogo { position: absolute; left: 53px; top: 39.24px; }
+  .heroLogo img { width: 170px; height: 77.52px; object-fit: contain; }
+  .heroTitle { position: absolute; left: 53px; top: 69.3359375vh; font-size: 67.5px; line-height: 81px; font-weight: 700; color: var(--color-surface); }
+  .panel { padding: 142.3828125px 24px 64px 14.0095595%; }
+  .content { margin: 0; }
+  .mobileLogo { display: none; }
+  .title { font-size: 50.625px; line-height: 60px; }
+  .description { font-size: 23.203125px; }
+  .onboarding { padding: 142px 24px 64px; }
+  .brand { position: absolute; left: 58.0078125px; top: 27.9875px; }
+  .onboardingSection { margin-top: 0; }
+  .step { font-size: 25.3125px; }
+  .onboardingTitle { margin-top: 48px; font-size: 46.40625px; line-height: 55px; }
+  .onboardingDescription { font-size: 23.203125px; }
+  .ottSection { max-width: 780px; }
+  .choices { column-gap: 20px; }
+  .ottChoices { margin-top: 65px; row-gap: 19.515625px; }
+  .choice { height: 86.484375px; font-size: 20.0390625px; }
+  .genreChoices { margin-top: 48px; row-gap: 8.828125px; }
+  .actions { margin-top: 40.828125px; }
+  .ottSection .actions { margin-top: 102.515625px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choice { transition: none; }
+}

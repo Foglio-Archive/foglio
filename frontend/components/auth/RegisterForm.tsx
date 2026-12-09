@@ -1,0 +1,250 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/TextField";
+import {
+  normalizeEmail,
+  validateEmail,
+  validateNickname,
+  validateOtp,
+  validatePassword,
+  validatePasswordConfirm,
+} from "@/lib/auth/validation";
+import { ApiError } from "@/lib/api/errors";
+import { register, sendOtp, verifyOtp } from "@/lib/api/mock/auth";
+import styles from "./AuthScreens.module.css";
+
+type Field = "email" | "otp" | "nickname" | "password" | "passwordConfirm" | "form";
+type Errors = Partial<Record<Field, string | null>>;
+
+// 인증 요청 이후 진행 상태. 시각은 ms 단위 절대값으로 두고, 남은 시간은 now와의 차이로 계산한다.
+type Challenge = { id: string; email: string; expiresAt: number; resendAt: number };
+
+const OTP_ERROR: Record<number, string> = {
+  410: "인증번호가 만료됐어요. 인증번호를 다시 요청해 주세요.",
+  422: "인증번호가 맞지 않아요.",
+  429: "확인 횟수를 넘었어요. 인증번호를 다시 요청해 주세요.",
+};
+
+function formatSeconds(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+// WF-02 회원가입. 이메일 인증(B안: 6자리, 5분, 재전송 60초)을 마친 뒤에만 가입 요청을 보낸다.
+export function RegisterForm() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [proof, setProof] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
+  const [errors, setErrors] = useState<Errors>({});
+  const [busy, setBusy] = useState<"send" | "verify" | "submit" | null>(null);
+
+  // 인증 대기 중에만 1초마다 시계를 갱신해 남은 시간과 재전송 가능 여부를 다시 그린다.
+  useEffect(() => {
+    if (!challenge || proof) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [challenge, proof]);
+
+  const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
+  const resendWait = challenge ? Math.max(0, Math.ceil((challenge.resendAt - now) / 1000)) : 0;
+
+  // 이메일을 바꾸면 이전 인증은 쓸 수 없으므로 처음부터 다시 받게 한다.
+  function onEmailChange(value: string) {
+    setEmail(value);
+    if (challenge || proof) {
+      setChallenge(null);
+      setProof(null);
+      setOtp("");
+    }
+  }
+
+  async function onSendOtp() {
+    const emailError = validateEmail(email);
+    setErrors((prev) => ({ ...prev, email: emailError, otp: null }));
+    if (emailError) return;
+
+    setBusy("send");
+    try {
+      const normalized = normalizeEmail(email);
+      const result = await sendOtp(normalized);
+      const sentAt = Date.now();
+      setChallenge({
+        id: result.challenge_id,
+        email: normalized,
+        expiresAt: sentAt + result.expires_in * 1000,
+        resendAt: sentAt + result.resend_after * 1000,
+      });
+      setNow(sentAt);
+      setOtp("");
+    } catch {
+      setErrors((prev) => ({ ...prev, email: "인증번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요." }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onVerifyOtp() {
+    if (!challenge) return;
+    const otpError = remaining === 0 ? OTP_ERROR[410] : validateOtp(otp);
+    setErrors((prev) => ({ ...prev, otp: otpError }));
+    if (otpError) return;
+
+    setBusy("verify");
+    try {
+      const result = await verifyOtp(challenge.email, challenge.id, otp);
+      setProof(result.email_proof);
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      setErrors((prev) => ({ ...prev, otp: OTP_ERROR[status] ?? "인증번호를 확인하지 못했어요." }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next: Errors = {
+      email: validateEmail(email),
+      otp: proof ? null : "이메일 인증을 먼저 완료해 주세요.",
+      nickname: validateNickname(nickname),
+      password: validatePassword(password),
+      passwordConfirm: validatePasswordConfirm(password, passwordConfirm),
+    };
+    setErrors(next);
+    if (Object.values(next).some(Boolean) || !proof || !challenge) return;
+
+    setBusy("submit");
+    try {
+      await register({
+        email: challenge.email,
+        email_proof: proof,
+        nickname: nickname.trim(),
+        password,
+        password_confirm: passwordConfirm,
+      });
+      // 가입하면 바로 로그인된 상태가 되고, 초기 설정(WF-03)으로 이어진다.
+      router.push("/onboarding");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setErrors({ email: "이미 가입된 이메일이에요." });
+      } else {
+        setErrors({ form: "가입하지 못했어요. 입력한 내용을 확인한 뒤 다시 시도해 주세요." });
+      }
+    } finally {
+      // 가입 뒤 보존된 화면에 복귀해도 제출 잠금을 남기지 않는다.
+      setBusy(null);
+    }
+  }
+
+  const sendLabel = busy === "send" ? "보내는 중..." : !challenge ? "인증 요청" : resendWait > 0 ? `재전송 ${resendWait}초` : "재전송";
+
+  return (
+    <form noValidate onSubmit={onSubmit} className={styles.form} aria-busy={busy !== null}>
+      <TextField
+        label="이메일"
+        type="email"
+        autoComplete="email"
+        placeholder="you@example.com"
+        value={email}
+        onChange={(event) => onEmailChange(event.target.value)}
+        error={errors.email}
+        trailing={
+          <button
+            type="button"
+            onClick={onSendOtp}
+            disabled={busy !== null || Boolean(proof) || resendWait > 0}
+            className="shrink-0 text-sm font-bold text-accent disabled:cursor-not-allowed disabled:text-ink-muted"
+          >
+            {proof ? "인증 완료" : sendLabel}
+          </button>
+        }
+      />
+
+      {/* 인증 전에도 입력 위치를 유지해 요청 후 폼이 밀리지 않게 한다. */}
+      <TextField
+        label="인증번호"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        placeholder="6자리 숫자"
+        value={otp}
+        readOnly={Boolean(proof)}
+        disabled={!challenge || Boolean(proof)}
+        onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))}
+        error={errors.otp}
+        hint={proof ? "이메일 인증을 완료했어요." : undefined}
+        trailing={
+          proof || !challenge ? null : (
+            <>
+              <span className="shrink-0 text-sm text-accent tabular-nums" aria-label={`남은 시간 ${remaining}초`}>
+                {formatSeconds(remaining)}
+              </span>
+              <button
+                type="button"
+                onClick={onVerifyOtp}
+                disabled={busy !== null}
+                className="shrink-0 text-sm font-bold text-accent disabled:cursor-not-allowed disabled:text-ink-muted"
+              >
+                {busy === "verify" ? "확인 중..." : "확인"}
+              </button>
+            </>
+          )
+        }
+      />
+
+      <TextField
+        label="닉네임"
+        autoComplete="nickname"
+        placeholder="영화기록자"
+        value={nickname}
+        onChange={(event) => setNickname(event.target.value)}
+        error={errors.nickname}
+      />
+      <TextField
+        label="비밀번호"
+        type="password"
+        autoComplete="new-password"
+        placeholder="8~64자"
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+        error={errors.password}
+      />
+      <TextField
+        label="비밀번호 확인"
+        type="password"
+        autoComplete="new-password"
+        placeholder="비밀번호 재입력"
+        value={passwordConfirm}
+        onChange={(event) => setPasswordConfirm(event.target.value)}
+        error={errors.passwordConfirm}
+      />
+
+      {errors.form && (
+        <p role="alert" className={styles.message}>
+          {errors.form}
+        </p>
+      )}
+      <Button type="submit" disabled={busy !== null} className="mt-2 h-12 w-full">
+        {busy === "submit" ? "가입하는 중..." : "가입하기"}
+      </Button>
+      <p className={styles.footer}>
+        이미 계정이 있나요?{" "}
+        <Link href="/login" className="font-bold text-accent hover:underline">
+          로그인
+        </Link>
+      </p>
+    </form>
+  );
+}
