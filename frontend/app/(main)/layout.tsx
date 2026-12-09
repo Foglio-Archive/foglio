@@ -12,7 +12,7 @@ export default function MainLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={<div className="h-24" />}>
         <Header />
       </Suspense>
-      <main className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-16">{children}</main>
+      <main className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-4 sm:px-8 lg:px-16">{children}</main>
       <KiLauncher />
     </ToastProvider>
   );

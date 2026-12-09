@@ -121,3 +121,36 @@ docker compose up --build -d frontend
 - 알림은 mock 데이터다. FGL-11에서 `GET /api/me/notifications`, 읽음 처리 API와 연결한다.
 - 알림 항목 썸네일은 자리만 있다. 포스터 연결은 API 연결 때 한다.
 - 퀴즈 진행 중이거나 저장하지 않은 설정이 있을 때 알림을 눌러 이동하면 확인을 묻는 규칙(WF-16)은 해당 화면을 만들 때 넣는다.
+
+## 7. 모바일 가로 넘침 수정 (브랜치 `fix/FGL-02-header-mobile`)
+
+작업일은 2026-12-10이다. 390px 폭에서 `document.documentElement.scrollWidth`가 603px로 화면보다 넓었다. 원인은 두 가지였다.
+
+- 공통 헤더(`Header.tsx`)가 데스크톱 고정 간격만 썼다. 좌우 여백 64px, 요소 사이 64px, 로고 154px 고정, 메뉴 간격 40px이라 합계가 화면 폭을 넘었다.
+- 홈 섹션 제목 줄(`SectionShell.tsx`)이 줄바꿈 없이 오른쪽 필터 묶음을 고정 폭으로 두었다. 헤더를 고친 뒤에도 내 OTT 필터 버튼 때문에 홈이 515px로 남았다.
+
+### 7-1. 변경 파일
+
+| 경로 | 변경 내용 |
+|---|---|
+| `frontend/components/layout/Header.tsx` | `lg` 미만에서 로고 96~112px, 좌우 여백 16~32px, 메뉴 글자 16~18px, 아이콘 24px, 프로필 36px로 줄이고 구분선을 숨긴다. `lg`부터는 Figma 치수(`FGL-02-figma.md`) 그대로다 |
+| `frontend/components/notification/NotificationBell.tsx` | 알림창 너비 400px에 화면 폭 상한(`100vw - 5rem`)을 더했다 |
+| `frontend/app/(main)/layout.tsx` | 본문 좌우 여백을 16px, 32px(`sm`), 64px(`lg`)로 나눴다 |
+| `frontend/app/(main)/mypage/layout.tsx`, `frontend/components/layout/MypageSidebar.tsx` | `lg` 미만에서는 사이드바를 위, 본문을 아래로 쌓는다 |
+| `frontend/components/home/SectionShell.tsx` | 제목 줄과 필터 묶음이 좁은 화면에서 줄바꿈되게 했다 |
+
+### 7-2. 실행한 검증
+
+| 확인 | 결과 |
+|---|---|
+| `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build` (`node:24-alpine`) | 종료 코드 모두 0 |
+| `docker compose up --build -d` | 종료 코드 0, `/` HTTP 200 |
+| 390px `scrollWidth` | `/`, `/movies/157336`, `/mypage/archive`, `/login` 모두 390px |
+| 1920px | `scrollWidth` 1920px, 헤더 높이 97px(테두리 1px 포함, 수정 전과 같음), 로고 너비 154px |
+| 390px 알림창 | 화면 안에 들어오고, 열어도 페이지 폭이 바뀌지 않음 |
+
+화면 캡처는 `docs/evidence/FGL-02/header-390.jpg`, `home-390.jpg`에 넣었다.
+
+### 7-3. 남은 것
+
+홈 인기 캐러셀은 좁은 화면에서 펼친 카드가 화면보다 넓다. 목록이 가로로 잘려 페이지 폭은 넘치지 않지만, 모바일 캐러셀 배치는 별도 작업에서 다듬는다.
