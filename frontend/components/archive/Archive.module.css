@@ -1,0 +1,150 @@
+.mypage { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.content { min-width: 0; }
+.sidebar { flex-shrink: 0; padding: 24px 0; }
+.profile { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: end; gap: 8px 16px; padding-left: 16px; }
+.profilePhoto { grid-row: span 2; width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
+.nickname { font-size: 24px; font-weight: 700; }
+.profileSubtitle { align-self: start; color: var(--color-ink-muted); }
+.menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 24px; }
+.menu a { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 20px; font-size: 14px; font-weight: 700; }
+.menu a:hover { background: var(--color-accent-soft); }
+.menu a[aria-current="page"] { background: var(--color-sidebar-active); }
+.menu img { width: 24px; height: 24px; }
+.archive { min-width: 0; padding: 16px 0 48px; }
+.archiveHeader h1 { width: fit-content; font-size: 30px; line-height: 1.2; font-weight: 700; }
+.archiveHeader p { width: fit-content; margin-top: 15px; color: var(--color-ink-muted); }
+.collectionLink { display: flex; align-items: center; justify-content: center; gap: 4px; width: 232px; height: 55px; margin-top: 20px; border: 1px solid var(--color-line); border-radius: 9px; background: var(--color-ticket-surface); font-size: 22px; font-weight: 700; }
+.collectionLink strong { color: var(--color-accent); font-size: 44px; line-height: 1; }
+.collectionLink:hover { border-color: var(--color-accent); }
+.archiveStage { width: 100%; margin-top: 28px; }
+.stack { position: relative; width: 100%; aspect-ratio: 940 / 620; container-type: inline-size; }
+/* 회전 전 종이 크기와 중심을 유지해 겹친 모서리의 간격을 맞춘다. */
+.stackPaper { position: absolute; display: grid; place-items: center; }
+.layerPaper { position: relative; }
+.layerPaper img { inset: -1.02% -1.88% -5.11% !important; width: 103.76% !important; height: 106.13% !important; max-width: none; }
+.stackPaper:nth-child(1) { left: -1.192%; top: 4.672%; width: 93.754cqw; height: 62.441cqw; }
+.stackPaper:nth-child(1) .layerPaper { width: 89.312cqw; height: 54.866cqw; transform: rotate(5deg); }
+.stackPaper:nth-child(2) { left: 0; top: 0; width: 96.309cqw; height: 61.223cqw; }
+.stackPaper:nth-child(2) .layerPaper { width: 92.005cqw; height: 53.408cqw; transform: rotate(-5deg); }
+.stackPaper:nth-child(3) { left: 2.12%; top: 6.374%; width: 90.952cqw; height: 58.054cqw; }
+.stackPaper:nth-child(3) .layerPaper { width: 89.087cqw; height: 54.978cqw; transform: rotate(2deg); }
+.frontTicket { position: absolute; left: 3.569%; top: 8.21%; width: 89.536%; transform: rotate(-3deg); }
+.pager { display: flex; align-items: center; justify-content: space-between; width: min(335.39px, 100%); margin: 16px auto 0; font-size: 27.422px; line-height: 33px; font-weight: 700; }
+.pager button { display: grid; place-items: center; width: 58.008px; height: 58.008px; border: 1.055px solid var(--color-ticket-outline); border-radius: 50%; cursor: pointer; }
+.pager button:disabled { opacity: .35; cursor: default; }
+.pager button:hover:not(:disabled) { background: var(--color-accent-soft); }
+.pager img { width: 36.914px; height: 36.914px; }
+.ticket { position: relative; width: 100%; aspect-ratio: 513 / 303.75; container-type: inline-size; text-align: left; }
+.ticketPaper { position: absolute; inset: -.67% -1.32% -3.78%; }
+.ticketPaper img { width: 100%; height: 100%; }
+.tintedPaper { mask: url('/archive/paper-large.svg') 0 0 / 100% 100% no-repeat; }
+.ticketBrand, .ticketNumber, .ticketOriginal, .ticketFields { position: absolute; font-family: var(--font-ticket); line-height: 1; }
+.ticketBrand { left: 6.05%; top: 6%; font-size: 3.553cqw; line-height: 1; }
+.ticketNumber { left: 73.42%; top: 7.56%; font-size: 3.816cqw; white-space: nowrap; }
+.ticketTitle { position: absolute; left: 6.05%; top: 26%; width: 44.6%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.053cqw; line-height: 1.2; font-weight: 700; }
+.ticketOriginal { left: 6.05%; top: 38.89%; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.816cqw; text-transform: uppercase; }
+.ticketPoster { position: absolute; left: 54.08%; top: 26%; width: 39.61%; height: 63.33%; }
+.ticketPoster > div { height: 100%; border-radius: 2.895cqw; }
+.ticketFields { left: 6.05%; top: 54.45%; width: 45.4%; display: grid; grid-template-columns: 1fr 1fr; row-gap: 2.9cqw; column-gap: 2.5cqw; text-transform: uppercase; }
+.ticketFields dt { font-size: 3.158cqw; }
+.ticketFields > div { min-width: 0; }
+.ticketFields dd { margin-top: .3cqw; font-size: 3.684cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.divider { position: absolute; left: 6.05%; top: 20.89%; width: 86.97%; height: .445%; }
+.shortDivider { top: 48.89%; width: 45.4%; }
+.verticalDivider { left: 27.63%; top: 53.78%; width: .263%; height: 28.67%; }
+.barcode { position: absolute; left: 4.605%; top: 89.33%; display: flex; width: 43.65%; height: 5.11%; gap: .21cqw; color: var(--color-ink-muted); }
+.barcode span { background: currentColor; }
+.ticketStamp { position: absolute; left: 71.15%; top: 52.67%; width: 27.68% !important; height: auto !important; aspect-ratio: 1; }
+.collection { position: relative; min-width: 0; padding: 16px 0 48px; }
+.collectionHeader { display: flex; flex-direction: column; align-items: flex-start; }
+.backLink { color: var(--color-accent); font-size: 20.039px; line-height: 25px; font-weight: 700; }
+.collectionHeader h1 { margin-top: 22.46px; font-size: 36px; line-height: 1.2; font-weight: 700; }
+.collectionSubtitle { margin-top: 7.39px; color: var(--color-ink-muted); font-size: 18px; line-height: 26px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; width: 100%; margin-top: 24.625px; }
+.segments { display: flex; gap: 9.49px; margin-left: 1.055px; }
+.segments button { display: flex; align-items: center; justify-content: center; width: 120px; height: 48.516px; border: 1.055px solid var(--color-line); border-radius: 8.438px; background: var(--color-ticket-surface); font-size: 20.039px; font-weight: 700; cursor: pointer; }
+.segments button[aria-pressed="true"] { color: var(--color-ticket-surface); background: var(--color-accent); }
+.sort { position: relative; width: 263.672px; height: 48.516px; border: 1.055px solid var(--color-line); border-radius: 8.438px; background: var(--color-ticket-surface); }
+.sort select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.sort:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.sortText { display: flex; align-items: center; gap: 9px; height: 100%; padding-left: 14.765px; font-size: 20.039px; font-weight: 700; pointer-events: none; }
+.sortArrow { width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 5px solid currentColor; }
+.ticketArea { display: flex; flex-direction: column-reverse; gap: 24px; margin-top: 30.585px; }
+.ticketGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 54.84px 35.4375px; min-width: 0; width: 100%; padding-bottom: 30px; }
+.stampTool { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 16px; border-radius: 18px; background: var(--color-ticket-surface); text-align: center; }
+.stampToolTitle { color: var(--color-accent); font-family: var(--font-ticket); font-size: 25px; line-height: 25px; }
+.stampToolMark { width: 70px; }
+.stampToolAction { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 45px; border-radius: 12px; background: var(--color-accent); color: var(--color-ticket-surface); font-size: 21px; font-weight: 700; cursor: pointer; }
+.stampToolHint { width: 100%; color: var(--color-ink-muted); font-size: 15px; line-height: 18px; }
+.stampToolStatus { font-size: 15px; color: var(--color-accent); }
+.posterGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 20px; margin-top: 35.86px; }
+.posterCard { min-width: 0; }
+.posterLink { display: block; }
+.posterImage { aspect-ratio: 242.578 / 339.609; width: 100%; }
+.posterTitle { margin-top: 15px; font-size: 20px; line-height: 30px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.posterMeta { margin-top: 5px; font-size: 16px; line-height: 23px; color: var(--color-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.posterRating { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48.516px; margin-top: 14.61px; padding: 0 12px; border: 1px solid var(--color-line); border-radius: 8.438px; color: var(--color-accent); background: var(--color-accent-soft); font-size: 20.039px; font-weight: 700; cursor: pointer; }
+.posterRating:hover { border-color: var(--color-accent); }
+.segments button:hover, .sort:hover { border-color: var(--color-accent); }
+.segments button:hover:not([aria-pressed="true"]) { background: var(--color-accent-soft); }
+.stampToolAction:hover { filter: brightness(1.1); }
+.posterLink:hover .posterTitle { color: var(--color-accent); }
+.archiveState { width: 100%; max-width: 940px; margin-top: 32px; }
+.collectionState { display: grid; place-items: center; min-height: 360px; margin-top: 30.585px; padding: 24px; border: 1px dashed var(--color-line); border-radius: 16px; background: var(--color-ticket-surface); }
+.loading { margin-top: 30.585px; }
+.archive a:focus-visible, .archive button:focus-visible, .collection button:focus-visible, .collection a:focus-visible, .menu a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+@media (min-width: 640px) { .ticketGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) {
+  .mypage { display: grid; grid-template-columns: 295.3125px minmax(0, 1fr); gap: clamp(32px, calc(100vw - 1500px), 226.453125px); width: calc(100% + 32px); margin-left: -16px; }
+  .sidebar { padding-top: 57.984375px; }
+  .profile { display: block; padding-left: 37.96875px; }
+  .profilePhoto { width: 122.34375px; height: 122.34375px; }
+  .nickname { margin-top: 37.96875px; font-size: 31.640625px; line-height: 38px; }
+  .profileSubtitle { margin-top: 21.0625px; font-size: 23.203125px; line-height: 28px; white-space: nowrap; }
+  .menu { display: flex; flex-direction: column; gap: 10.546875px; margin-top: 47.9375px; padding-left: 21.09375px; }
+  .menu a { gap: 17.93px; width: 271.0546875px; height: 73.828125px; padding: 0 27.421875px; border-radius: 25.3125px; font-size: 24.2578125px; line-height: 29px; white-space: nowrap; }
+  .menu img { width: 30.5859375px; height: 30.5859375px; }
+  .archive { padding-top: 63.2578125px; }
+  .archiveHeader { position: relative; max-width: 1089.46px; padding-left: 46.40625px; }
+  .archiveHeader h1 { font-size: 51.6796875px; line-height: 62px; }
+  .archiveHeader p { margin-top: 14.9921875px; font-size: 25.3125px; line-height: 30px; }
+  .collectionLink { position: absolute; right: 0; top: 63.28125px; margin: 0; }
+  .archiveStage { max-width: 940px; margin-top: 31.73px; margin-left: min(6.48%, 84.375px); }
+  .pager { margin-top: 29.13px; margin-left: 218.32px; }
+  .collection { padding-top: 30.5625px; }
+  .collectionHeader, .ticketGrid, .posterGrid, .collectionState { width: calc(100% - 216px); }
+  .archiveState { margin-left: min(6.48%, 84.375px); }
+  .ticketGrid { padding-right: 24.8046875px; }
+  .collectionHeader h1 { font-size: 48.515625px; line-height: 58px; }
+  .collectionSubtitle { font-size: 22.1484375px; }
+  .segments button { width: 158.203125px; }
+  .ticketArea { position: relative; display: block; }
+  .stampTool { position: fixed; z-index: 10; top: 392px; right: max(28px, calc((100vw - 1920px) / 2 + 28px)); display: block; width: 197px; height: 270px; padding: 0; }
+  .stampToolTitle { position: absolute; left: 44px; top: 18px; }
+  .stampToolMark { position: absolute; top: 57px; left: 38px; width: 120px; }
+  .stampToolAction { position: absolute; left: 16px; top: 190px; width: 165px; }
+  .stampToolHint { position: absolute; top: 245px; left: 0; }
+  .stampToolStatus { position: absolute; top: 245px; left: 0; width: 100%; color: var(--color-ink-muted); line-height: 18px; }
+  .stampTool[data-armed="true"] { background: var(--color-stamp-armed); }
+  .stampTool[data-armed="true"] .stampToolHint { display: none; }
+  .posterGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 29.53125px; padding-right: 27.42px; }
+  .posterTitle { font-size: 25.413px; }
+  .posterMeta { font-size: 18.482px; }
+}
+@media (min-width: 1024px) and (max-width: 1599px) {
+  .archiveHeader { padding-left: 0; }
+  .archiveHeader h1 { font-size: 36px; }
+  .archiveHeader p { max-width: 65%; font-size: 18px; }
+  .collectionLink { width: 200px; font-size: 18px; }
+  .archiveStage { width: 90%; margin-left: 0; }
+  .pager { margin-left: auto; margin-right: auto; }
+  .collectionHeader, .ticketGrid, .posterGrid, .collectionState { width: 100%; }
+  .archiveState { margin-left: 0; }
+  .ticketGrid { padding-right: 0; }
+  .ticketArea { display: flex; }
+  .stampTool { position: relative; top: auto; right: auto; display: flex; width: 100%; height: auto; padding: 16px; }
+  .stampToolTitle, .stampToolMark, .stampToolAction, .stampToolHint, .stampToolStatus { position: static; }
+  .stampToolMark { width: 70px; }
+  .stampToolAction { width: 180px; }
+  .posterGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-right: 0; }
+}

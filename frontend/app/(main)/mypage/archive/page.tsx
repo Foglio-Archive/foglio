@@ -1,5 +1,12 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { Suspense } from "react";
 
+import { ArchiveView } from "@/components/archive/ArchiveView";
+
+// WF-12. 화면이 주소의 mock_state를 읽으므로 Suspense 안에 둔다.
 export default function ArchivePage() {
-  return <PagePlaceholder wf="WF-12" title="나의 아카이브" />;
+  return (
+    <Suspense fallback={null}>
+      <ArchiveView />
+    </Suspense>
+  );
 }

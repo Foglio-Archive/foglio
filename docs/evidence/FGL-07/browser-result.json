@@ -1,0 +1,17 @@
+{
+  "assertions": 60,
+  "passed": 60,
+  "failed": 0,
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "script": "browser-check.js",
+  "screenshot_count": 46
+}

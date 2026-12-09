@@ -1,5 +1,12 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { Suspense } from "react";
 
+import { CollectionView } from "@/components/archive/CollectionView";
+
+// WF-17. 보기 방식, 정렬, mock 상태를 주소에서 읽으므로 Suspense 안에 둔다.
 export default function CollectionPage() {
-  return <PagePlaceholder wf="WF-17" title="티켓 컬렉션" />;
+  return (
+    <Suspense fallback={null}>
+      <CollectionView />
+    </Suspense>
+  );
 }

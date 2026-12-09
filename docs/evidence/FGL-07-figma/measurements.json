@@ -1,0 +1,318 @@
+{
+  "viewport": [
+    1920,
+    1080
+  ],
+  "fixtureCount": 4,
+  "nav": {
+    "gap": "0px",
+    "classes": "ml-3 flex shrink-0 items-center gap-3 whitespace-nowrap sm:ml-6 sm:gap-6 lg:ml-[74px] lg:gap-0"
+  },
+  "measurements": [
+    {
+      "screen": "archive",
+      "label": "프로필 사진",
+      "nodeId": "I3:197;2:44",
+      "figma": {
+        "x": 85.96875,
+        "y": 153.984375,
+        "width": 122.34375,
+        "height": 122.34375
+      },
+      "implementation": {
+        "x": 85.96875,
+        "y": 153.984375,
+        "width": 122.34375,
+        "height": 122.34375
+      },
+      "maxDelta": 0
+    },
+    {
+      "screen": "archive",
+      "label": "활성 메뉴",
+      "nodeId": "I3:197;2:47",
+      "figma": {
+        "x": 69.09375,
+        "y": 449.296875,
+        "width": 271.0546875,
+        "height": 73.828125
+      },
+      "implementation": {
+        "x": 69.09375,
+        "y": 449.296875,
+        "width": 271.0546875,
+        "height": 73.8203125
+      },
+      "maxDelta": 0.0078125
+    },
+    {
+      "screen": "archive",
+      "label": "제목",
+      "nodeId": "3:207",
+      "figma": {
+        "x": 616.171875,
+        "y": 159.2578125,
+        "width": 382,
+        "height": 62
+      },
+      "implementation": {
+        "x": 616.1640625,
+        "y": 159.25,
+        "width": 381.15625,
+        "height": 62
+      },
+      "maxDelta": 0.84375
+    },
+    {
+      "screen": "archive",
+      "label": "부제",
+      "nodeId": "3:208",
+      "figma": {
+        "x": 616.171875,
+        "y": 236.25,
+        "width": 489,
+        "height": 30
+      },
+      "implementation": {
+        "x": 616.1640625,
+        "y": 236.2421875,
+        "width": 488.578125,
+        "height": 30
+      },
+      "maxDelta": 0.421875
+    },
+    {
+      "screen": "archive",
+      "label": "소장 수 버튼",
+      "nodeId": "64:1482",
+      "figma": {
+        "x": 1427.2265625,
+        "y": 222.5390625,
+        "width": 232,
+        "height": 55
+      },
+      "implementation": {
+        "x": 1427.2109375,
+        "y": 222.53125,
+        "width": 232,
+        "height": 55
+      },
+      "maxDelta": 0.015625
+    },
+    {
+      "screen": "archive",
+      "label": "회전 티켓",
+      "nodeId": "3:216",
+      "figma": {
+        "x": 675.234375,
+        "y": 327.2,
+        "width": 866.568257,
+        "height": 541.70494
+      },
+      "implementation": {
+        "x": 675.2161865234375,
+        "y": 327.184814453125,
+        "width": 866.559814453125,
+        "height": 541.69287109375
+      },
+      "maxDelta": 0.0181884765625
+    },
+    {
+      "screen": "archive",
+      "label": "이전 버튼",
+      "nodeId": "3:320",
+      "figma": {
+        "x": 872.4609375,
+        "y": 947.109375,
+        "width": 58.0078125,
+        "height": 58.0078125
+      },
+      "implementation": {
+        "x": 872.4453125,
+        "y": 947.09375,
+        "width": 58.0078125,
+        "height": 58.0078125
+      },
+      "maxDelta": 0.015625
+    },
+    {
+      "screen": "ticket",
+      "label": "제목",
+      "nodeId": "3:353",
+      "figma": {
+        "x": 569.765625,
+        "y": 174.0234375,
+        "width": 221,
+        "height": 58
+      },
+      "implementation": {
+        "x": 569.7578125,
+        "y": 174.015625,
+        "width": 220.859375,
+        "height": 58
+      },
+      "maxDelta": 0.140625
+    },
+    {
+      "screen": "ticket",
+      "label": "티켓형 버튼",
+      "nodeId": "3:355",
+      "figma": {
+        "x": 570.8203125,
+        "y": 290.0390625,
+        "width": 158.203125,
+        "height": 48.515625
+      },
+      "implementation": {
+        "x": 570.8125,
+        "y": 290.0234375,
+        "width": 158.1953125,
+        "height": 48.515625
+      },
+      "maxDelta": 0.015625
+    },
+    {
+      "screen": "ticket",
+      "label": "정렬 상자",
+      "nodeId": "3:361",
+      "figma": {
+        "x": 1392.421875,
+        "y": 290.0390625,
+        "width": 263.671875,
+        "height": 48.515625
+      },
+      "implementation": {
+        "x": 1392.328125,
+        "y": 290.0234375,
+        "width": 263.671875,
+        "height": 48.515625
+      },
+      "maxDelta": 0.09375
+    },
+    {
+      "screen": "ticket",
+      "label": "첫 티켓",
+      "nodeId": "3:364",
+      "figma": {
+        "x": 569.765625,
+        "y": 369.140625,
+        "width": 513,
+        "height": 303.75
+      },
+      "implementation": {
+        "x": 569.7578125,
+        "y": 369.1171875,
+        "width": 513,
+        "height": 303.75
+      },
+      "maxDelta": 0.0234375
+    },
+    {
+      "screen": "ticket",
+      "label": "둘째 티켓",
+      "nodeId": "3:470",
+      "figma": {
+        "x": 1118.203125,
+        "y": 369.140625,
+        "width": 513,
+        "height": 303.75
+      },
+      "implementation": {
+        "x": 1118.1953125,
+        "y": 369.1171875,
+        "width": 513,
+        "height": 303.75
+      },
+      "maxDelta": 0.0234375
+    },
+    {
+      "screen": "ticket",
+      "label": "첫 포스터 슬롯",
+      "nodeId": "I3:364;2:71",
+      "figma": {
+        "x": 847.195625,
+        "y": 448.110625,
+        "width": 203.175,
+        "height": 192.375
+      },
+      "implementation": {
+        "x": 847.1875,
+        "y": 448.0859375,
+        "width": 203.1953125,
+        "height": 192.359375
+      },
+      "maxDelta": 0.024687500000027285
+    },
+    {
+      "screen": "ticket",
+      "label": "도장 도구",
+      "nodeId": "74:1476",
+      "figma": {
+        "x": 1695,
+        "y": 392,
+        "width": 197,
+        "height": 270
+      },
+      "implementation": {
+        "x": 1695,
+        "y": 392,
+        "width": 197,
+        "height": 270
+      },
+      "maxDelta": 0
+    },
+    {
+      "screen": "poster",
+      "label": "첫 포스터",
+      "nodeId": "I3:825;2:161",
+      "figma": {
+        "x": 569.765625,
+        "y": 374.4140625,
+        "width": 242.578125,
+        "height": 339.609375
+      },
+      "implementation": {
+        "x": 569.7578125,
+        "y": 374.3984375,
+        "width": 242.5546875,
+        "height": 339.5703125
+      },
+      "maxDelta": 0.0390625
+    },
+    {
+      "screen": "poster",
+      "label": "별점 버튼",
+      "nodeId": "3:841",
+      "figma": {
+        "x": 569.765625,
+        "y": 801.5625,
+        "width": 242.578125,
+        "height": 48.515625
+      },
+      "implementation": {
+        "x": 569.7578125,
+        "y": 800.578125,
+        "width": 242.5546875,
+        "height": 48.515625
+      },
+      "maxDelta": 0.984375
+    }
+  ],
+  "mobile": [
+    {
+      "name": "archive",
+      "viewport": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "ticket",
+      "viewport": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "poster",
+      "viewport": 390,
+      "scrollWidth": 390
+    }
+  ]
+}

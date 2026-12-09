@@ -1,0 +1,49 @@
+.starBody, .stampBody { position: relative; color: var(--color-ink-muted); }
+.starBody { height: 517px; text-align: center; }
+.poster { position: absolute; top: 83.5px; left: calc(50% - 45px); width: 90px; height: 130px; border-radius: 8px; }
+.poster > span { font-size: 14px; }
+.movieTitle, .stampTitle { position: absolute; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.movieTitle { top: 225.5px; left: 23.5px; right: 23.5px; color: var(--color-ink); font-size: 25px; line-height: 30px; font-weight: 700; }
+.subtitle { position: absolute; top: 266.5px; width: 100%; font-size: 17px; line-height: 20px; }
+.value { position: absolute; top: 307.5px; width: 100%; color: var(--color-accent); font-size: 29px; line-height: 35px; font-weight: 700; }
+.stars { position: absolute; top: 351.5px; left: calc(50% - 120px); display: flex; color: var(--color-accent); }
+.stars > span { display: block; height: 58px; }
+.clear, .stampClear { position: absolute; border-radius: 4px; font-size: 17px; line-height: 20px; cursor: pointer; }
+.clear { top: 409.5px; left: calc(50% - 60px); width: 120px; height: 42px; }
+.clear:hover:not(:disabled), .stampClear:hover:not(:disabled) { color: var(--color-accent); background: var(--color-accent-soft); }
+.clear:disabled, .stampClear:disabled { cursor: default; }
+.clear:focus-visible, .stampClear:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.starActions, .stampActions { position: absolute; display: grid; gap: 20px; }
+.starActions { top: 456.5px; left: 23.5px; right: 23.5px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.starActions button { height: 45px; font-size: 19px; }
+.starActions button:first-child { background: var(--color-ticket-paper); }
+.starBody:has(.starError) { height: 567px; }
+.starBody:has(.starError) .starActions { top: 506.5px; }
+.starError { position: absolute; top: 455.5px; inset-inline: 23.5px; font-size: 14px; line-height: 18px; color: var(--color-accent); }
+.stampBody { height: 507px; }
+.stampTitle { top: 76.5px; left: 30.5px; right: 30.5px; font-size: 24px; line-height: 29px; font-weight: 500; }
+.preview { position: absolute; top: 114.5px; left: calc(50% - 71px); }
+.inputLabel { position: absolute; top: 288.5px; left: 30.5px; font-size: 19px; line-height: 23px; font-weight: 700; color: var(--color-ink); }
+.inputRow { position: absolute; top: 320.5px; left: 30.5px; right: 30.5px; display: flex; align-items: center; height: 62px; border-radius: 10px; background: var(--color-accent-soft); }
+.inputRow:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.input { min-width: 0; width: 100%; height: 100%; padding: 0 18px; border: 0; outline: none; color: var(--color-accent); font-family: var(--font-ticket); font-size: 44px; appearance: textfield; }
+.input::-webkit-inner-spin-button, .input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.inputRow > span { flex-shrink: 0; padding-right: 40px; font-family: var(--font-ticket); font-size: 23px; line-height: 28px; }
+.hint { position: absolute; top: 391.5px; left: 30.5px; right: 30.5px; font-size: 16px; line-height: 20px; font-weight: 500; }
+.hint[role="alert"] { color: var(--color-accent); font-size: 14px; }
+.stampClear { top: 278px; right: 30.5px; height: 40px; padding: 0 4px; font-size: 14px; }
+.stampClear:disabled { opacity: .5; }
+.stampActions { top: 436.5px; left: 30.5px; right: 30.5px; grid-template-columns: 184fr 192fr; }
+.stampActions button { height: 48px; border-radius: 9px; font-size: 20px; padding-inline: 8px; }
+.stampActions button:first-child { border: 0; background: var(--color-ticket-paper); color: var(--color-ink-muted); }
+.starActions button:hover:not(:disabled), .stampActions button:first-child:hover:not(:disabled) { background: var(--color-accent-soft); }
+.starActions button:last-child:hover:not(:disabled) { background: var(--color-accent); filter: brightness(1.1); }
+.stampBody:has(.stampError) { height: 557px; }
+.stampBody:has(.stampError) .stampActions { top: 486.5px; }
+.stampError { position: absolute; top: 418.5px; left: 30.5px; right: 30.5px; color: var(--color-accent); font-size: 14px; line-height: 18px; }
+@media (width < 480px) {
+  .movieTitle { font-size: 22px; }
+  .stampTitle { font-size: 21px; }
+  .inputRow > span { padding-right: 18px; }
+  .stampActions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

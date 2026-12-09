@@ -1,0 +1,18 @@
+.stamp { position: relative; flex-shrink: 0; container-type: inline-size; color: var(--color-accent); font-family: var(--font-ticket); pointer-events: none; }
+.ink { rotate: -10deg; opacity: .78; }
+.upright { rotate: 0deg; opacity: 1; }
+.outer { padding: 1.4%; }
+.inner { padding: 6.34%; }
+.empty .outer { padding: 0; }
+.empty .inner { padding: 5.83%; }
+.light { color: var(--color-paper); }
+.light img { filter: brightness(0) invert(1); }
+.label, .value, .cinema, .emptyLabel { position: absolute; left: 0; text-align: center; width: 100%; line-height: 1; }
+.label { top: 17.6%; font-size: 9.86cqw; }
+.value { top: 31%; font-size: 34.51cqw; }
+.stars { position: absolute; left: 14.79%; top: 71.13%; width: 70.42%; }
+.stars > span { width: 100%; gap: 0; }
+.stars svg { width: 100%; height: auto; }
+.stars > span > span { flex: 1; }
+.cinema { top: 20.83%; font-size: 19.167cqw; }
+.emptyLabel { top: 45.83%; font-size: 19.167cqw; }

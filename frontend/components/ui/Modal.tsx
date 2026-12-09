@@ -12,6 +12,9 @@ export function Modal({
   children,
   actions,
   wide = false,
+  busy = false,
+  framed = false,
+  ratingFrame,
 }: {
   open: boolean;
   title: string;
@@ -19,6 +22,12 @@ export function Modal({
   children: ReactNode;
   actions?: ReactNode;
   wide?: boolean;
+  // 저장 중에는 ESC, 배경, 닫기 버튼으로 닫히지 않게 막는다.
+  busy?: boolean;
+  // 별점 팝업처럼 버건디 내부 테두리를 두르는 변형.
+  framed?: boolean;
+  // 별점 화면만 원본 팝업의 크기와 제목 배치를 사용한다.
+  ratingFrame?: "star" | "stamp";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -43,21 +52,27 @@ export function Modal({
         returnFocus.current?.focus();
         onClose();
       }}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
       onClick={(event) => {
         // 배경(dialog 자신)을 눌렀을 때만 닫는다. 본문 안쪽 클릭은 무시한다.
-        if (event.target === event.currentTarget) event.currentTarget.close();
+        if (event.target === event.currentTarget && !busy) event.currentTarget.close();
       }}
-      className={`m-auto ${wide ? "w-[860px]" : "w-[480px]"} max-w-[calc(100vw-32px)] rounded-2xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/50`}
+      data-rating-frame={ratingFrame}
+      className={`m-auto ${ratingFrame ? "w-[460px] bg-ticket-paper" : wide ? "w-[860px] bg-paper" : "w-[480px] bg-paper"} max-w-[calc(100vw-32px)] ${ratingFrame === "star" ? "rounded-none" : ratingFrame === "stamp" ? "rounded-[20px]" : "rounded-2xl"} p-0 text-ink shadow-2xl backdrop:bg-ink/50 ${framed ? "border-[1.5px] border-accent" : ""}`}
     >
-      <div className="flex flex-col gap-6 p-8">
-        <div className="flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-bold">
+      <div className={ratingFrame ? "relative" : "flex flex-col gap-6 p-8"}>
+        <div className={ratingFrame ? "absolute inset-x-0 top-0 z-10" : "flex items-start justify-between gap-4"}>
+          <h2 id={titleId} className={ratingFrame ? `absolute font-bold ${ratingFrame === "star" ? "left-[26.5px] top-[23.5px] text-[30px] leading-[36px]" : "left-[30.5px] top-[26.5px] text-[clamp(24px,7vw,34px)] leading-[41px]"}` : "text-xl font-bold"}>
             {title}
           </h2>
-          <button type="button" onClick={() => ref.current?.close()} aria-label="닫기" className="text-ink-muted hover:text-ink">
+          <button type="button" onClick={() => ref.current?.close()} disabled={busy} aria-label="닫기" className={ratingFrame ? `absolute right-[17px] top-[17px] flex h-11 w-11 items-center justify-center rounded-lg text-[28px] leading-none font-bold text-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 ${ratingFrame === "stamp" ? "right-[7px] top-[7px] text-[22px]" : ""}` : "text-ink-muted hover:text-ink disabled:opacity-40"}>
+            {ratingFrame ? <span aria-hidden="true">×</span> : (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
+            )}
           </button>
         </div>
         <div className="text-ink-muted">{children}</div>
