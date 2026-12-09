@@ -1,13 +1,33 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.api.auth import router as auth_router
 from app.api.catalog import router as catalog_router
 from app.api.health import router as health_router
 from app.api.me import router as me_router
+from app.api.movies import router as movies_router
+from app.api.people import router as people_router
+from app.clients.tmdb import tmdb
 from app.core import errors
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    yield
+    tmdb.close()  # release pooled upstream connections on shutdown
+
+
 # debug stays off in every environment: Starlette debug pages would leak tracebacks.
-app = FastAPI(title="Foglio Web API")
+app = FastAPI(title="Foglio Web API", lifespan=lifespan)
 errors.install(app)
-for router in (health_router, auth_router, me_router, catalog_router):
+for router in (
+    health_router,
+    auth_router,
+    me_router,
+    catalog_router,
+    movies_router,
+    people_router,
+):
     app.include_router(router, prefix="/api")
