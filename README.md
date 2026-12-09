@@ -59,7 +59,7 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-로컬 실행 시 Web의 기본 DB는 `services/web/foglio.db`입니다.
+로컬 실행 시 Web의 기본 DB는 `services/web/foglio.db`입니다. Web은 `uvicorn` 전에 `alembic upgrade head`(또는 `python -m app.prestart`)를 실행해야 Readiness가 200이 됩니다. 컨테이너는 기동 시 자동으로 수행합니다.
 
 ## 검증
 
