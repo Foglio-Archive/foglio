@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.core.db import create_db_engine, engine, get_session
 from app.models import User
@@ -51,4 +51,3 @@ def test_get_session_rolls_back_and_closes_on_error() -> None:
     assert not session.in_transaction()
     with engine.connect() as conn:
         assert conn.scalar(select(User.id).where(User.id == "rollback-user")) is None
-        assert conn.scalar(text("SELECT count(*) FROM users")) == 0

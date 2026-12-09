@@ -1,5 +1,10 @@
-from pydantic import SecretStr
+from urllib.parse import urlsplit
+
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Only these environments may use the mock mailer, a generated OTP secret or non-Secure cookies.
+LOCAL_ENVS = frozenset({"development", "test"})
 
 
 class Settings(BaseSettings):
@@ -7,9 +12,57 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     database_url: str = "sqlite:///./foglio.db"
+    # Browser-facing origin; the only Origin accepted for state-changing requests (CSRF).
+    public_base_url: str = "http://localhost:3000"
     tmdb_api_token: SecretStr = SecretStr("")
+
     otp_hmac_secret: SecretStr = SecretStr("")
-    mail_provider: str = ""
+    mail_provider: str = ""  # "ses" | "mock"; empty means mock in development/test
+    ses_region: str = "ap-northeast-2"
+    ses_from_email: str = ""
+    # Dev-only mailbox for the mock sender (one file per message); never used with SES.
+    mock_mail_dir: str = ""
+    # Take the client IP from the right-most X-Forwarded-For entry (set only behind the frontend).
+    trust_forwarded_for: bool = False
+
+    # Request limits: count per window (seconds). Rationale: docs/evidence/FGL-04-B.md.
+    login_limit: int = 5
+    login_window: int = 60
+    login_ip_limit: int = 20
+    otp_send_email_limit: int = 5
+    otp_send_ip_limit: int = 20
+    otp_send_window: int = 3600
+    otp_verify_ip_limit: int = 30
+    otp_verify_window: int = 600
+    # Extra BEGIN IMMEDIATE attempts after busy_timeout (5 s) runs out, then 503 DB_BUSY.
+    db_busy_retries: int = 2
+
+    @property
+    def is_local(self) -> bool:
+        return self.app_env in LOCAL_ENVS
+
+    @property
+    def cookie_secure(self) -> bool:
+        # Secure=false only for an explicit local HTTP setup.
+        return not (self.is_local and urlsplit(self.public_base_url).scheme == "http")
+
+    @property
+    def effective_mail_provider(self) -> str:
+        return self.mail_provider or ("mock" if self.is_local else "")
+
+    @model_validator(mode="after")
+    def _guard_non_local(self) -> "Settings":
+        if self.mail_provider not in ("", "ses", "mock"):
+            raise ValueError("MAIL_PROVIDER must be 'ses' or 'mock'")
+        if self.is_local:
+            return self
+        if self.mail_provider != "ses":
+            raise ValueError("MAIL_PROVIDER must be 'ses' outside development/test")
+        if not self.ses_from_email:
+            raise ValueError("SES_FROM_EMAIL is required outside development/test")
+        if len(self.otp_hmac_secret.get_secret_value()) < 32:
+            raise ValueError("OTP_HMAC_SECRET (>= 32 chars) is required outside development/test")
+        return self
 
 
 settings = Settings()

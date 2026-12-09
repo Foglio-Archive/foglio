@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 
 from sqlalchemy import Engine, MetaData, create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
@@ -15,6 +16,7 @@ NAMING_CONVENTION = {
 }
 
 BUSY_TIMEOUT_MS = 5000
+IMMEDIATE_OPTION = "foglio_begin_immediate"
 
 
 class Base(DeclarativeBase):
@@ -43,13 +45,38 @@ def create_db_engine(url: str, **kwargs) -> Engine:
 
     @event.listens_for(engine, "begin")
     def _on_begin(conn) -> None:
-        conn.exec_driver_sql("BEGIN")
+        # One BEGIN per transaction; IMMEDIATE takes the write lock up front (see begin_immediate).
+        immediate = conn.get_execution_options().get(IMMEDIATE_OPTION, False)
+        conn.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
 
     return engine
 
 
 engine = create_db_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def begin_immediate(session: Session) -> None:
+    """Start the session's next transaction with BEGIN IMMEDIATE (write lock before reads).
+
+    Concurrent writers then queue on busy_timeout instead of racing on stale reads.
+    Ends any open read transaction first; call before the first query of the write.
+    """
+    if session.in_transaction():
+        session.commit()
+    for attempt in range(settings.db_busy_retries + 1):
+        try:
+            session.connection(execution_options={IMMEDIATE_OPTION: True})
+            return
+        except OperationalError as exc:
+            session.rollback()
+            if not is_busy(exc) or attempt == settings.db_busy_retries:
+                raise
+
+
+def is_busy(exc: OperationalError) -> bool:
+    msg = str(exc.orig).lower()
+    return "locked" in msg or "busy" in msg
 
 
 def get_session() -> Iterator[Session]:
