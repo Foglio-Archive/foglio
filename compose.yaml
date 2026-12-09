@@ -1,0 +1,65 @@
+# Local integration. Values come from .env (see .env.example); every variable has a safe default.
+x-py-healthcheck: &py-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready')"]
+  interval: 10s
+  timeout: 3s
+  retries: 5
+  start_period: 10s
+
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      WEB_INTERNAL_URL: ${WEB_INTERNAL_URL:-http://web:8000}
+      AI_INTERNAL_URL: ${AI_INTERNAL_URL:-http://ai:8000}
+      GAME_INTERNAL_URL: ${GAME_INTERNAL_URL:-http://game:8000}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      web: { condition: service_healthy }
+      ai: { condition: service_healthy }
+      game: { condition: service_healthy }
+
+  web:
+    build: ./services/web
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/foglio.db}
+      TMDB_API_TOKEN: ${TMDB_API_TOKEN:-}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-}
+    volumes:
+      - web-data:/data
+    healthcheck: *py-healthcheck
+
+  # AI and Game get no DB volume or DATABASE_URL: only Web touches SQLite.
+  ai:
+    build: ./services/ai
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      BEDROCK_REGION: ${BEDROCK_REGION:-ap-northeast-2}
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+    healthcheck: *py-healthcheck
+
+  game:
+    build: ./services/game
+    ports:
+      - "127.0.0.1:8002:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+    healthcheck: *py-healthcheck
+
+volumes:
+  web-data:
