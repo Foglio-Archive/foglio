@@ -11,12 +11,14 @@ export function Modal({
   onClose,
   children,
   actions,
+  wide = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   actions?: ReactNode;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -45,7 +47,7 @@ export function Modal({
         // 배경(dialog 자신)을 눌렀을 때만 닫는다. 본문 안쪽 클릭은 무시한다.
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
-      className="m-auto w-[480px] max-w-[calc(100vw-32px)] rounded-2xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/50"
+      className={`m-auto ${wide ? "w-[860px]" : "w-[480px]"} max-w-[calc(100vw-32px)] rounded-2xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/50`}
     >
       <div className="flex flex-col gap-6 p-8">
         <div className="flex items-start justify-between gap-4">

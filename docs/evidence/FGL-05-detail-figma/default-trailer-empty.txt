@@ -1,0 +1,120 @@
+- generic [active] [ref=f12e1]:
+  - banner [ref=f12e2]:
+    - generic [ref=f12e3]:
+      - link "Foglio 홈" [ref=f12e4] [cursor=pointer]:
+        - /url: /
+        - img "Foglio" [ref=f12e5]
+      - navigation "주요 메뉴" [ref=f12e7]:
+        - link "홈" [ref=f12e8] [cursor=pointer]:
+          - /url: /
+        - link "탐색" [ref=f12e9] [cursor=pointer]:
+          - /url: /search
+        - link "게임" [ref=f12e11] [cursor=pointer]:
+          - /url: /quiz
+      - generic [ref=f12e12]:
+        - link "검색" [ref=f12e13] [cursor=pointer]:
+          - /url: /search
+        - button "알림, 읽지 않은 알림 1개" [ref=f12e16]
+        - link "나의 아카이브" [ref=f12e18] [cursor=pointer]:
+          - /url: /mypage/archive
+  - main [ref=f12e19]:
+    - generic [ref=f12e41]:
+      - button "뒤로가기" [ref=f12e42] [cursor=pointer]
+      - article "인터스텔라 영화 티켓" [ref=f12e43]:
+        - img "인터스텔라 포스터 없음" [ref=f12e45]:
+          - generic [ref=f12e46]: 인터스텔라
+        - generic [ref=f12e47]:
+          - generic [ref=f12e48]:
+            - generic [ref=f12e49]: FOGLIO MOVIE TICKET
+            - generic [ref=f12e50]: NO. 157336
+          - generic [ref=f12e51]:
+            - generic [ref=f12e52]:
+              - heading "인터스텔라" [level=1] [ref=f12e53]
+              - paragraph [ref=f12e54]: Interstellar / 2014
+            - generic [ref=f12e55]:
+              - strong [ref=f12e56]: "4.7"
+              - generic [ref=f12e59]: (36,000)
+            - button "보고 싶은 목록에 담기" [ref=f12e60] [cursor=pointer]
+          - generic [ref=f12e63]: SF, 드라마 | 2시간 49분 | 12세 관람가
+          - region "줄거리와 제작진" [ref=f12e64]:
+            - generic [ref=f12e65]:
+              - paragraph [ref=f12e66]: 지구의 생존이 위협받는 가까운 미래, 인류의 새로운 터전을 찾아 우주로 떠나는 탐험가들의 이야기. 시간과 공간을 넘나드는 거대한 여정 속에서 사랑과 생존에 대한 선택이 그려진다.
+              - generic [ref=f12e67]:
+                - paragraph [ref=f12e68]:
+                  - generic [ref=f12e69]: 감독
+                  - link "크리스토퍼 놀란" [ref=f12e72] [cursor=pointer]:
+                    - /url: /people/1
+                - paragraph [ref=f12e73]:
+                  - generic [ref=f12e74]: 출연
+                  - generic [ref=f12e75]:
+                    - link "매튜 매커너히" [ref=f12e77] [cursor=pointer]:
+                      - /url: /people/100
+                    - generic [ref=f12e78]:
+                      - text: ","
+                      - link "앤 해서웨이" [ref=f12e79] [cursor=pointer]:
+                        - /url: /people/101
+                    - generic [ref=f12e80]:
+                      - text: ","
+                      - link "제시카 차스테인" [ref=f12e81] [cursor=pointer]:
+                        - /url: /people/102
+            - button "예고편 없음" [disabled] [ref=f12e83]
+          - generic [ref=f12e85]:
+            - region "시청 가능한 OTT" [ref=f12e86]:
+              - heading "시청 가능한 OTT" [level=2] [ref=f12e87]
+              - list [ref=f12e89]:
+                - listitem [ref=f12e90]:
+                  - generic [ref=f12e91]: 넷플릭스
+                - listitem [ref=f12e92]:
+                  - generic [ref=f12e93]: 웨이브
+                - listitem [ref=f12e94]:
+                  - generic [ref=f12e95]: 쿠팡플레이
+            - region "내 기록" [ref=f12e96]:
+              - heading "내 기록" [level=2] [ref=f12e97]
+              - generic [ref=f12e98]:
+                - button "봤어요" [ref=f12e99] [cursor=pointer]
+                - button "나의 별점" [ref=f12e102] [cursor=pointer]
+          - region "비슷한 영화" [ref=f12e105]:
+            - heading "비슷한 영화" [level=2] [ref=f12e106]
+            - generic [ref=f12e107]:
+              - list [ref=f12e108]:
+                - listitem [ref=f12e109]:
+                  - link "패스트 라이브즈 포스터 없음 패스트 라이브즈" [ref=f12e110] [cursor=pointer]:
+                    - /url: /movies/666277
+                    - img "패스트 라이브즈 포스터 없음" [ref=f12e111]
+                    - generic [ref=f12e112]: 패스트 라이브즈
+                - listitem [ref=f12e113]:
+                  - 'link "듄: 파트 2 포스터 없음 듄: 파트 2" [ref=f12e114] [cursor=pointer]':
+                    - /url: /movies/693134
+                    - 'img "듄: 파트 2 포스터 없음" [ref=f12e115]'
+                    - generic [ref=f12e116]: "듄: 파트 2"
+                - listitem [ref=f12e117]:
+                  - link "그랜드 부다페스트 호텔 포스터 없음 그랜드 부다페스트 호텔" [ref=f12e118] [cursor=pointer]:
+                    - /url: /movies/120467
+                    - img "그랜드 부다페스트 호텔 포스터 없음" [ref=f12e119]
+                    - generic [ref=f12e120]: 그랜드 부다페스트 호텔
+                - listitem [ref=f12e121]:
+                  - link "그래비티 포스터 없음 그래비티" [ref=f12e122] [cursor=pointer]:
+                    - /url: /movies/49047
+                    - img "그래비티 포스터 없음" [ref=f12e123]
+                    - generic [ref=f12e124]: 그래비티
+                - listitem [ref=f12e125]:
+                  - link "인셉션 포스터 없음 인셉션" [ref=f12e126] [cursor=pointer]:
+                    - /url: /movies/27205
+                    - img "인셉션 포스터 없음" [ref=f12e127]
+                    - generic [ref=f12e128]: 인셉션
+                - listitem [ref=f12e129]:
+                  - link "컨택트 포스터 없음 컨택트" [ref=f12e130] [cursor=pointer]:
+                    - /url: /movies/329865
+                    - img "컨택트 포스터 없음" [ref=f12e131]
+                    - generic [ref=f12e132]: 컨택트
+                - listitem [ref=f12e133]:
+                  - link "마션 포스터 없음 마션" [ref=f12e134] [cursor=pointer]:
+                    - /url: /movies/286217
+                    - img "마션 포스터 없음" [ref=f12e135]
+                    - generic [ref=f12e136]: 마션
+              - button "다음 비슷한 영화" [ref=f12e137] [cursor=pointer]
+  - button "키노 AI 열기" [ref=f12e29]: KI
+  - generic [ref=f12e32]:
+    - generic [ref=f12e33]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f12e36]
+  - alert [ref=f12e40]

@@ -1,0 +1,29 @@
+- generic [active] [ref=f11e1]:
+  - banner [ref=f11e2]:
+    - generic [ref=f11e3]:
+      - link "Foglio 홈" [ref=f11e4] [cursor=pointer]:
+        - /url: /
+        - img "Foglio" [ref=f11e5]
+      - navigation "주요 메뉴" [ref=f11e7]:
+        - link "홈" [ref=f11e8] [cursor=pointer]:
+          - /url: /
+        - link "탐색" [ref=f11e9] [cursor=pointer]:
+          - /url: /search
+        - link "게임" [ref=f11e11] [cursor=pointer]:
+          - /url: /quiz
+      - generic [ref=f11e12]:
+        - link "검색" [ref=f11e13] [cursor=pointer]:
+          - /url: /search
+        - button "알림, 읽지 않은 알림 1개" [ref=f11e16]
+        - link "나의 아카이브" [ref=f11e18] [cursor=pointer]:
+          - /url: /mypage/archive
+  - main [ref=f11e19]:
+    - generic [ref=f11e20]:
+      - paragraph [ref=f11e21]: WF-10
+      - heading "아티스트 필모그래피" [level=1] [ref=f11e22]
+      - paragraph [ref=f11e23]: 화면 구현 예정
+  - button "키노 AI 열기" [ref=f11e24]: KI
+  - generic [ref=f11e27]:
+    - generic [ref=f11e28]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f11e31]
+  - alert [ref=f11e35]

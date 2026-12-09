@@ -1,0 +1,207 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { Poster } from "@/components/movie/Poster";
+import { Modal } from "@/components/ui/Modal";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { useToast } from "@/components/ui/Toast";
+import { ApiError } from "@/lib/api/errors";
+import type { MockState } from "@/lib/api/mock/home";
+import { getMovieDetail, getSimilar } from "@/lib/api/mock/movie";
+import type { MovieDetail, MovieSummary, PersonSummary } from "@/lib/types/movie";
+
+import styles from "./MovieDetailView.module.css";
+
+type Result = { key: string; data: MovieDetail | null; similar: MovieSummary[]; missing: boolean; failed: boolean };
+
+// 포스터와 정보 패널 자리를 유지해 로딩 중 화면 이동을 줄인다.
+export function MovieDetailSkeleton() {
+  return (
+    <div role="status" aria-label="영화 상세 불러오는 중" className={styles.page}>
+      <span className="sr-only">영화 정보를 불러오는 중...</span>
+      <div className="grid gap-8 md:grid-cols-[280px_minmax(0,1fr)]">
+        <Skeleton className="aspect-[2/3] w-full" />
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-12 w-3/4" />
+          <Skeleton className="h-6 w-1/2" />
+          <Skeleton className="h-36 w-full" />
+          <Skeleton className="h-11 w-2/3" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 이름 링크는 유지하고 티켓의 한 줄 크레딧으로 배치한다.
+function PeopleList({ title, people }: { title: string; people: PersonSummary[] }) {
+  return (
+    <p className={styles.people}>
+      <span>{title}</span>
+      <span>{people.length ? people.slice(0, 10).map((person, index) => (
+        <span key={person.id}>{index > 0 && ", "}<Link href={`/people/${person.id}`}>{person.name}</Link></span>
+      )) : "등록된 인물 정보가 없어요."}</span>
+    </p>
+  );
+}
+
+// 다음 카드는 가로 목록 안에서만 이동해 페이지 폭을 늘리지 않는다.
+function SimilarMovies({ movies }: { movies: MovieSummary[] }) {
+  const row = useRef<HTMLUListElement>(null);
+  return (
+    <section aria-labelledby="similar-title" className={styles.similar}>
+      <h2 id="similar-title">비슷한 영화</h2>
+      <div className={styles.similarContent}>
+        <ul ref={row} className={styles.similarRow}>
+          {movies.map((movie) => (
+            <li key={movie.id}>
+              <Link href={`/movies/${movie.id}`} className={styles.similarCard}>
+                <Poster title={movie.title} posterUrl={movie.backdrop_url ?? movie.poster_url} posterPath={movie.backdrop_url ? null : movie.poster_path} genreIds={movie.genre_ids} sizes="190px" className={styles.similarPoster} />
+                <span className={styles.similarCaption}>{movie.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <button type="button" aria-label="다음 비슷한 영화" className={styles.next} onClick={() => {
+          const element = row.current;
+          if (!element) return;
+          const end = element.scrollLeft + element.clientWidth >= element.scrollWidth - 2;
+          element.scrollTo({ left: end ? 0 : element.scrollLeft + element.clientWidth, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// 홈과 같은 OTT 로고 원본을 써서 어느 화면에서나 같은 로고가 보이게 한다.
+const PROVIDER_LOGOS: Record<string, string> = Object.fromEntries(
+  ["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"].map((code) => [code, `/ott/${code}.png`]),
+);
+
+// 영화가 바뀌면 지역 상태도 새로 만들어 다른 작품의 선택을 남기지 않는다.
+function DetailContent({ movie, similar, mockTrailer }: { movie: MovieDetail; similar: MovieSummary[]; mockTrailer: boolean }) {
+  const router = useRouter();
+  const show = useToast();
+  const [bookmarked, setBookmarked] = useState(movie.bookmarked);
+  const [allProviders, setAllProviders] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const providers = allProviders ? movie.providers : movie.providers.slice(0, 3);
+  const hasTrailer = mockTrailer || (movie.trailer_status === "available" && movie.trailer !== null);
+  const trailerMessage = movie.trailer_status === "unavailable" ? "예고편 정보를 확인할 수 없어요." : "예고편 없음";
+  const runtime = movie.runtime_minutes ? `${Math.floor(movie.runtime_minutes / 60)}시간 ${movie.runtime_minutes % 60}분` : null;
+  const recordNotice = () => show("관람 기록은 다음 작업(FGL-07)에서 연결해요.");
+
+  return (
+    <>
+      <button type="button" aria-label="뒤로가기" className={styles.back} onClick={() => {
+        // 직접 진입한 탭에서는 탐색 화면을 복귀 지점으로 쓴다.
+        if (window.history.length > 1) window.history.back();
+        else router.push("/search");
+      }}><Image src="/movie-detail/back.svg" width={37} height={37} alt="" /></button>
+      <article className={styles.ticket} aria-label={`${movie.title} 영화 티켓`}>
+        <div className={styles.stub} data-measure="poster">
+          <Poster title={movie.title} posterUrl={movie.poster_url} posterPath={movie.poster_path} genreIds={movie.genre_ids} sizes="(max-width: 1023px) 260px, 402px" className={styles.poster} />
+        </div>
+        <div className={styles.body} data-measure="ticket-body">
+          <div className={styles.ticketNumber}><span>FOGLIO MOVIE TICKET</span><span>NO. {String(movie.id).padStart(6, "0")}</span></div>
+          <header className={styles.heading}>
+            <div className={styles.titles}>
+              <h1 data-measure="title">{movie.title}</h1>
+              <p className={styles.original}>{movie.original_title} / {movie.release_year ?? "개봉 연도 미정"}</p>
+            </div>
+            <div className={styles.rating} data-measure="rating">
+              <strong><svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 1 3.1 7.2 7.9.7-6 5.2 1.8 7.8-6.8-4.1-6.8 4.1L7 14.1 1 8.9l7.9-.7Z" /></svg>{movie.rating?.toFixed(1) ?? "-"}</strong>
+              <span>({movie.vote_count.toLocaleString("en-US")})</span>
+            </div>
+            <button type="button" aria-pressed={bookmarked} aria-label={bookmarked ? "보고 싶은 목록에서 빼기" : "보고 싶은 목록에 담기"} className={styles.bookmark} onClick={() => {
+              setBookmarked((value) => !value);
+              show(bookmarked ? "보고 싶은 목록에서 뺐어요." : "보고 싶은 목록에 담았어요.");
+            }}>
+              <svg width="36" height="49" viewBox="0 0 36 49" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M1 47V5a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v42L18 36Z" /></svg>
+            </button>
+          </header>
+          <div className={styles.genre}><span data-measure="genre">{[movie.genres.map((genre) => genre.name).join(", "), runtime, movie.certification].filter(Boolean).join("   |   ")}</span></div>
+          <section className={styles.story} aria-label="줄거리와 제작진">
+            <div className={styles.synopsis}>
+              <p data-measure="overview">{movie.overview || "줄거리 정보가 없어요."}</p>
+              <div className={styles.credits}><PeopleList title="감독" people={movie.directors} /><PeopleList title="출연" people={movie.cast} /></div>
+              {movie.kr_release_date && <p className={styles.release}>국내 개봉 {movie.kr_release_date}</p>}
+              {movie.release_status === "unavailable" && <p className={styles.release}>국내 개봉 정보를 확인할 수 없어요.</p>}
+            </div>
+            <div className={styles.trailerSlot}>
+              <button type="button" className={styles.trailer} data-measure="trailer" aria-label={hasTrailer ? "예고편 재생" : trailerMessage} disabled={!hasTrailer} onClick={() => setTrailerOpen(true)}>
+                {/* 예고편 키가 있으면 YouTube 썸네일을, 없으면 제목 자리표시를 보여 준다. */}
+                {movie.trailer ? <Image src={`https://i.ytimg.com/vi/${movie.trailer.key}/maxresdefault.jpg`} alt="" fill sizes="283px" loading="eager" /> : <span className={styles.trailerPlaceholder}>{movie.title}</span>}
+                {hasTrailer && <svg width="30" height="36" viewBox="0 0 30 36" fill="currentColor" aria-hidden="true"><path d="M3 2v32l25-16Z" /></svg>}
+                {!hasTrailer && <span className={styles.trailerUnavailable}>{trailerMessage}</span>}
+              </button>
+            </div>
+          </section>
+          <div className={styles.actions}>
+            <section className={styles.providers} aria-labelledby="providers-title">
+              <h2 id="providers-title">시청 가능한 OTT</h2>
+              {movie.providers_status === "available" && providers.length > 0 ? (
+                <div className={styles.providerContent}>
+                  <ul id={`movie-${movie.id}-providers`} className={styles.providerList}>
+                    {providers.map((provider) => {
+                      const logo = provider.logo_url ?? (provider.code ? PROVIDER_LOGOS[provider.code] : null);
+                      return <li key={provider.provider_id} className={styles.chip}>{logo && <Image src={logo} width={34} height={22} alt="" />}<span>{provider.name}</span></li>;
+                    })}
+                  </ul>
+                  {movie.providers.length > 3 && <button type="button" className={styles.more} aria-label={allProviders ? "OTT 접기" : `OTT 더보기 (+${movie.providers.length - 3})`} aria-expanded={allProviders} aria-controls={`movie-${movie.id}-providers`} onClick={() => setAllProviders((value) => !value)}>{allProviders ? "-" : "+"}</button>}
+                </div>
+              ) : <p className={styles.metadataMessage}>{movie.providers_status === "unavailable" ? "시청 가능한 OTT 정보를 확인할 수 없어요." : "국내 시청 가능한 OTT 정보가 없어요."}</p>}
+            </section>
+            <section className={styles.records} aria-labelledby="records-title">
+              <h2 id="records-title">내 기록</h2>
+              <div className={styles.recordButtons} data-measure="records">
+                <button type="button" className={`${styles.record} ${styles.watched}`} onClick={recordNotice}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>봤어요</button>
+                <button type="button" className={styles.record} onClick={recordNotice}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m12 2 3 6.6 7 .8-5.2 4.8 1.5 7L12 17.6l-6.3 3.6 1.5-7L2 9.4l7-.8Z" /></svg>나의 별점</button>
+              </div>
+            </section>
+          </div>
+          {similar.length > 0 && <SimilarMovies movies={similar} />}
+        </div>
+      </article>
+      <Modal open={trailerOpen} wide title={`${movie.title} 예고편`} onClose={() => setTrailerOpen(false)}>
+        {/* 닫힌 뒤 콘텐츠를 제거해 재생 상태가 남지 않게 한다. */}
+        {trailerOpen && (movie.trailer ? (
+          <iframe className="aspect-video w-full rounded-lg" src={`https://www.youtube-nocookie.com/embed/${movie.trailer.key}?autoplay=1`} title={`${movie.title} 예고편`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+        ) : <div className="flex aspect-video items-center justify-center rounded-lg bg-line/60 p-6 text-center">API에서 영상 키를 제공하면 이곳에 플레이어가 표시돼요.</div>)}
+      </Modal>
+    </>
+  );
+}
+
+// 요청 조건과 응답을 묶어 빠른 이동과 재시도 중 늦게 도착한 응답을 버린다.
+export function MovieDetailView({ id, mockState, mockTrailer }: { id: number; mockState: MockState; mockTrailer: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
+  const key = JSON.stringify([id, mockState, attempt]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getMovieDetail(id, { mockState }), getSimilar(id)]).then(
+      ([data, similar]) => active && setResult({ key, data, similar, missing: false, failed: false }),
+      (error: unknown) => active && setResult({ key, data: null, similar: [], missing: error instanceof ApiError && error.status === 404, failed: true }),
+    );
+    return () => {
+      active = false;
+    };
+    // key가 id, mockState, attempt를 모두 담는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const current = result?.key === key ? result : null;
+  if (!current) return <MovieDetailSkeleton />;
+  return (
+    <div className={styles.page}>
+      {current.missing ? <EmptyState message="영화를 찾을 수 없어요." action={<Link href="/search" className="text-accent underline">영화 탐색으로</Link>} /> : current.failed ? <ErrorState message="영화 정보를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} /> : current.data && <DetailContent key={current.data.id} movie={current.data} similar={current.similar} mockTrailer={mockTrailer} />}
+    </div>
+  );
+}

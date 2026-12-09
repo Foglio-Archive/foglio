@@ -1,0 +1,100 @@
+- generic [ref=f1e1] [box=0,-942,390,1787]:
+  - banner [ref=f1e2] [box=0,-942,390,96]:
+    - generic [ref=f1e3] [box=0,-942,390,96]:
+      - link "Foglio 홈" [ref=f1e4] [cursor=pointer] [box=54,-930,154,70]:
+        - /url: /
+        - img "Foglio" [ref=f1e5] [box=54,-930,154,70]
+      - navigation "주요 메뉴" [ref=f1e7] [box=375,-917,211,46]:
+        - link "홈" [ref=f1e8] [cursor=pointer] [box=375,-906,82,23]:
+          - /url: /
+        - link "탐색" [ref=f1e9] [cursor=pointer] [box=457,-906,92,23]:
+          - /url: /search
+        - link "게임" [ref=f1e11] [cursor=pointer] [box=550,-917,36,46]:
+          - /url: /quiz
+      - generic [ref=f1e12] [box=586,-918,129,48]:
+        - link "검색" [ref=f1e13] [cursor=pointer] [box=586,-902,14,14]:
+          - /url: /search
+        - button "알림, 읽지 않은 알림 1개" [ref=f1e16] [box=639,-902,14,14]
+        - link "나의 아카이브" [ref=f1e18] [cursor=pointer] [box=695,-918,20,48]:
+          - /url: /mypage/archive
+  - main [ref=f1e19] [box=0,-846,390,1691]:
+    - generic [ref=f1e41] [box=16,-846,358,1691]:
+      - button "뒤로가기" [ref=f1e42] [cursor=pointer] [box=16,-830,48,48]
+      - article "패스트 라이브즈 영화 티켓" [ref=f1e43] [box=16,-762,358,1559]:
+        - img "패스트 라이브즈 포스터 없음" [ref=f1e45] [box=65,-762,260,390]:
+          - generic [ref=f1e46] [box=81,-413,113,25]: 패스트 라이브즈
+        - generic [ref=f1e47] [box=16,-348,358,1145]:
+          - generic [ref=f1e48] [box=36,-318,318,42]:
+            - generic [ref=f1e49] [box=36,-318,137,41]: FOGLIO MOVIE TICKET
+            - generic [ref=f1e50] [box=282,-318,72,41]: NO. 666277
+          - generic [ref=f1e51] [box=36,-276,318,110]:
+            - generic [ref=f1e52] [box=36,-248,188,62]:
+              - heading "패스트 라이브즈" [level=1] [ref=f1e53] [box=36,-248,182,36]
+              - paragraph [ref=f1e54] [box=36,-207,188,21]: Past Lives / 2023
+            - generic [ref=f1e55] [box=232,-245,76,57]:
+              - strong [ref=f1e56] [box=233,-241,74,28]: "4.3"
+              - generic [ref=f1e59] [box=233,-210,74,18]: (2,100)
+            - button "보고 싶은 목록에 담기" [ref=f1e60] [cursor=pointer] [box=326,-239,28,38]
+          - generic [ref=f1e63] [box=36,-150,192,24]: 드라마, 로맨스 | 1시간 46분
+          - region "줄거리와 제작진" [ref=f1e64] [box=36,-102,318,337]:
+            - generic [ref=f1e65] [box=36,-102,318,125]:
+              - paragraph [ref=f1e66] [box=36,-102,318,53]: 어린 시절 헤어진 나영과 해성은 24년이 지나 뉴욕에서 다시 만난다.
+              - generic [ref=f1e67] [box=36,-30,318,53]:
+                - paragraph [ref=f1e68] [box=36,-30,318,23]:
+                  - generic [ref=f1e69] [box=36,-30,26,23]: 감독
+                  - link "Celine Song" [ref=f1e72] [cursor=pointer] [box=74,-27,85,18]:
+                    - /url: /people/2
+                - paragraph [ref=f1e73] [box=36,0,318,23]:
+                  - generic [ref=f1e74] [box=36,0,26,23]: 출연
+                  - generic [ref=f1e75] [box=74,0,157,23]: 등록된 인물 정보가 없어요.
+            - button "예고편 없음" [disabled] [ref=f1e77] [box=36,43,318,192]:
+              - generic [ref=f1e78] [box=36,43,318,192]: 패스트 라이브즈
+          - generic [ref=f1e80] [box=36,259,318,333]:
+            - region "시청 가능한 OTT" [ref=f1e81] [box=36,280,318,187]:
+              - heading "시청 가능한 OTT" [level=2] [ref=f1e82] [box=36,280,318,25]
+              - generic [ref=f1e83] [box=36,314,318,153]:
+                - list [ref=f1e84] [box=36,314,318,101]:
+                  - listitem [ref=f1e85] [box=36,314,116,46]:
+                    - generic [ref=f1e86] [box=83,324,58,25]: 넷플릭스
+                  - listitem [ref=f1e87] [box=160,314,113,46]:
+                    - generic [ref=f1e88] [box=207,324,55,25]: 디즈니+
+                  - listitem [ref=f1e89] [box=36,368,102,46]:
+                    - generic [ref=f1e90] [box=83,379,44,25]: 웨이브
+                  - listitem [ref=f1e124] [box=146,368,48,46]:
+                    - generic [ref=f1e125] [box=154,379,29,25]: 왓챠
+                - button "OTT 접기" [expanded] [active] [ref=f1e126] [cursor=pointer] [box=36,423,44,44]: "-"
+            - region "내 기록" [ref=f1e92] [box=36,491,318,80]:
+              - heading "내 기록" [level=2] [ref=f1e93] [box=36,491,318,25]
+              - generic [ref=f1e94] [box=36,525,318,46]:
+                - button "봤어요" [ref=f1e95] [cursor=pointer] [box=36,525,155,46]
+                - button "나의 별점" [ref=f1e98] [cursor=pointer] [box=199,525,155,46]
+          - region "비슷한 영화" [ref=f1e101] [box=36,614,318,146]:
+            - heading "비슷한 영화" [level=2] [ref=f1e102] [box=36,614,318,25]
+            - generic [ref=f1e103] [box=36,656,318,104]:
+              - list [ref=f1e104] [box=36,656,266,104]:
+                - listitem [ref=f1e105] [box=36,656,160,104]:
+                  - link "인터스텔라 포스터 없음 인터스텔라" [ref=f1e106] [cursor=pointer] [box=36,656,160,104]:
+                    - /url: /movies/157336
+                    - img "인터스텔라 포스터 없음" [ref=f1e107] [box=36,656,160,104]
+                    - generic [ref=f1e108] [box=42,726,148,30]: 인터스텔라
+                - listitem [ref=f1e109] [box=209,656,160,104]:
+                  - link "그랜드 부다페스트 호텔 포스터 없음 그랜드 부다페스트 호텔" [ref=f1e110] [cursor=pointer] [box=209,656,160,104]:
+                    - /url: /movies/120467
+                    - img "그랜드 부다페스트 호텔 포스터 없음" [ref=f1e111] [box=209,656,160,104]
+                    - generic [ref=f1e112] [box=215,726,148,30]: 그랜드 부다페스트 호텔
+                - listitem [ref=f1e113] [box=382,656,160,104]:
+                  - link "컨택트 포스터 없음 컨택트" [ref=f1e114] [cursor=pointer] [box=382,656,160,104]:
+                    - /url: /movies/329865
+                    - img "컨택트 포스터 없음" [ref=f1e115] [box=382,656,160,104]
+                    - generic [ref=f1e116] [box=388,726,148,30]: 컨택트
+                - listitem [ref=f1e117] [box=555,656,160,104]:
+                  - link "마션 포스터 없음 마션" [ref=f1e118] [cursor=pointer] [box=555,656,160,104]:
+                    - /url: /movies/286217
+                    - img "마션 포스터 없음" [ref=f1e119] [box=555,656,160,104]
+                    - generic [ref=f1e120] [box=560,726,148,30]: 마션
+              - button "다음 비슷한 영화" [ref=f1e121] [cursor=pointer] [box=312,686,42,44]
+  - button "키노 AI 열기" [ref=f1e29] [box=286,740,64,64]: KI
+  - generic [ref=f1e32] [box=20,788,36,36]:
+    - generic [ref=f1e33] [box=20,788,1,1]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f1e36] [box=22,790,32,32]
+  - alert [ref=f1e40] [box=-1,-943,1,1]
