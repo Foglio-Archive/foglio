@@ -140,7 +140,7 @@
 
 ## 7. KR OTT 실제 검증 결과
 
-> 최초 작업 시점 기록이다. 토큰 설정 후 실제 검증 결과는 **18장**에 있다.
+> 최초 작업 시점 기록이다. 토큰 설정 후 실제 검증 결과는 **18장**, 매핑 활성화는 **19장**에 있다.
 
 **실행하지 못했다.** 개발 환경과 컨테이너 모두 `TMDB_API_TOKEN`이 비어 있다 (`.env` 파일 없음, 컨테이너 변수 길이 0). 그래서:
 
@@ -325,6 +325,8 @@ uid=10001(app) gid=999(app) groups=999(app)
 
 ## 14. A 담당자 전달 사항
 
+> 19장에서 OTT 7개를 활성화했다. 아래 `scope=my_ott` 빈 목록 안내는 coupang_play에만 해당한다 (19.8).
+
 - `frontend/lib/types/archive.ts`의 `Page<T>`에서 `total`과 `total_pages`가 `number`다. 계약(03 §1.1)과 실제 응답은 `number | null`이고 `truncated: boolean`도 있다.
   - 제목 검색은 결과가 많으면 `truncated=true, total=null`을 낸다.
   - 이 경우 UI는 전체 수 대신 "상위 결과만 표시" 같은 안내를 해야 한다.
@@ -496,4 +498,165 @@ $ docker compose build web && docker compose up -d web    # Up (healthy), uid=10
   - FGL-06 홈 섹션과 캐시 공유.
   - 페이지별 지연 확인.
 - 실데이터 흐름에서 my_ott 결과는 매핑이 비활성이라 API로는 확인하지 못했다. 후보 함수만 실데이터로 직접 실행했다 (18.3).
+- Frontend 연동 E2E: 미실행.
+
+## 19. KR OTT 매핑 활성화 및 최종 검증 (2026-12-10)
+
+### 19.1 결정 사항 (사용자 결정)
+
+- 다음 7개를 활성화한다:
+
+| 코드 | TMDB ID |
+|---|---|
+| netflix | `[8]` |
+| disney_plus | `[337]` |
+| wavve | `[356]` |
+| watcha | `[97]` |
+| tving | `[1883]` |
+| apple_tv | `[350]` |
+| prime_video | `[119]` |
+
+- Netflix 광고형 요금제 `1796`은 netflix 매핑에 넣지 않는다.
+- coupang_play는 설정 가능한 OTT 목록에 남기되 `available_for_filter=false`로 유지한다. TMDB KR 영화 목록에 없다.
+
+### 19.2 변경 내용
+
+- `app/services/providers.py`:
+  - `VERIFIED`를 위 7개로 갱신했다.
+  - 주석에 검증일, 근거(18장), 매핑하지 않은 항목(1796, coupang_play)을 적었다.
+  - 스키마, revision 0001, `user_providers`는 변경하지 않았다.
+- `app/services/movies.py` `_candidates` (내 OTT·제목 검색 후보의 작품별 flatrate 확인):
+
+| 상황 | 처리 |
+|---|---|
+| 후보가 있는데 작품별 조회가 **모두** 실패 | 첫 오류를 그대로 낸다: 503 `UPSTREAM_UNAVAILABLE` 또는 502 `UPSTREAM_ERROR`. 정상 빈 목록이 아니다 |
+| **일부**만 실패 | 확인된 작품만 반환하고 `truncated=true`, `total=null`이다. **이 결과는 캐시하지 않는다.** 다음 요청이 실패한 작품을 다시 확인한다 (성공한 작품별 조회는 1시간 캐시) |
+| 모두 확인됐지만 구독 OTT에 flatrate 작품이 없음 | 200 정상 빈 목록. `total=0`, `truncated=false` (업스트림 페이지가 더 있으면 `truncated=true`) |
+| 업스트림 5페이지 상한에 걸림 | 기존과 같다: `truncated=true`, 결과는 5분 캐시 |
+
+- 대규모 성능 리팩터링은 하지 않았다. 캐시 공유는 FGL-06-B에서 검토한다.
+
+### 19.3 신규 환경 OTT 매핑 적용 절차
+
+1. `.env`에 `TMDB_API_TOKEN`(API Read Access Token)을 설정한다. `.env`는 커밋하지 않는다.
+2. `alembic upgrade head`를 실행한다. revision 0001이 8개 OTT를 모두 비활성(`[]`, 0)으로 만든다. 컨테이너는 시작할 때 자동으로 실행한다.
+3. (선택) `python -m app.services.providers report`로 KR 목록에 7개 ID가 있는지 확인한다.
+4. `python -m app.services.providers sync`를 실행한다. Docker에서는 `docker compose exec -T web python -m app.services.providers sync`다.
+   - 결과로 `updated: apple_tv, disney_plus, netflix, prime_video, tving, watcha, wavve`가 나와야 한다.
+5. 다시 실행해 `updated: (none)`이 나오는지 확인한다 (멱등성).
+6. 동작 방식:
+   - sync가 TMDB 호출에 실패하면 `TMDB error: ... (no changes made)`, exit 1이다. DB는 바뀌지 않는다.
+   - live 목록에서 ID가 빠진 코드는 경고만 남기고 기존 값을 유지한다.
+7. 매핑을 바꿀 때는 `VERIFIED`를 PR로 수정하고, 근거를 증적에 남긴 뒤 sync한다.
+   - 현재 sync는 매핑을 **추가·갱신만** 한다. 비활성화가 필요하면 별도 작업으로 다룬다.
+
+### 19.4 실제 DB 매핑 활성화 (Docker `foglio_web-data` 볼륨)
+
+```
+$ docker compose build web && docker compose up -d web      # Up (healthy), uid=10001(app)
+== 활성화 전: users=7 sessions=11 movies=0 user_providers=9 (18.5 기준 providers_enabled=0)
+$ docker compose exec -T web python -m app.services.providers sync      # 1회차
+updated: apple_tv, disney_plus, netflix, prime_video, tving, watcha, wavve
+$ docker compose exec -T web python -m app.services.providers sync      # 2회차
+updated: (none)
+$ docker compose exec -T web python -m app.services.providers sync      # 3회차
+updated: (none)
+providers (code, tmdb_provider_ids_json, available_for_filter, logo_path):
+   ('apple_tv', '[350]', 1, '/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png')
+   ('coupang_play', '[]', 0, None)
+   ('disney_plus', '[337]', 1, '/5eZ872CghnHFLB1j8grszbrx0dx.png')
+   ('netflix', '[8]', 1, '/rK1KljqmbvO9HQa1PBFLILWah72.png')
+   ('prime_video', '[119]', 1, '/gMZdpavHmxFNnLpMHwVxfqeux2g.png')
+   ('tving', '[1883]', 1, '/w4ov8Zx73eu2TjHsDs5EmiuYKA4.png')
+   ('watcha', '[97]', 1, '/ppQIS7UMtBwJSspSoGqDR8wO1Gr.png')
+   ('wavve', '[356]', 1, '/mh1vBeclG7Eq15TjRnmyustqp3v.png')
+```
+
+- 구독 보존:
+  - `user_providers`는 9건 그대로다.
+  - 2회차 sync 직후와 3회차 sync 직후의 내용 sha256이 `40785c6dc266113a`로 같다.
+  - 1회차 전 해시는 측정 스크립트 오류(Python `hash()`가 프로세스마다 달라짐)로 비교하지 못했다. sync 코드는 `user_providers`를 조회하거나 쓰지 않으며, 테스트 `test_verified_mapping_sync_is_idempotent_and_keeps_subscriptions`로 확인한다.
+- TMDB 장애 시 기존 매핑 보존은 `test_sync_outage_keeps_existing_mapping`(자동화)으로 확인했다. 실제 장애를 만들어 보는 검증은 하지 않았다.
+
+### 19.5 테스트 (신규·변경)
+
+- `tests/test_people_snapshots.py`:
+  - `test_default_mapping_enables_nothing`을 `test_verified_mapping_enables_seven_and_keeps_coupang_off`로 교체했다.
+  - 실제 KR 목록 형태로 sync를 실행해 7개가 활성화되는지, 1796이 매핑에 없는지, coupang_play가 `([], 0)`인지, 재실행 시 변경이 없는지, 로고가 갱신되는지 확인한다.
+- `tests/test_movies.py` (신규 3개):
+  - `test_my_ott_all_checks_failing_is_an_outage_not_empty`: 모든 작품 조회가 503이면 503이고, 비정상 본문이면 502다.
+  - `test_my_ott_partial_failure_is_not_cached`: 일부 실패면 확인된 작품만 반환하고 `truncated=true`다. 다음 요청에서 복구된 전체 결과를 받는다. 완전한 결과는 캐시돼 discover를 다시 호출하지 않는다.
+  - `test_my_ott_verified_but_none_available_is_normal_empty`: buy만 있는 작품뿐이면 200, `total=0`, `truncated=false`다.
+- 수정 전 `movies.py`로 신규 3개를 실행했다:
+  - 장애·부분실패 테스트 2개는 **실패**한다 (기존 코드는 200 빈 목록을 내고, 부분 결과를 캐시했다).
+  - 정상 빈 목록 테스트는 통과한다 (구분을 고정하는 보호 테스트).
+
+```
+$ cd services/web
+$ .venv/Scripts/ruff check .
+All checks passed!
+$ .venv/Scripts/ruff format --check .
+57 files already formatted
+$ .venv/Scripts/python -m pytest -q        # 1회차
+284 passed in 40.93s
+$ .venv/Scripts/python -m pytest -q        # 2회차
+284 passed in 41.46s
+```
+
+- 기존 281개가 유지됐다 (교체 1, 신규 3, 합계 284).
+
+### 19.6 실제 API 검증 (실제 TMDB, 수정 반영 이미지)
+
+- 사용자 A는 netflix와 wavve를, 사용자 B는 disney_plus를 구독한다. 둘 다 새로 가입하고 온보딩했다.
+- 반환된 작품은 모두 컨테이너 안에서 TMDB `/movie/{id}/watch/providers` KR 원본으로 독립 재확인했다.
+
+| # | 검증 | 결과 |
+|---|---|---|
+| 1 | `catalog/providers` | 7개 `available_for_filter=true`, coupang_play `false`, `[]`. netflix의 ids는 `[8]`이고 **1796 미포함** |
+| 2 | A `scope=my_ott` (netflix\|wavve) | 1페이지 50편 + 2페이지 14편. 모두 8이나 356의 KR flatrate. 페이지 간 중복 0. `truncated=true`, `total=null` (5페이지 상한) |
+| 3 | 복수 OTT OR | A 결과 64편 = netflix만 31 + wavve만 23 + 둘 다 10 |
+| 4 | A `provider_codes=wavve` | 39편, 모두 356 flatrate |
+| 4 | 대여·구매 전용 제외 | discover 원본 100편 중 61편 제외. 제외된 작품 중 wavve flatrate는 **0편**. 예: `771 나 홀로 집에`(wavve buy), `238 대부`(rent·buy), `24428 어벤져스`(buy) |
+| 5 | A `provider_codes=netflix` | 50편, 모두 8 flatrate |
+| 6 | A `q=interstellar&scope=my_ott` | 2편, `total=2`, `truncated=false`, 모두 flatrate 확인 |
+| 7 | B `scope=my_ott` | 50편, 모두 337 flatrate. netflix·wavve에만 있는 작품 0편 (A와 겹치는 5편은 양쪽 모두 flatrate) |
+| 8 | B `provider_codes=netflix` (미구독) | 400 `INVALID_QUERY` |
+| 9 | 상세 157336 인터스텔라 | A: netflix `subscribed=true`, wavve `true`, 1796은 `code=null`, `false`. B: 모두 `false` |
+| 9 | 상세 771 나 홀로 집에 | A: disney_plus `false`(미구독), wavve buy `false`. B: disney_plus flatrate `true`, wavve buy `false` |
+| 10 | 사용자 격리 | 같은 영화의 상세 원본은 캐시로 공유되지만 `subscribed`는 사용자별로 정확하다 (9). my_ott 결과도 각자의 구독만 반영한다 (2, 7) |
+
+캐시 미적중·적중 응답 시간 (`curl time_total`):
+
+| 요청 | 첫 요청 (미적중) | 재요청 (적중) |
+|---|---|---|
+| A `scope=my_ott`, 50개 | 5.44초 | 0.011초 (응답 동일) |
+| A `scope=my_ott`, 2페이지 | - | 0.040초 (후보 목록 캐시 재사용) |
+| A `provider_codes=wavve` | 1.32초 | 0.012초 |
+| A `provider_codes=netflix` | 5.21초 | - |
+| B `scope=my_ott` | 4.88초 | 0.015초 |
+| 상세 157336 | 0.45초 | 0.011초 |
+
+- wavve 첫 요청이 빠른 것은 앞선 A 전체 조회에서 작품별 provider 정보가 이미 캐시됐기 때문이다.
+
+기타:
+
+- `ready` 200, `live` 200, 컨테이너 healthy, uid=10001.
+- 로그 46줄을 검사했다:
+  - **TMDB 토큰 0건**.
+  - 이번 흐름의 비밀번호, OTP, proof 0건.
+  - `traceback`, `authorization`, `bearer`, `foglio_session=`, `email_proof` 0건, warning·error 0건.
+- 데이터: `users 7→9, sessions 11→13, user_providers 9→12` (신규 사용자 2명의 구독 3건). `movies=0`이다. `foglio_web-data` 볼륨을 유지했다.
+
+### 19.7 A 담당자 추가 전달
+
+- `scope=my_ott`가 이제 실제 결과를 반환한다. 첫 요청은 5초 안팎이 걸릴 수 있으니 로딩 상태 표시가 필요하다.
+  - 결과는 보통 `truncated=true`, `total=null`이다 (상위 100개 후보 기준).
+- 이 필터에 새 오류가 생겼다. 외부 장애로 아무것도 확인하지 못하면 503이나 502가 온다. 빈 목록과 구분해서 표시해야 한다.
+- 상세 `providers[].code`와 `subscribed`가 실제 값으로 채워진다. Netflix 광고형(1796)은 `code=null`로 별도 행이다.
+
+### 19.8 남은 항목
+
+- coupang_play: TMDB KR에 없어 필터에 쓸 수 없다. 온보딩 선택은 가능하다.
+- my_ott 첫 요청 지연(약 5초): FGL-06-B에서 홈 콘텐츠와 함께 캐시 공유를 검토한다.
+- sync에는 매핑 비활성화(삭제) 경로가 없다. 의도적이다: 장애로 매핑이 지워지지 않게 하기 위해서다.
 - Frontend 연동 E2E: 미실행.

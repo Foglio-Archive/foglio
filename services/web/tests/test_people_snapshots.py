@@ -248,12 +248,34 @@ def restore_providers():
         db.commit()
 
 
-def test_default_mapping_enables_nothing(fake_tmdb, restore_providers):
-    fake_tmdb.route("/watch/providers/movie", KR_LIST)
-    assert provider_sync.VERIFIED == {}
+LIVE_KR = {  # ids/names as in the live TMDB KR list (2026-12-10), plus unrelated entries
+    "results": [
+        {"provider_id": i, "provider_name": n, "logo_path": f"/{i}.png"}
+        for i, n in [(8, "Netflix"), (11, "MUBI"), (97, "Watcha"), (119, "Amazon Prime Video"),
+                     (337, "Disney Plus"), (350, "Apple TV"), (356, "wavve"),
+                     (1796, "Netflix Standard with Ads"), (1883, "TVING")]
+    ]
+}  # fmt: skip
+
+
+def test_verified_mapping_enables_seven_and_keeps_coupang_off(fake_tmdb, restore_providers):
+    fake_tmdb.route("/watch/providers/movie", LIVE_KR)
+    assert provider_sync.VERIFIED["netflix"] == [8]  # ad tier 1796 deliberately not mapped
+    assert "coupang_play" not in provider_sync.VERIFIED
     with SessionLocal() as db:
-        assert provider_sync.sync(db) == []
-        assert db.scalar(select(func.sum(Provider.available_for_filter))) == 0
+        assert sorted(provider_sync.sync(db)) == sorted(
+            ["netflix", "disney_plus", "wavve", "watcha", "tving", "apple_tv", "prime_video"]
+        )
+        assert provider_sync.sync(db) == []  # idempotent
+        rows = {p.code: p for p in db.scalars(select(Provider))}
+    assert {c: (json.loads(p.tmdb_provider_ids_json), p.available_for_filter)
+            for c, p in rows.items()} == {
+        "netflix": ([8], 1), "disney_plus": ([337], 1), "wavve": ([356], 1),
+        "watcha": ([97], 1), "tving": ([1883], 1), "apple_tv": ([350], 1),
+        "prime_video": ([119], 1), "coupang_play": ([], 0),
+    }  # fmt: skip
+    assert all(1796 not in json.loads(p.tmdb_provider_ids_json) for p in rows.values())
+    assert rows["wavve"].logo_path == "/356.png"
 
 
 def test_verified_mapping_sync_is_idempotent_and_keeps_subscriptions(

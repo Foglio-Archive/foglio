@@ -335,6 +335,46 @@ def test_title_search_with_my_ott_checks_each_candidate(client, fake_tmdb, verif
     assert body["truncated"] is True and body["total"] is None  # movie 3 is unknown
 
 
+def test_my_ott_all_checks_failing_is_an_outage_not_empty(client, fake_tmdb, verified_netflix):
+    fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(i) for i in (1, 2)], total_results=2))
+    fake_tmdb.route("/movie/1/watch/providers", (503, {}))
+    fake_tmdb.route("/movie/2/watch/providers", (503, {}))
+    response = client.get("/api/movies?scope=my_ott")
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "UPSTREAM_UNAVAILABLE"
+    fake_tmdb.route("/movie/1/watch/providers", (200, "not json"))
+    fake_tmdb.route("/movie/2/watch/providers", (200, "not json"))
+    assert client.get("/api/movies?scope=my_ott").status_code == 502
+
+
+def test_my_ott_partial_failure_is_not_cached(client, fake_tmdb, verified_netflix):
+    fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(i) for i in (1, 2)], total_results=2))
+    fake_tmdb.route("/movie/1/watch/providers", flatrate_on(8))
+    fake_tmdb.route(
+        "/movie/2/watch/providers", *[(503, {})] * 3, flatrate_on(8)
+    )  # 3 = try + 2 retries
+    first = client.get("/api/movies?scope=my_ott").json()
+    assert [m["id"] for m in first["items"]] == [1]
+    assert first["truncated"] is True and first["total"] is None
+    second = client.get("/api/movies?scope=my_ott").json()  # recovered: rechecked, not cached
+    assert sorted(m["id"] for m in second["items"]) == [1, 2]
+    assert second["truncated"] is False and second["total"] == 2
+    discover_calls = fake_tmdb.count("/discover/movie")
+    assert client.get("/api/movies?scope=my_ott").json() == second  # complete result is cached
+    assert fake_tmdb.count("/discover/movie") == discover_calls
+
+
+def test_my_ott_verified_but_none_available_is_normal_empty(client, fake_tmdb, verified_netflix):
+    fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(1)], total_results=1))
+    fake_tmdb.route("/movie/1/watch/providers", {"results": {"KR": {"buy": [{"provider_id": 8}]}}})
+    response = client.get("/api/movies?scope=my_ott")
+    assert response.status_code == 200
+    assert response.json() | {"items": None} == {
+        "items": None, "page": 1, "page_size": 20, "total": 0, "total_pages": 0,
+        "has_next": False, "truncated": False,
+    }  # fmt: skip
+
+
 def test_adult_and_malformed_items(client, fake_tmdb):
     fake_tmdb.route(
         "/search/movie",

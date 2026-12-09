@@ -345,14 +345,18 @@ def _candidates(
     candidates = [m for m in movies.values() if not m["adult"]]
     if genre_ids:
         candidates = [m for m in candidates if set(m["genre_ids"]) & set(genre_ids)]
+    failed = False
     if provider_ids:
         wanted = set(provider_ids)
         checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), candidates))
-        if any(isinstance(c, TmdbError) for c in checks):
-            truncated = True  # unknown availability: honest partial result
+        errors = [c for c in checks if isinstance(c, TmdbError)]
+        if errors and len(errors) == len(checks):
+            raise errors[0]  # nothing verified: an outage, not "no titles on your OTT"
+        failed = bool(errors)  # some unknown: return the verified ones, flagged as partial
         candidates = [m for m, ok in zip(candidates, checks, strict=True) if ok is True]
-    result = (sort_movies(candidates, sort), truncated)
-    cache.set(key, result, TTL_LIST)
+    result = (sort_movies(candidates, sort), truncated or failed)
+    if not failed:  # a partial result from an outage is not cached; next request retries
+        cache.set(key, result, TTL_LIST)
     return result
 
 

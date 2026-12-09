@@ -23,8 +23,19 @@ from app.services.movies import positive_int, results, text
 
 log = logging.getLogger("app.providers")
 
-# FGL-05-B: no TMDB token was available, so nothing is verified yet (see evidence §7).
-VERIFIED: dict[str, list[int]] = {}
+# Checked against live TMDB KR data on 2026-12-10 (docs/evidence/FGL-05-B.md §18-19):
+# name in /watch/providers/movie?watch_region=KR + sample titles listed as KR flatrate.
+# Not mapped: 1796 "Netflix Standard with Ads" (separate product, team decision) and
+# coupang_play (absent from TMDB's KR movie list), which stay available_for_filter=0.
+VERIFIED: dict[str, list[int]] = {
+    "netflix": [8],
+    "disney_plus": [337],
+    "wavve": [356],
+    "watcha": [97],
+    "tving": [1883],
+    "apple_tv": [350],
+    "prime_video": [119],
+}
 
 
 def kr_provider_list() -> dict[int, dict]:
