@@ -55,7 +55,7 @@ export const MOVIES: MovieSummary[] = [
 ];
 
 // 순위 두 번째 페이지까지 확인할 수 있도록 인기 캐러셀과 별도로 열 편을 채운다.
-const RANKING_MOVIES = [...MOVIES,
+export const RANKING_MOVIES = [...MOVIES,
   movie(278, "쇼생크 탈출", "The Shawshank Redemption", 1994, [18, 80], 4.7, 28000),
   movie(496243, "기생충", "Parasite", 2019, [35, 53, 18], 4.3, 19000),
 ];

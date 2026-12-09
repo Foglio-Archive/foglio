@@ -1,0 +1,69 @@
+/* Figma 3:852 WF-05 영화 탐색. 1920 기준 본문은 x 258.63, 폭 1402.73이다. */
+.page { width: 100%; max-width: 1402.734px; margin: 0 auto; padding: 36.89px 0 80px; }
+.head { display: flex; flex-direction: column; }
+.title { font-size: 48.516px; line-height: 58px; font-weight: 700; color: var(--color-ink); }
+.subtitle { margin-top: 7.4px; font-size: 22.148px; line-height: 26px; color: var(--color-ink-muted); }
+
+.searchBox { position: relative; display: flex; align-items: center; height: 63.281px; margin-top: 19.35px; padding: 0 10.55px 0 21.1px; border: 1.055px solid var(--color-line); border-radius: 10.547px; background: #fffaf2; }
+.searchBox:focus-within { border-color: var(--color-accent); }
+.searchInput { flex: 1; min-width: 0; height: 100%; font-size: 23.203px; color: var(--color-ink); background: transparent; outline: none; }
+.searchInput::placeholder { color: var(--color-ink-muted); }
+.searchInput::-webkit-search-cancel-button { cursor: pointer; }
+.searchButton { flex-shrink: 0; display: grid; place-items: center; width: 142.383px; height: 50.625px; border-radius: 8.438px; background: var(--color-accent); color: #fffaf2; font-size: 20.039px; font-weight: 700; }
+.searchButton:hover { filter: brightness(1.1); }
+.searchButton:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 15.82px; margin-top: 30.59px; }
+.chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 152.93px; height: 44.297px; border: 1.055px solid var(--color-line); border-radius: 8.438px; background: #fffaf2; color: var(--color-ink); font-size: 20.039px; font-weight: 700; }
+.chip:hover:not(:disabled) { border-color: var(--color-accent); }
+.chip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.chip[aria-pressed="true"], .chipActive { background: var(--color-accent); border-color: var(--color-accent); color: #fffaf2; }
+.chip:disabled { cursor: not-allowed; opacity: 0.45; }
+.chip svg { flex-shrink: 0; }
+
+.dropdown { position: relative; }
+.panel { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; min-width: 240px; max-height: 360px; overflow: auto; padding: 12px; border: 1.055px solid var(--color-line); border-radius: 10.547px; background: #fffaf2; box-shadow: 0 12px 30px rgb(33 29 27 / 12%); }
+.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.option { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 6px; font-size: 16px; white-space: nowrap; cursor: pointer; }
+.option:hover { background: var(--color-accent-soft); }
+.option input { accent-color: var(--color-accent); }
+.reset { margin-top: 8px; font-size: 14px; color: var(--color-ink-muted); text-decoration: underline; }
+
+.count { margin-top: 35.01px; font-size: 21.094px; line-height: 25px; color: var(--color-ink-muted); }
+.grid { display: grid; grid-template-columns: repeat(5, 232.031px); justify-content: space-between; row-gap: 15.77px; margin-top: 22.46px; }
+.skeleton { width: 232.031px; height: 395.558px; }
+.card { display: block; width: 232.031px; }
+.card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: 8px; }
+.poster { width: 232.031px; height: 324.844px; border-radius: 7.734px; transition: transform 160ms ease; }
+.card:hover .poster { transform: translateY(-3px); }
+.cardTitle { margin-top: 14.37px; overflow: hidden; font-size: 24.308px; line-height: 29px; font-weight: 700; color: var(--color-ink); text-overflow: ellipsis; white-space: nowrap; }
+.cardMeta { margin-top: 5.25px; font-size: 17.679px; line-height: 21px; color: var(--color-ink-muted); }
+
+.pagination { display: flex; justify-content: center; gap: 6px; margin-top: 64px; }
+.pagination button { min-width: 40px; height: 40px; border-radius: 8px; font-size: 22.148px; font-weight: 700; color: var(--color-accent); }
+.pagination button:hover:not(:disabled) { background: var(--color-accent-soft); }
+.pagination button[aria-current="page"] { background: var(--color-accent); color: #fffaf2; }
+.pagination button:disabled:not([aria-current="page"]) { opacity: 0.3; cursor: default; }
+.link { color: var(--color-accent); text-decoration: underline; }
+
+/* Figma에는 모바일 프레임이 없어 1024px 미만은 2~4열로 줄여 가로 넘침을 막는다. */
+@media (max-width: 1439px) {
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; }
+  .skeleton, .card, .poster { width: 100%; }
+  .poster { height: auto; aspect-ratio: 232 / 325; }
+}
+@media (max-width: 1023px) {
+  .page { padding-top: 24px; }
+  .title { font-size: 32px; line-height: 40px; }
+  .subtitle { font-size: 16px; }
+  .searchBox { height: 52px; padding-left: 14px; }
+  .searchInput { font-size: 16px; }
+  .searchButton { width: 80px; height: 40px; font-size: 16px; }
+  .filters { gap: 8px; }
+  .chip { width: auto; min-width: 88px; height: 40px; padding: 0 14px; font-size: 15px; }
+  .count { margin-top: 20px; font-size: 15px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; row-gap: 20px; }
+  .cardTitle { font-size: 17px; line-height: 22px; margin-top: 8px; }
+  .cardMeta { font-size: 14px; }
+  .panel { min-width: 220px; }
+}
