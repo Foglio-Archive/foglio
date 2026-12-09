@@ -1,0 +1,26 @@
+{
+  "build": {
+    "command": "docker run --rm -v \"$PWD\":/app -v /app/node_modules -v /app/.next -w /app node:24-alpine sh -c \"npm ci && npm run lint && npm run typecheck && npm run build\"",
+    "cwd": "frontend",
+    "exit_code": 0,
+    "eslint_errors": 0,
+    "eslint_warnings": 0
+  },
+  "browser": {
+    "checks_passed": 31,
+    "limitations": 1,
+    "scripts": [
+      "browser-check.js",
+      "visual-check.js"
+    ]
+  },
+  "cleanup": {
+    "command": "docker stop foglio-fgl05-home",
+    "exit_code": 0
+  },
+  "git": {
+    "committed": false,
+    "pushed": false,
+    "branch": "feat/FGL-05-home"
+  }
+}

@@ -1,0 +1,162 @@
+[
+  {
+    "name": "1920px 헤더 CSS 반영",
+    "pass": true,
+    "detail": [
+      375,
+      465,
+      566
+    ]
+  },
+  {
+    "name": "첫 작품과 이전 화살표",
+    "pass": true
+  },
+  {
+    "name": "한 번 클릭 한 작품 이동 1",
+    "pass": true
+  },
+  {
+    "name": "이전 작품 복귀 1",
+    "pass": true
+  },
+  {
+    "name": "한 번 클릭 한 작품 이동 2",
+    "pass": true
+  },
+  {
+    "name": "이전 작품 복귀 2",
+    "pass": true
+  },
+  {
+    "name": "한 번 클릭 한 작품 이동 3",
+    "pass": true
+  },
+  {
+    "name": "이전 작품 복귀 3",
+    "pass": true
+  },
+  {
+    "name": "한 번 클릭 한 작품 이동 4",
+    "pass": true
+  },
+  {
+    "name": "이전 작품 복귀 4",
+    "pass": true
+  },
+  {
+    "name": "한 번 클릭 한 작품 이동 5",
+    "pass": true
+  },
+  {
+    "name": "이전 작품 복귀 5",
+    "pass": true
+  },
+  {
+    "name": "확장 OTT 더 보기",
+    "pass": true
+  },
+  {
+    "name": "북마크 토글",
+    "pass": true
+  },
+  {
+    "name": "마지막 작품과 다음 화살표",
+    "pass": true
+  },
+  {
+    "name": "Apple TV 빈 상태",
+    "pass": true
+  },
+  {
+    "name": "디즈니 필터 회귀",
+    "pass": true,
+    "detail": [
+      666277,
+      120467,
+      286217
+    ]
+  },
+  {
+    "name": "주간 순위와 설명 전환",
+    "pass": true
+  },
+  {
+    "name": "TOP 10 열 작품",
+    "pass": true
+  },
+  {
+    "name": "다음 다섯 작품 이동",
+    "pass": true
+  },
+  {
+    "name": "이전 다섯 작품 복귀",
+    "pass": true
+  },
+  {
+    "name": "KST 개봉일과 D-DAY",
+    "pass": true,
+    "detail": ".02 | D-23\n\n패스트 라이브즈\n\n2027.01.07 | D-28\n\n듄: 파트 투\n\n2027.01.12 | D-33\n\n그랜드 부다페스트 호텔\n\n2027.01.17 | D-38"
+  },
+  {
+    "name": "구독 변경 취소",
+    "pass": true
+  },
+  {
+    "name": "Prime Video 구독 추가",
+    "pass": true
+  },
+  {
+    "name": "구독 모달 ESC와 포커스 복귀",
+    "pass": true
+  },
+  {
+    "name": "loading 섹션 독립 상태",
+    "pass": true,
+    "detail": 8
+  },
+  {
+    "name": "empty 섹션 독립 상태",
+    "pass": true,
+    "detail": 6
+  },
+  {
+    "name": "error 섹션 독립 상태",
+    "pass": true,
+    "detail": 8
+  },
+  {
+    "name": "오류 재시도 버튼",
+    "pass": true
+  },
+  {
+    "name": "390px 홈 본문 가로 넘침 없음",
+    "pass": true,
+    "detail": {
+      "viewport": 390,
+      "document": 715,
+      "main": 390,
+      "home": 358,
+      "header": 715,
+      "scrollY": 0
+    }
+  },
+  {
+    "name": "초기 캐러셀 세로 스크롤 없음",
+    "pass": true,
+    "detail": 0
+  },
+  {
+    "name": "범위 밖 공통 헤더 넘침",
+    "pass": false,
+    "limitation": true,
+    "detail": {
+      "viewport": 390,
+      "document": 715,
+      "main": 390,
+      "home": 358,
+      "header": 715,
+      "scrollY": 0
+    }
+  }
+]

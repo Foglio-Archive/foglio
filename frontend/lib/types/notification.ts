@@ -6,6 +6,7 @@ export type Notification = {
   movie_id: number;
   title: string;
   poster_url: string | null;
+  poster_path?: string | null;
   reasons: NotificationReason[];
   message: string;
   created_at: string;
