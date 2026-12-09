@@ -5,11 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useArchiveVersion } from "@/components/archive/useWatched";
 import { Poster } from "@/components/movie/Poster";
+import { StarRatingModal } from "@/components/rating/StarRatingModal";
+import { formatRating, StarShape } from "@/components/rating/Stars";
+import { posterSource, type RatingTarget } from "@/components/rating/useRatingDraft";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api/errors";
+import { deleteWatched, deleteWatchlist, getMovieRecord, putWatched, putWatchlist } from "@/lib/api/mock/archive";
 import type { MockState } from "@/lib/api/mock/home";
 import { getMovieDetail, getSimilar } from "@/lib/api/mock/movie";
 import type { MovieDetail, MovieSummary, PersonSummary } from "@/lib/types/movie";
@@ -84,17 +90,50 @@ const PROVIDER_LOGOS: Record<string, string> = Object.fromEntries(
 );
 
 // 영화가 바뀌면 지역 상태도 새로 만들어 다른 작품의 선택을 남기지 않는다.
-function DetailContent({ movie, similar, mockTrailer }: { movie: MovieDetail; similar: MovieSummary[]; mockTrailer: boolean }) {
+function DetailContent({ movie, similar, mockTrailer, mockRatingError }: { movie: MovieDetail; similar: MovieSummary[]; mockTrailer: boolean; mockRatingError: boolean }) {
   const router = useRouter();
   const show = useToast();
-  const [bookmarked, setBookmarked] = useState(movie.bookmarked);
+  const version = useArchiveVersion();
+  // 관람, 관심, 별점은 아카이브와 같은 저장소에서 읽어 컬렉션과 항상 같은 값을 보여 준다.
+  const record = version < 0 ? null : getMovieRecord(movie.id);
+  const bookmarked = record?.bookmarked ?? false;
+  const watched = record?.watched ?? false;
+  const rating = record?.personal_rating ?? null;
+  const [pending, setPending] = useState<"watch" | "bookmark" | null>(null);
+  const [unwatchOpen, setUnwatchOpen] = useState(false);
+  const [ratingTarget, setRatingTarget] = useState<RatingTarget | null>(null);
   const [allProviders, setAllProviders] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const providers = allProviders ? movie.providers : movie.providers.slice(0, 3);
   const hasTrailer = mockTrailer || (movie.trailer_status === "available" && movie.trailer !== null);
   const trailerMessage = movie.trailer_status === "unavailable" ? "예고편 정보를 확인할 수 없어요." : "예고편 없음";
   const runtime = movie.runtime_minutes ? `${Math.floor(movie.runtime_minutes / 60)}시간 ${movie.runtime_minutes % 60}분` : null;
-  const recordNotice = () => show("관람 기록은 다음 작업(FGL-07)에서 연결해요.");
+
+  // 요청 중에는 같은 버튼을 다시 누를 수 없게 하고, 실패하면 저장소 값을 그대로 둔다.
+  async function run(kind: "watch" | "bookmark", task: () => Promise<unknown>, done: string, fail: string) {
+    setPending(kind);
+    try {
+      await task();
+      show(done);
+      return true;
+    } catch {
+      show(fail, "error");
+      return false;
+    } finally {
+      setPending(null);
+    }
+  }
+
+  // 날짜와 티켓 번호는 공통 저장소에서 발급해 아카이브와 맞춘다.
+  async function markWatched() {
+    await run("watch", () => putWatched(movie.id), "봤어요에 기록했어요. 아카이브에 티켓이 생겼어요.", "관람 기록을 저장하지 못했어요. 다시 시도해 주세요.");
+  }
+
+  // 삭제 실패 시 확인창을 유지해 재시도할 수 있게 한다.
+  async function unwatch() {
+    const ok = await run("watch", () => deleteWatched(movie.id), "관람 기록을 지웠어요.", "관람 기록을 지우지 못했어요. 다시 시도해 주세요.");
+    if (ok) setUnwatchOpen(false);
+  }
 
   return (
     <>
@@ -118,10 +157,15 @@ function DetailContent({ movie, similar, mockTrailer }: { movie: MovieDetail; si
               <strong><svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 1 3.1 7.2 7.9.7-6 5.2 1.8 7.8-6.8-4.1-6.8 4.1L7 14.1 1 8.9l7.9-.7Z" /></svg>{movie.rating?.toFixed(1) ?? "-"}</strong>
               <span>({movie.vote_count.toLocaleString("en-US")})</span>
             </div>
-            <button type="button" aria-pressed={bookmarked} aria-label={bookmarked ? "보고 싶은 목록에서 빼기" : "보고 싶은 목록에 담기"} className={styles.bookmark} onClick={() => {
-              setBookmarked((value) => !value);
-              show(bookmarked ? "보고 싶은 목록에서 뺐어요." : "보고 싶은 목록에 담았어요.");
-            }}>
+            <button
+              type="button"
+              aria-pressed={bookmarked}
+              aria-label={watched ? "이미 본 영화는 보고 싶은 목록에 담을 수 없어요" : bookmarked ? "보고 싶은 목록에서 빼기" : "보고 싶은 목록에 담기"}
+              title={watched ? "이미 본 영화예요" : undefined}
+              disabled={watched || pending !== null || !record}
+              className={`${styles.bookmark} disabled:cursor-not-allowed disabled:opacity-40`}
+              onClick={() => run("bookmark", () => (bookmarked ? deleteWatchlist(movie.id) : putWatchlist(movie.id)), bookmarked ? "보고 싶은 목록에서 뺐어요." : "보고 싶은 목록에 담았어요.", "보고 싶은 목록을 바꾸지 못했어요.")}
+            >
               <svg width="36" height="49" viewBox="0 0 36 49" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M1 47V5a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v42L18 36Z" /></svg>
             </button>
           </header>
@@ -157,12 +201,33 @@ function DetailContent({ movie, similar, mockTrailer }: { movie: MovieDetail; si
                 </div>
               ) : <p className={styles.metadataMessage}>{movie.providers_status === "unavailable" ? "시청 가능한 OTT 정보를 확인할 수 없어요." : "국내 시청 가능한 OTT 정보가 없어요."}</p>}
             </section>
-            <section className={styles.records} aria-labelledby="records-title">
+            <section className={`${styles.records} relative`} aria-labelledby="records-title">
               <h2 id="records-title">내 기록</h2>
               <div className={styles.recordButtons} data-measure="records">
-                <button type="button" className={`${styles.record} ${styles.watched}`} onClick={recordNotice}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>봤어요</button>
-                <button type="button" className={styles.record} onClick={recordNotice}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m12 2 3 6.6 7 .8-5.2 4.8 1.5 7L12 17.6l-6.3 3.6 1.5-7L2 9.4l7-.8Z" /></svg>나의 별점</button>
+                <button
+                  type="button"
+                  className={`${styles.record} ${styles.watched} disabled:cursor-not-allowed`}
+                  aria-pressed={watched}
+                  disabled={pending !== null || !record}
+                  onClick={() => (watched ? setUnwatchOpen(true) : markWatched())}
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
+                  {pending === "watch" ? "저장 중..." : "봤어요"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.record} disabled:cursor-not-allowed ${rating !== null ? "text-accent" : ""}`}
+                  disabled={!watched || pending !== null}
+                  aria-describedby={watched ? undefined : "rating-hint"}
+                  onClick={() => setRatingTarget({ movieId: movie.id, title: movie.title, posterUrl: posterSource(movie), genreIds: movie.genre_ids, rating })}
+                >
+                  <StarShape size={18} fill={rating === null ? 0 : 1} />
+                  {rating === null ? "나의 별점" : `${formatRating(rating)} / 5.0`}
+                </button>
               </div>
+              {/* 안내와 관람 정보는 여백에 배치해 비슷한 영화의 위치를 유지한다. */}
+              {record && watched && record.watched_date && <p className={styles.recordNote} title={`${record.watched_date.replaceAll("-", ".")} 관람, 티켓 No.${record.ticket_number}`}>{record.watched_date.replaceAll("-", ".")} 관람, 티켓 No.{record.ticket_number}</p>}
+              {!watched && <p id="rating-hint" className={styles.recordNote}>봤어요를 누르면 별점을 남길 수 있어요.</p>}
             </section>
           </div>
           {similar.length > 0 && <SimilarMovies movies={similar} />}
@@ -174,12 +239,27 @@ function DetailContent({ movie, similar, mockTrailer }: { movie: MovieDetail; si
           <iframe className="aspect-video w-full rounded-lg" src={`https://www.youtube-nocookie.com/embed/${movie.trailer.key}?autoplay=1`} title={`${movie.title} 예고편`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
         ) : <div className="flex aspect-video items-center justify-center rounded-lg bg-line/60 p-6 text-center">API에서 영상 키를 제공하면 이곳에 플레이어가 표시돼요.</div>)}
       </Modal>
+      <Modal
+        open={unwatchOpen}
+        busy={pending === "watch"}
+        title="관람 기록을 지울까요?"
+        onClose={() => setUnwatchOpen(false)}
+        actions={
+          <>
+            <Button variant="secondary" disabled={pending === "watch"} onClick={() => setUnwatchOpen(false)}>취소</Button>
+            <Button disabled={pending === "watch"} onClick={unwatch}>{pending === "watch" ? "지우는 중..." : "기록 지우기"}</Button>
+          </>
+        }
+      >
+        아카이브 티켓과 내 별점이 함께 지워져요. 보고 싶은 목록은 다시 채워지지 않아요.
+      </Modal>
+      <StarRatingModal target={ratingTarget} mockError={mockRatingError} onClose={() => setRatingTarget(null)} />
     </>
   );
 }
 
 // 요청 조건과 응답을 묶어 빠른 이동과 재시도 중 늦게 도착한 응답을 버린다.
-export function MovieDetailView({ id, mockState, mockTrailer }: { id: number; mockState: MockState; mockTrailer: boolean }) {
+export function MovieDetailView({ id, mockState, mockTrailer, mockRatingError = false }: { id: number; mockState: MockState; mockTrailer: boolean; mockRatingError?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const key = JSON.stringify([id, mockState, attempt]);
@@ -201,7 +281,7 @@ export function MovieDetailView({ id, mockState, mockTrailer }: { id: number; mo
   if (!current) return <MovieDetailSkeleton />;
   return (
     <div className={styles.page}>
-      {current.missing ? <EmptyState message="영화를 찾을 수 없어요." action={<Link href="/search" className="text-accent underline">영화 탐색으로</Link>} /> : current.failed ? <ErrorState message="영화 정보를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} /> : current.data && <DetailContent key={current.data.id} movie={current.data} similar={current.similar} mockTrailer={mockTrailer} />}
+      {current.missing ? <EmptyState message="영화를 찾을 수 없어요." action={<Link href="/search" className="text-accent underline">영화 탐색으로</Link>} /> : current.failed ? <ErrorState message="영화 정보를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} /> : current.data && <DetailContent key={current.data.id} movie={current.data} similar={current.similar} mockTrailer={mockTrailer} mockRatingError={mockRatingError} />}
     </div>
   );
 }

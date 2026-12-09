@@ -16,6 +16,9 @@
   --color-home-overlay: #140a0dad;
   --color-ticket-paper: #fffaf2;
   --color-ticket-outline: #c7a0a6;
+  --color-ticket-surface: #fffaf2;
+  --color-sidebar-active: #e7c8cb;
+  --color-stamp-armed: #f2e0de;
 
   --color-ticket-default: #f5ebdf;
   --color-ticket-cream: #e8d5b5;
@@ -26,6 +29,15 @@
   --color-ticket-sage: #b9c4ad;
   --color-ticket-brown: #c3a58b;
   --color-ticket-charcoal: #41434a;
+
+  /* WF-17 도장 압착: 확대 후 눌렸다가 원래 크기로 자리잡는다. 모션 감소 설정에서는 motion-safe로 생략한다. */
+  --animate-stamp-press: stamp-press 340ms ease-out;
+  @keyframes stamp-press {
+    0% { transform: scale(1.35); opacity: 0; }
+    35% { transform: scale(1.35); opacity: 0.6; }
+    70% { transform: scale(0.92); }
+    100% { transform: scale(1); }
+  }
 }
 
 /* 글꼴 변수는 app/fonts.ts가 <html>에 붙이므로 inline으로 참조한다. */

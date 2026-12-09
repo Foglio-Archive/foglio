@@ -8,7 +8,7 @@ import type { MovieDetail, MovieSummary, PersonSummary } from "@/lib/types/movie
 // 공식 예고편 YouTube 키(확인된 것만). 나머지는 예고편 없음 상태를 보여 준다.
 const TRAILER_KEYS: Record<number, string> = { 157336: "zSWdZVtXT7E" };
 
-const DIRECTORS: Record<number, PersonSummary> = {
+export const DIRECTORS: Record<number, PersonSummary> = {
   157336: { id: 1, name: "크리스토퍼 놀란", original_name: "Christopher Nolan", profile_url: null, roles: ["감독"] },
   666277: { id: 2, name: "Celine Song", original_name: null, profile_url: null, roles: ["감독"] },
   693134: { id: 3, name: "Denis Villeneuve", original_name: null, profile_url: null, roles: ["감독"] },
@@ -20,7 +20,7 @@ const DIRECTORS: Record<number, PersonSummary> = {
 };
 
 // 홈과 상세가 같은 원본을 사용하도록 ID 조회와 누락 처리를 모은다.
-function findMovie(id: number): MovieSummary {
+export function findMovie(id: number): MovieSummary {
   const movie = MOVIES.find((item) => item.id === id);
   if (!movie) throw new ApiError(404, "MOVIE_NOT_FOUND");
   return movie;

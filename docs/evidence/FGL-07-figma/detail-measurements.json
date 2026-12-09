@@ -1,0 +1,287 @@
+{
+  "measurements": [
+    {
+      "label": "첫 티켓",
+      "nodeId": "3:364",
+      "figma": {
+        "x": 569.765625,
+        "y": 369.140625,
+        "width": 513,
+        "height": 303.75
+      },
+      "implemented": {
+        "x": 569.7578125,
+        "y": 369.1171875,
+        "width": 513,
+        "height": 303.75
+      }
+    },
+    {
+      "label": "도장 도구",
+      "nodeId": "74:1476",
+      "figma": {
+        "x": 1695,
+        "y": 392,
+        "width": 197,
+        "height": 270
+      },
+      "implemented": {
+        "x": 1695,
+        "y": 392,
+        "width": 197,
+        "height": 270
+      }
+    },
+    {
+      "label": "도장 팝업",
+      "nodeId": "75:1628",
+      "figma": {
+        "x": 730,
+        "y": 285,
+        "width": 460,
+        "height": 510
+      },
+      "implemented": {
+        "x": 730,
+        "y": 285,
+        "width": 460,
+        "height": 510
+      }
+    },
+    {
+      "label": "도장 미리보기",
+      "nodeId": "75:1631",
+      "figma": {
+        "x": 159,
+        "y": 116,
+        "width": 142,
+        "height": 142
+      },
+      "implemented": {
+        "x": 159,
+        "y": 116,
+        "width": 142,
+        "height": 142
+      }
+    },
+    {
+      "label": "도장 입력 영역",
+      "nodeId": "75:1645",
+      "figma": {
+        "x": 32,
+        "y": 322,
+        "width": 396,
+        "height": 62
+      },
+      "implemented": {
+        "x": 32,
+        "y": 322,
+        "width": 396,
+        "height": 62
+      }
+    },
+    {
+      "label": "도장 저장 버튼",
+      "nodeId": "75:1651",
+      "figma": {
+        "x": 236,
+        "y": 438,
+        "width": 192,
+        "height": 48
+      },
+      "implemented": {
+        "x": 236,
+        "y": 438,
+        "width": 192,
+        "height": 48
+      }
+    },
+    {
+      "label": "포스터 별점 버튼",
+      "nodeId": "3:841",
+      "figma": {
+        "x": 569.765625,
+        "y": 801.5625,
+        "width": 242.578125,
+        "height": 48.515625
+      },
+      "implemented": {
+        "x": 569.7578125,
+        "y": 801.578125,
+        "width": 242.5546875,
+        "height": 48.515625
+      }
+    },
+    {
+      "label": "별점 팝업",
+      "nodeId": "108:211",
+      "figma": {
+        "x": 730,
+        "y": 280,
+        "width": 460,
+        "height": 520
+      },
+      "implemented": {
+        "x": 730,
+        "y": 280,
+        "width": 460,
+        "height": 520
+      }
+    },
+    {
+      "label": "별점 포스터",
+      "nodeId": "108:214",
+      "figma": {
+        "x": 185,
+        "y": 85,
+        "width": 90,
+        "height": 130
+      },
+      "implemented": {
+        "x": 185,
+        "y": 85,
+        "width": 90,
+        "height": 130
+      }
+    },
+    {
+      "label": "별점 선택 영역",
+      "nodeId": "108:218-222",
+      "figma": {
+        "x": 110,
+        "y": 353,
+        "width": 240,
+        "height": 58
+      },
+      "implemented": {
+        "x": 110,
+        "y": 353,
+        "width": 240,
+        "height": 58
+      }
+    },
+    {
+      "label": "별점 취소 버튼",
+      "nodeId": "108:224",
+      "figma": {
+        "x": 25,
+        "y": 458,
+        "width": 195,
+        "height": 45
+      },
+      "implemented": {
+        "x": 25,
+        "y": 458,
+        "width": 195,
+        "height": 45
+      }
+    },
+    {
+      "label": "별점 저장 버튼",
+      "nodeId": "108:227",
+      "figma": {
+        "x": 240,
+        "y": 458,
+        "width": 195,
+        "height": 45
+      },
+      "implemented": {
+        "x": 240,
+        "y": 458,
+        "width": 195,
+        "height": 45
+      }
+    },
+    {
+      "label": "봤어요 버튼",
+      "nodeId": "108:5859",
+      "figma": {
+        "x": 1235.27,
+        "y": 719.3,
+        "width": 153.984,
+        "height": 46.406
+      },
+      "implemented": {
+        "x": 1235.5859375,
+        "y": 719.28125,
+        "width": 153.9765625,
+        "height": 46.3984375
+      }
+    },
+    {
+      "label": "상세 별점 버튼",
+      "nodeId": "108:5862",
+      "figma": {
+        "x": 1401.91,
+        "y": 719.3,
+        "width": 184.57,
+        "height": 46.406
+      },
+      "implemented": {
+        "x": 1402.21875,
+        "y": 719.28125,
+        "width": 184.5625,
+        "height": 46.3984375
+      }
+    }
+  ],
+  "checks": [
+    "1920px 헤더 반응형 클래스 적용",
+    "숫자 입력 미리보기 회전 없음",
+    "별점 방향키 0.5점 이동",
+    "ESC 닫기 후 원래 버튼 포커스 복귀",
+    "표시 중인 OTT 칩 로고 로드",
+    "긴 포스터 제목 말줄임",
+    "390px archive 가로 넘침 없음",
+    "390px ticket 가로 넘침 없음",
+    "390px poster 가로 넘침 없음",
+    "390px 내 기록 영역 화면 안 배치",
+    "390px 별점 팝업 너비 358px"
+  ],
+  "header": {
+    "gap": "0px",
+    "marginLeft": "74px"
+  },
+  "providerLogos": [
+    {
+      "name": "넷플릭스",
+      "logo": true,
+      "loaded": true
+    },
+    {
+      "name": "웨이브",
+      "logo": true,
+      "loaded": true
+    },
+    {
+      "name": "쿠팡플레이",
+      "logo": true,
+      "loaded": true
+    }
+  ],
+  "mobile": [
+    {
+      "name": "archive",
+      "scrollWidth": 390
+    },
+    {
+      "name": "ticket",
+      "scrollWidth": 390
+    },
+    {
+      "name": "poster",
+      "scrollWidth": 390
+    }
+  ],
+  "detailMobile": {
+    "records": {
+      "x": 16,
+      "width": 358
+    },
+    "page": {
+      "x": -32,
+      "width": 454
+    },
+    "scrollWidth": 422
+  }
+}
