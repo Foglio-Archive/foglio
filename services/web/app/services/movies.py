@@ -312,28 +312,28 @@ def _flatrate_match(movie_id: int, provider_ids: set[int]) -> bool:
     return any(isinstance(p, dict) and p.get("provider_id") in provider_ids for p in flatrate)
 
 
-def _search_candidates(
-    q: str, genre_ids: list[int], provider_ids: list[int] | None, sort: str
+def _candidates(
+    path: str,
+    params: dict,
+    genre_ids: list[int],
+    provider_ids: list[int] | None,
+    sort: str,
 ) -> tuple[list[dict], bool]:
-    """Title search + server-side filters over at most 5 upstream pages (cached 5 min)."""
-    key = ("movie-candidates", q.casefold(), tuple(genre_ids), tuple(provider_ids or ()), sort)
+    """Scan at most 5 upstream pages, filter on the server, sort (cached 5 min).
+
+    Used for title search (TMDB search cannot filter) and for the my-OTT filter: TMDB's
+    discover monetization filter is not tied to the chosen provider (a title buy-only on
+    wavve still matches "wavve + flatrate"), so each title's KR flatrate is checked.
+    """
+    key = ("movie-candidates", path, tuple(sorted(params.items())), tuple(genre_ids),
+           tuple(provider_ids or ()), sort)  # fmt: skip
     cached = cache.get(key)
     if cached is not None:
         return cached
     movies: dict[int, dict] = {}
     truncated = False
     for page in range(1, MAX_UPSTREAM_PAGES + 1):
-        data = tmdb.get(
-            "/search/movie",
-            {
-                "query": q,
-                "page": page,
-                "language": LANGUAGE,
-                "region": REGION,
-                "include_adult": "false",
-            },
-            ttl=TTL_LIST,
-        )
+        data = tmdb.get(path, {**params, "page": page}, ttl=TTL_LIST)
         for raw in results(data):
             movie = parse_movie(raw)
             movies.setdefault(movie["id"], movie)
@@ -386,26 +386,32 @@ def search(
         return dto.Page(**page_of([], page, page_size, truncated=False))
 
     if q:
-        candidates, truncated = _search_candidates(q, genres, provider_ids, sort)
+        path = "/search/movie"
+        params = {"query": q, "language": LANGUAGE, "region": REGION, "include_adult": "false"}
+    else:
+        path = "/discover/movie"
+        params = {
+            "language": LANGUAGE,
+            "region": REGION,
+            "include_adult": "false",
+            "sort_by": DISCOVER_SORT[sort],
+            "with_genres": "|".join(map(str, genres)) or None,  # | = OR
+        }
+        if sort == "rating":
+            params["vote_count.gte"] = RATING_MIN_VOTES
+        if provider_ids:
+            params |= {
+                "with_watch_providers": "|".join(map(str, provider_ids)),
+                "watch_region": REGION,
+                "with_watch_monetization_types": "flatrate",
+            }
+    params = {k: v for k, v in params.items() if v is not None}
+
+    if q or provider_ids:  # needs server-side filtering: bounded scan, honest totals
+        candidates, truncated = _candidates(path, params, genres, provider_ids, sort)
         fields = page_of(candidates, page, page_size, truncated)
         return dto.Page(**{**fields, "items": summaries(db, user, fields["items"])})
-
-    params = {
-        "language": LANGUAGE,
-        "region": REGION,
-        "include_adult": "false",
-        "sort_by": DISCOVER_SORT[sort],
-        "with_genres": "|".join(map(str, genres)) or None,  # | = OR
-    }
-    if sort == "rating":
-        params["vote_count.gte"] = RATING_MIN_VOTES
-    if provider_ids:
-        params |= {
-            "with_watch_providers": "|".join(map(str, provider_ids)),
-            "watch_region": REGION,
-            "with_watch_monetization_types": "flatrate",
-        }
-    movies, fields = upstream_page("/discover/movie", params, page, page_size)
+    movies, fields = upstream_page(path, params, page, page_size)
     return dto.Page(items=summaries(db, user, movies), **fields)
 
 

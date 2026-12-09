@@ -233,14 +233,53 @@ def test_my_ott_without_subscriptions_is_empty(mail, fake_tmdb, verified_netflix
     assert fake_tmdb.count("/discover/movie") == 0
 
 
+def flatrate_on(*provider_ids):
+    return {"results": {"KR": {"flatrate": [{"provider_id": i} for i in provider_ids]}}}
+
+
 def test_my_ott_discover_uses_flatrate_kr_or(client, fake_tmdb, verified_netflix):
     fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(1)]))
+    fake_tmdb.route("/movie/1/watch/providers", flatrate_on(8))
     for query in ("scope=my_ott", "scope=my_ott&provider_codes=netflix"):
-        assert client.get(f"/api/movies?{query}").json()["items"][0]["id"] == 1
+        body = client.get(f"/api/movies?{query}").json()
+        assert [m["id"] for m in body["items"]] == [1]
+        assert body["total"] == 1 and body["truncated"] is False
     for params in fake_tmdb.params("/discover/movie"):
         assert params["with_watch_providers"] == "8"
         assert params["watch_region"] == "KR"
         assert params["with_watch_monetization_types"] == "flatrate"
+
+
+def test_my_ott_checks_flatrate_per_title(client, fake_tmdb, verified_netflix):
+    """Real TMDB (2026-12-10): discover 'provider X + flatrate' also returned titles that X
+    only sells (flatrate came from another provider). Each title is re-checked."""
+    fake_tmdb.route(
+        "/discover/movie",
+        lambda params: tmdb_page([tmdb_movie(i) for i in (1, 2, 3)], total_results=3),
+    )
+    fake_tmdb.route("/movie/1/watch/providers", flatrate_on(8))
+    fake_tmdb.route(  # flatrate elsewhere, only buy on Netflix
+        "/movie/2/watch/providers",
+        {"results": {"KR": {"flatrate": [{"provider_id": 356}], "buy": [{"provider_id": 8}]}}},
+    )
+    fake_tmdb.route("/movie/3/watch/providers", flatrate_on(8, 356))
+    body = client.get("/api/movies?scope=my_ott&sort=popular").json()
+    assert [m["id"] for m in body["items"]] == [3, 1] and body["total"] == 2
+
+
+def test_my_ott_scans_at_most_five_pages(client, fake_tmdb, verified_netflix):
+    def page(params):
+        n = int(params["page"])
+        return tmdb_page([tmdb_movie(n * 100 + i) for i in range(20)], n, total_results=400)
+
+    fake_tmdb.route("/discover/movie", page)
+    for n in range(1, 6):
+        for i in range(20):
+            fake_tmdb.route(f"/movie/{n * 100 + i}/watch/providers", flatrate_on(8))
+    body = client.get("/api/movies?scope=my_ott&page_size=50&page=2").json()
+    assert fake_tmdb.count("/discover/movie") == 5
+    assert body["truncated"] is True and body["total"] is None and len(body["items"]) == 50
+    assert body["has_next"] is False  # 100 candidates = 2 pages of 50
 
 
 # --- search: title + post-processing --------------------------------------------------------

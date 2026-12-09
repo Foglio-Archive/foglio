@@ -116,7 +116,7 @@
 | Foglio | TMDB | 비고 |
 |---|---|---|
 | `/api/movies` (q 없음) | `/discover/movie` | `sort_by` popularity.desc / vote_average.desc(+`vote_count.gte=20`) / primary_release_date.desc·asc. `with_genres=a\|b`(OR) |
-| `/api/movies?scope=my_ott` (q 없음) | `/discover/movie` | `with_watch_providers=a\|b`(OR), `watch_region=KR`, `with_watch_monetization_types=flatrate` |
+| `/api/movies?scope=my_ott` (q 없음) | `/discover/movie` 최대 5페이지 + 후보마다 `/movie/{id}/watch/providers` | `with_watch_providers=a\|b`(OR), `watch_region=KR`, `with_watch_monetization_types=flatrate`. 실응답에서 이 필터가 provider별 flatrate를 보장하지 않아 제목마다 KR flatrate를 다시 확인한다 (18.3) |
 | `/api/movies?q=` | `/search/movie` 최대 5페이지 | 장르·OTT 필터와 정렬은 서버 후처리. OTT는 후보마다 `/movie/{id}/watch/providers` KR flatrate를 확인 |
 | `/api/movies/{id}` | `/movie/{id}?append_to_response=credits`, `/release_dates`, `/watch/providers`, `/videos?include_video_language=ko,en` | 기본+크레딧 실패는 전체 실패, 나머지 3개는 병렬·독립 실패 |
 | `/api/movies/{id}/similar` | `/movie/{id}/similar` | |
@@ -139,6 +139,8 @@
   - 평점순에서는 투표 20건 미만인 영화를 맨 끝에 둔다.
 
 ## 7. KR OTT 실제 검증 결과
+
+> 최초 작업 시점 기록이다. 토큰 설정 후 실제 검증 결과는 **18장**에 있다.
 
 **실행하지 못했다.** 개발 환경과 컨테이너 모두 `TMDB_API_TOKEN`이 비어 있다 (`.env` 파일 없음, 컨테이너 변수 길이 0). 그래서:
 
@@ -308,6 +310,8 @@ uid=10001(app) gid=999(app) groups=999(app)
 
 ## 13. 실제 TMDB API 호출 여부
 
+> 최초 작업 시점 기록이다. 토큰 설정 후 12개 항목을 모두 실행했다 (**18장**).
+
 **호출하지 않았다.** `TMDB_API_TOKEN`이 개발 환경과 컨테이너 어디에도 없다. 15장 체크리스트의 12개 항목은 모두 **미실행**이다:
 
 - configuration, KR OTT 목록, 제목 검색, 장르 Discover, 상세, 감독·배우, KR 개봉일·등급, OTT 제공처, 예고편, 비슷한 영화, 인물, 필모그래피.
@@ -364,3 +368,132 @@ $ git push -u origin feat/FGL-05-tmdb
 ```
 
 - 일반 push다. main 병합, PR 생성, 강제 push는 하지 않았다. 이 기록은 다음 문서 커밋으로 추가했다.
+
+## 18. 실제 TMDB 검증 (토큰 설정 후, 2026-12-10)
+
+- 사용자가 루트 `.env`에 `TMDB_API_TOKEN`(API Read Access Token)을 넣었다.
+  - `.env`는 `.gitignore` 대상이다.
+  - 값은 출력하지 않았다. 확인한 것은 길이 239, JWT 형식, 따옴표·공백 없음뿐이다.
+- `docker compose up -d web`으로 컨테이너를 다시 만들었다. 컨테이너 안 변수 길이는 239다.
+- 실호출은 모두 컨테이너 안에서 앱 자체 클라이언트(`app.clients.tmdb`)와 파싱 함수로 실행했다. 토큰은 컨테이너 밖으로 나가지 않았다.
+
+### 18.1 12개 항목 결과 (실제 출력 요약)
+
+| # | 항목 | 결과 |
+|---|---|---|
+| 1 | configuration | `secure_base_url=https://image.tmdb.org/t/p/`, w342·w780·w185·w92 모두 존재 → `image_bases()`가 설정값을 사용 |
+| 2 | KR OTT 목록 | `/watch/providers/movie?watch_region=KR` 37개 (18.2) |
+| 3 | 제목 검색 `인터스텔라` | total_results=4, 1위 `(157336, 인터스텔라, Interstellar, 2014-11-06)` |
+| 4 | 장르 Discover `878\|18` | total_results=20001, total_pages=1001 (TMDB 상한) → API는 `truncated=true`, `total=null` |
+| 4 | 평점순 (`vote_count.gte=20`) | 상위 `(609737, 10.0, 42표)` 등 |
+| 5 | 상세 157336 | `인터스텔라` / `Interstellar`, 169분, 장르 모험·드라마·SF, vote_average 8.495 (42,202표) → rating 4.2 |
+| 6 | 감독·배우 | 감독 `(525, 크리스토퍼 놀란)`, 배우 10명 (order 0 매튜 매커너히부터) |
+| 7 | KR 개봉·등급 | KR 원본 `(type 3, 2014-11-06, "12")` → `kr_release_date=2014-11-06`, `certification=12` |
+| 8 | OTT 제공처 | KR flatrate `8 Netflix`, `356 wavve`, `1796 Netflix Standard with Ads` → provider_id별 병합 |
+| 9 | 예고편 | 영상 51개 중 YouTube Trailer 9개(ko·en, 공식) → 공식 한국어 `LEEtpP6dkIY` 선택 |
+| 10 | 비슷한 영화 | total_results=20001 → `truncated=true`. 존재하지 않는 ID(999999999)는 **404** (16장의 미확인 항목 해소) |
+| 11 | 인물 525 | `크리스토퍼 놀란`, Directing, 1970-07-30, Westminster, London. 한국어 약력 3,077자. `original_name` 필드 없음 (null 처리 확인) |
+| 12 | 필모그래피 | cast 35 + crew 78 → 영화 66편으로 병합, 감독작 19편, 성인 영화 0편. 한 영화에 여러 역할 예: `타란텔라` actor·director·other |
+
+### 18.2 KR OTT 매핑 확인 결과 (아직 활성화하지 않음)
+
+`report` 출력(37개) 중 설정 OTT 8종의 대응:
+
+| 코드 | KR 목록의 provider | 제목별 flatrate 확인 (표본 3편의 `/movie/{id}/watch/providers` KR) | 제안 |
+|---|---|---|---|
+| netflix | `8 Netflix` | 3/3 flatrate | `[8]` |
+| (netflix 광고형) | `1796 Netflix Standard with Ads` | 3/3 flatrate (8과 같은 작품) | 별도 상품이다. 합칠지 결정이 필요하다 (아래) |
+| disney_plus | `337 Disney Plus` | 3/3 flatrate | `[337]` |
+| wavve | `356 wavve` | 표본 3편 중 2편 flatrate, 1편(나 홀로 집에)은 buy만 | `[356]` |
+| watcha | `97 Watcha` | 3/3 flatrate | `[97]` |
+| tving | `1883 TVING` | 3/3 flatrate | `[1883]` |
+| apple_tv | `350 Apple TV` (KR 목록에 다른 Apple 항목 없음) | 3/3 flatrate (워리어 키드, F1 더 무비 등) | `[350]` |
+| prime_video | `119 Amazon Prime Video` | 3/3 flatrate | `[119]` |
+| coupang_play | **KR 영화 목록에 없음** | - | 확인 불가 → `available_for_filter=false` 유지 |
+
+- 이름과 flatrate 의미는 실응답으로 확인했다. 하지만 7장의 절차대로 **활성화(`VERIFIED` 반영 후 `sync`)는 사용자 확인 뒤에 한다.**
+  - 지금 DB는 `providers_enabled=0`이다.
+  - 결정할 것: netflix에 1796(광고형 요금제)을 포함할지 여부. 광고형 구독자도 같은 작품을 보지만, TMDB에서는 별도 provider다.
+
+### 18.3 실응답으로 발견한 문제와 수정
+
+**문제:** discover의 `with_watch_providers=X` + `with_watch_monetization_types=flatrate`가 "X에서 flatrate"를 보장하지 않는다.
+
+- 실측(wavve 356, 인기순 5페이지 100편): 제목별 KR 정보를 확인하면 **61편은 wavve에서 flatrate가 아니었다**.
+  - 예: `771 나 홀로 집에`는 flatrate가 337(디즈니+)이고 wavve는 buy만 있다.
+  - 예: `238 대부`는 flatrate가 8·1796이고 wavve는 buy·rent만 있다.
+- 기존 구현은 discover 결과를 그대로 반환했으므로, 매핑을 켰다면 구독 OTT 필터가 구독으로 볼 수 없는 작품을 보여 줬을 것이다. 매핑이 비활성 상태라 사용자 영향은 없었다.
+
+**수정 (`app/services/movies.py`):**
+
+- `scope=my_ott`(q 없음)도 제목 검색과 같은 후보 방식으로 바꿨다 (03 §4.1 "복합 검색/개인화 필터 upstream 5페이지 상한").
+  - discover를 최대 5페이지까지 읽는다.
+  - 후보마다 `/movie/{id}/watch/providers` KR flatrate에 선택한 provider가 있는지 확인한다 (1시간 캐시, 동시 8).
+  - 정렬과 페이지네이션은 서버에서 한다.
+  - 더 많은 페이지가 있거나 확인에 실패한 후보가 있으면 `truncated=true`, `total=null`이다.
+- 실측 결과(같은 조건): 후보 100편 중 39편이 남았고 `truncated=true`였다.
+- 지연: 캐시가 없을 때 첫 요청은 **7.11초**(제목별 조회 약 100건), 같은 조건 재요청은 0.000초였다. 18.6에 남은 이슈로 적었다.
+- 테스트 2개를 추가했고 1개를 고쳤다 (`tests/test_movies.py`):
+  - `test_my_ott_checks_flatrate_per_title`: 실측 사례(buy만 있는 제목)를 재현한다.
+  - `test_my_ott_scans_at_most_five_pages`: 5페이지 상한과 `truncated`를 확인한다.
+  - `test_my_ott_discover_uses_flatrate_kr_or`: 제목별 확인을 반영하도록 고쳤다.
+  - 수정 전 `movies.py`로 되돌려 돌리면 신규 2개가 모두 실패한다 (회귀 확인).
+
+### 18.4 테스트·정적 검사 (수정 후 재실행)
+
+```
+$ cd services/web
+$ .venv/Scripts/ruff check .
+All checks passed!
+$ .venv/Scripts/ruff format --check .
+57 files already formatted
+$ .venv/Scripts/python -m pytest -q        # 1회차
+281 passed in 40.41s
+$ .venv/Scripts/python -m pytest -q        # 2회차
+281 passed in 42.76s
+```
+
+- 기존 164개와 FGL-05 117개를 더한 281개다. 자동화 테스트는 계속 가짜 TMDB만 쓴다.
+
+### 18.5 Docker 실데이터 통합 흐름 (수정 반영 이미지, 실제 출력)
+
+```
+$ docker compose build web && docker compose up -d web    # Up (healthy), uid=10001(app)
+1 register 201
+2 onboarding 200
+3 GET /api/movies 200 {'page': 1, 'page_size': 20, 'total': None, 'total_pages': None, 'has_next': True, 'truncated': True} [(1301248, '2 Aile Arasında', 3.9), (1003596, '어벤져스: 둠스데이', None), (1368337, '오디세이', 4.0)] 20
+4 q=인터스텔라 200 4 False [(157336, '인터스텔라', 2014, 4.3), (11049, '인터스텔라 5555', 2003, 3.9), (336592, '인터스텔라의 과학', 2014, 3.5)] https://image.tmdb.org/t/p/w342/gDN2NWtHbs8ZWEBQM8Dh5OVXdb4.jpg
+5 q=love genre OR + rating 200 None None True True 50 [(449176, 4.0, 6394), (698508, 3.9, 789), (47002, 3.9, 288)]
+6 discover 878 release_desc p2/50 200 None True True 50 [(1718445, '2027-06-22'), (1754511, '2027-06-16')]
+7 scope=my_ott (unmapped) 200 {'items': [], ..., 'total': 0, 'truncated': False}
+8 GET /api/movies/157336 200 {'title': '인터스텔라', 'original_title': 'Interstellar', 'release_date': '2014-11-04', 'rating': 4.2, 'runtime_minutes': 169, 'kr_release_date': '2014-11-06', 'certification': '12', 'providers_status': 'available', 'trailer_status': 'available', 'release_status': 'available'}
+   providers [(8, None, 'Netflix', ['flatrate'], False), (356, None, 'wavve', ['flatrate'], False), (1796, None, 'Netflix Standard with Ads', ['flatrate'], False)]
+   trailer {'site': 'YouTube', 'key': 'LEEtpP6dkIY', 'language': 'ko', 'official': True}
+9 similar 200 None True True [(8337, '화성인 지구정복'), ...]
+10 missing movie 404 NOT_FOUND
+11 GET /api/people/525 200 {'name': '크리스토퍼 놀란', 'original_name': None, 'roles': ['director'], 'birthday': '1970-07-30', ..., 'available_roles': ['actor', 'director', 'other']}
+12 filmography director 200 19 True [(1368337, '오디세이', '2026-07-15', ['director', 'other']), (872585, '오펜하이머', ...), ...]
+13 filmography actor popular 200 35 [...]
+14 filmography watched=yes 200 0 []
+15 headers cache-control: no-store
+16 ready 200
+```
+
+- 컨테이너 로그 28줄을 검사했다:
+  - **TMDB 토큰 0건**.
+  - 이번 흐름의 비밀번호, OTP, proof 0건.
+  - `traceback`, `authorization`, `bearer`, `foglio_session=`, `email_proof` 0건, warning 0건.
+- 데이터: 흐름 후 `users=7, sessions=11, movies=0, providers_enabled=0`. 읽기 API는 movies에 쓰지 않았다. `foglio_web-data` 볼륨을 유지했다.
+- 관찰 (TMDB 데이터 특성, 코드 문제 아님): 같은 영화의 평점이 목록과 상세에서 다를 수 있다.
+  - 인터스텔라는 검색 결과에서 4.3, 상세에서 4.2였다. TMDB search 인덱스와 상세의 vote_average 갱신 시점이 다르다.
+  - 상세 이동 후 값이 바뀔 수 있음을 A에게 전달한다.
+
+### 18.6 갱신된 남은 이슈
+
+- **OTT 매핑 활성화:** 실응답으로 확인했고 사용자 승인을 기다린다 (18.2). coupang_play는 KR 목록에 없어 비활성을 유지한다.
+- **my_ott 첫 요청 지연:** 캐시가 없을 때 약 7초 걸린다 (제목별 provider 조회 최대 100건). 결과는 5분, 제목별 정보는 1시간 캐시된다. 개선 후보:
+  - 동시 호출 수 조정(`TMDB_MAX_CONCURRENCY`, TMDB 허용 범위 안에서).
+  - FGL-06 홈 섹션과 캐시 공유.
+  - 페이지별 지연 확인.
+- 실데이터 흐름에서 my_ott 결과는 매핑이 비활성이라 API로는 확인하지 못했다. 후보 함수만 실데이터로 직접 실행했다 (18.3).
+- Frontend 연동 E2E: 미실행.
