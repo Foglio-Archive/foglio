@@ -8,7 +8,7 @@ import { KiLauncher } from "@/components/layout/KiLauncher";
 export default function MainLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      <Suspense fallback={<div className="h-24 border-b border-line" />}>
+      <Suspense fallback={<div className="h-24" />}>
         <Header />
       </Suspense>
       <main className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-16">{children}</main>

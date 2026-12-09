@@ -18,13 +18,15 @@
   --color-ticket-sage: #b9c4ad;
   --color-ticket-brown: #c3a58b;
   --color-ticket-charcoal: #41434a;
+}
 
-  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
-  --font-ticket: "VT323", ui-monospace, monospace;
+/* 글꼴 변수는 app/fonts.ts가 <html>에 붙이므로 inline으로 참조한다. */
+@theme inline {
+  --font-sans: var(--font-pretendard), "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-ticket: var(--font-vt323), var(--font-pretendard), ui-monospace, monospace;
 }
 
 body {
   background: var(--color-paper);
   color: var(--color-ink);
-  font-family: var(--font-sans);
 }

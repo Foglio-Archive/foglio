@@ -35,6 +35,8 @@ Windows에서 잰 크기(293, 296, 311, 253MB)와 다른 것은 CPU 아키텍처
 | `frontend/components/layout/` | `Header`, `MypageSidebar`, `KiLauncher` |
 | `frontend/components/ui/PagePlaceholder.tsx` | 화면 구현 전 임시 본문 |
 | `frontend/app/page.tsx` | 삭제. `(main)/page.tsx`가 `/`를 맡는다 |
+| `frontend/app/fonts/`, `frontend/app/fonts.ts` | Pretendard Variable 1.3.9(woff2), VT323 Regular(ttf)와 각 OFL 라이선스. `next/font/local`로 불러온다 |
+| `frontend/public/brand/` | Figma에서 내보낸 공식 로고. 검정 1232x562(헤더용), 흰색 1190x543(로그인, 회원가입용), 투명 배경 PNG |
 
 ## 3. 실행한 검증
 
@@ -53,17 +55,27 @@ docker compose up --build -d frontend
 | 화면 경로 12개 | 모두 HTTP 200 |
 | `/mypage` | 307, `/mypage/archive`로 이동 |
 | 백엔드 live, ready 6개 | 모두 HTTP 200 |
+| 로고 이미지 최적화 | `/_next/image?url=/brand/foglio-logo.png&w=384` HTTP 200 (`image/png`), 컨테이너 안에서도 동작 |
 
 1920x1080 화면 확인:
 
-- `FGL-02/mypage-collection-1920.png`: 티켓 컬렉션에서 프로필 아이콘과 사이드바 "나의 아카이브"가 활성
+- `FGL-02/mypage-collection-1920.png`: 티켓 컬렉션에서 프로필 아이콘과 사이드바 "나의 아카이브"가 활성, 헤더에 공식 로고와 Pretendard 적용
 - `FGL-02/movie-detail-1920.png`: 영화 상세에서 헤더 "탐색"이 활성
 - `FGL-02/login-1920.png`: 로그인 화면에는 헤더와 KI 버튼이 없음
 
-## 4. 남은 일
+## 4. 글꼴과 로고 출처
 
-- 로고: 명세상 로고는 이미지 자산이라 텍스트로 만들면 안 된다. 자산 파일을 받을 때까지 임시 글자로 둔다.
-- 글꼴: Pretendard, VT323 파일을 아직 넣지 않았다. 지금은 시스템 글꼴로 보인다.
+| 파일 | 출처 | SHA-256 |
+|---|---|---|
+| `PretendardVariable.woff2` | `orioncactus/pretendard` 태그 `v1.3.9`의 `packages/pretendard/dist/web/variable/woff2/` | `9599f12f...d900b4` |
+| `VT323-Regular.ttf` | `google/fonts`의 `ofl/vt323/` | `cf4de751...58594d` |
+| `foglio-logo.png` | Figma `01 Components`의 `Foglio / supplied logo`(헤더)를 8배로 내보냄 | - |
+| `foglio-logo-white.png` | Figma `02 Wireframes`의 WF-01 로고를 7배로 내보냄 | - |
+
+`next/font/google` 대신 파일을 넣은 이유: `next/font/google`은 빌드할 때 글꼴을 외부에서 내려받으므로 Docker와 CI 빌드에 네트워크 연결이 필요해진다.
+
+## 5. 남은 일
+
 - 알림 드롭다운, 모달, 토스트, 버튼 변형, 키노 패널은 다음 PR(공통 UI)에서 만든다.
 - 사이드바의 프로필과 닉네임은 `/api/me` 연동 때 실제 값으로 바꾼다.
 - 헤더 높이와 여백은 Figma 측정값과 아직 맞춰 보지 않았다.
