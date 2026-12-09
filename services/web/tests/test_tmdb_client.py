@@ -191,3 +191,51 @@ def test_health_does_not_depend_on_tmdb(monkeypatch):
     client = new_client()
     assert client.get("/api/health/live").status_code == 200
     assert client.get("/api/health/ready").status_code == 200
+
+
+def _concurrently(n: int, fn) -> list:
+    """Run fn in n threads; results (or raised exceptions) in completion order."""
+    out: list = []
+
+    def run():
+        try:
+            out.append(fn())
+        except Exception as exc:  # noqa: BLE001 - collected for the assertion
+            out.append(exc)
+
+    threads = [threading.Thread(target=run) for _ in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    return out
+
+
+def test_concurrent_identical_requests_share_one_upstream_call(fake_tmdb):
+    gate = threading.Event()
+
+    def slow(params):
+        gate.wait(2)  # hold the first call until every thread is waiting on it
+        return {"ok": 1}
+
+    fake_tmdb.route("/movie/popular", slow)
+    threading.Timer(0.3, gate.set).start()
+    out = _concurrently(5, lambda: tmdb.get("/movie/popular", {"page": 1}, ttl=300))
+    assert out == [{"ok": 1}] * 5
+    assert fake_tmdb.count("/movie/popular") == 1
+
+
+def test_single_flight_failure_is_not_shared_or_cached(fake_tmdb):
+    gate = threading.Event()
+
+    def slow_missing(params):
+        gate.wait(2)
+        return (404, {})
+
+    fake_tmdb.route("/movie/popular", slow_missing)
+    threading.Timer(0.3, gate.set).start()
+    out = _concurrently(3, lambda: tmdb.get("/movie/popular", {"page": 1}, ttl=300))
+    assert all(isinstance(o, TmdbNotFound) for o in out)
+    assert fake_tmdb.count("/movie/popular") == 3  # waiters retried for themselves
+    fake_tmdb.route("/movie/popular", {"ok": 2})
+    assert tmdb.get("/movie/popular", {"page": 1}, ttl=300) == {"ok": 2}  # failure not cached

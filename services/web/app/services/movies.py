@@ -210,6 +210,12 @@ def page_of(items: list, page: int, page_size: int, truncated: bool) -> dict:
     }
 
 
+def unique_movies(movies: Iterable[dict]) -> list[dict]:
+    """Drop adult titles and repeated ids (first occurrence wins, order kept)."""
+    seen: set[int] = set()
+    return [m for m in movies if not m["adult"] and not (m["id"] in seen or seen.add(m["id"]))]
+
+
 def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[list[dict], dict]:
     """A Foglio page from TMDB's fixed 20-item pages; totals come from TMDB.
 
@@ -229,7 +235,7 @@ def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[l
     if not isinstance(total_results, int) or total_results < 0:
         raise TmdbBadResponse()
     offset = start - (first - 1) * TMDB_PAGE_SIZE
-    movies = [m for m in collected[offset : offset + page_size] if not m["adult"]]
+    movies = unique_movies(collected[offset : offset + page_size])
     reachable = min(total_results, TMDB_MAX_PAGE * TMDB_PAGE_SIZE)
     truncated = total_results > reachable
     total = None if truncated else total_results
@@ -358,6 +364,74 @@ def _candidates(
     if not failed:  # a partial result from an outage is not cached; next request retries
         cache.set(key, result, TTL_LIST)
     return result
+
+
+def scan_pages(path: str, params: dict, pages: int = MAX_UPSTREAM_PAGES) -> tuple[list[dict], bool]:
+    """Pages 1..n of a TMDB list in order: page 1, then the rest in parallel (bounded pool).
+
+    Returns (unique non-adult movies, truncated). Page 1 failing fails the call; a later page
+    failing, or more pages existing than scanned, marks the result truncated.
+    """
+    first = tmdb.get(path, {**params, "page": 1}, ttl=TTL_LIST)
+    total_pages = first.get("total_pages")
+    if not isinstance(total_pages, int) or total_pages < 0:
+        raise TmdbBadResponse()
+    last = min(total_pages, pages, TMDB_MAX_PAGE)
+    rest = list(
+        _pool.map(
+            lambda n: _safe(tmdb.get, path, {**params, "page": n}, TTL_LIST), range(2, last + 1)
+        )
+    )
+    raw = [r for data in [first, *rest] if isinstance(data, dict) for r in results(data)]
+    failed = any(isinstance(data, TmdbError) for data in rest)
+    return unique_movies(parse_movie(r) for r in raw), failed or total_pages > last
+
+
+def verified_ott_movies(provider_ids: list[int], need: int) -> tuple[list[dict], dict]:
+    """Home "my OTT": discover titles in TMDB popularity order, kept only when KR flatrate on
+    one of provider_ids is confirmed per title (same rule as /api/movies?scope=my_ott).
+
+    Stops once `need` titles are confirmed (one more than the requested page needs, for
+    has_next) instead of checking all 5 pages: the first page costs ~1 discover page of
+    checks rather than ~100. Order is TMDB's, so every page reads the same prefix.
+    Returns (confirmed movies, {"complete", "truncated"}). All checks failing raises.
+    """
+    params = {
+        "language": LANGUAGE,
+        "region": REGION,
+        "include_adult": "false",
+        "sort_by": DISCOVER_SORT["popular"],
+        "with_watch_providers": "|".join(map(str, provider_ids)),
+        "watch_region": REGION,
+        "with_watch_monetization_types": "flatrate",
+    }
+    wanted = set(provider_ids)
+    confirmed: list[dict] = []
+    seen: set[int] = set()
+    errors: list[TmdbError] = []
+    checked = 0
+    complete = more_pages = False
+    for page in range(1, MAX_UPSTREAM_PAGES + 1):
+        data = tmdb.get("/discover/movie", {**params, "page": page}, ttl=TTL_LIST)
+        batch = [
+            m for m in unique_movies(parse_movie(r) for r in results(data)) if m["id"] not in seen
+        ]
+        seen.update(m["id"] for m in batch)
+        checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), batch))
+        checked += len(checks)
+        errors += [c for c in checks if isinstance(c, TmdbError)]
+        confirmed += [m for m, ok in zip(batch, checks, strict=True) if ok is True]
+        total_pages = data.get("total_pages")
+        if not isinstance(total_pages, int) or page >= total_pages:
+            complete = True
+            break
+        if len(confirmed) >= need:
+            break
+    else:
+        more_pages = True  # 5-page scan limit reached with pages left
+    if checked and len(errors) == checked:
+        raise errors[0]  # nothing verified: an outage, not "no titles on your OTT"
+    return confirmed, {"complete": complete and not errors, "truncated": more_pages or bool(errors)}
 
 
 def _safe(fn: Callable, *args: Any) -> Any:

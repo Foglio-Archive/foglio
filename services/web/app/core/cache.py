@@ -7,6 +7,8 @@ from typing import Any
 
 from app.core import clock
 
+LOAD_WAIT_SECONDS = 30.0  # > one TMDB call with retries (3 x 5 s + backoff)
+
 
 class TTLCache:
     """Thread-safe; expired entries are dropped on access and when full.
@@ -18,6 +20,7 @@ class TTLCache:
         self.max_entries = max_entries
         self._data: OrderedDict[Hashable, tuple[float, Any]] = OrderedDict()
         self._lock = threading.Lock()
+        self._loading: dict[Hashable, threading.Event] = {}
 
     def get(self, key: Hashable) -> Any | None:
         now = clock.now().timestamp()
@@ -43,12 +46,37 @@ class TTLCache:
                 self._data.popitem(last=False)  # least recently used
 
     def get_or_load(self, key: Hashable, ttl: float, load: Callable[[], Any]) -> Any:
-        """Only successful loads are stored; exceptions propagate uncached."""
+        """Only successful loads are stored; exceptions propagate uncached.
+
+        Single flight: concurrent misses for one key wait for the first loader instead of
+        repeating the upstream call. If that load fails, each waiter loads for itself.
+        """
         value = self.get(key)
-        if value is None:
+        if value is not None:
+            return value
+        with self._lock:
+            loading = self._loading.get(key)
+            if loading is None:
+                loading = self._loading[key] = threading.Event()
+                leader = True
+            else:
+                leader = False
+        if not leader:
+            loading.wait(LOAD_WAIT_SECONDS)
+            value = self.get(key)
+            if value is not None:
+                return value
             value = load()
             self.set(key, value, ttl)
-        return value
+            return value
+        try:
+            value = load()
+            self.set(key, value, ttl)
+            return value
+        finally:
+            with self._lock:
+                del self._loading[key]
+            loading.set()
 
     def __len__(self) -> int:
         return len(self._data)
