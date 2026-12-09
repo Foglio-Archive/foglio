@@ -60,12 +60,13 @@ export function NotificationBell() {
         className="relative grid place-items-center hover:opacity-70"
       >
         {/* Figma 헤더 알림 아이콘(22:5) 원본, 34px */}
-        <Image src="/icons/bell.svg" alt="" width={34} height={34} />
+        <Image src="/icons/bell.svg" alt="" width={34} height={34} className="size-6 lg:size-[34px]" />
         {unread > 0 && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-accent" />}
       </button>
 
       {open && (
-        <div className="absolute top-12 right-0 z-40 w-[400px] rounded-2xl border border-line bg-paper shadow-xl">
+        // 프로필과 화면 여백을 남겨 좁은 화면에서도 알림창 왼쪽이 잘리지 않게 한다.
+        <div className="absolute top-12 right-0 z-40 w-[400px] max-w-[calc(100vw-5rem)] rounded-2xl border border-line bg-paper shadow-xl">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <p className="font-bold">알림</p>
             <button

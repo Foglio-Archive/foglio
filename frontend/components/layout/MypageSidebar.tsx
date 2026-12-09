@@ -16,7 +16,7 @@ export function MypageSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col gap-8 py-12">
+    <aside className="flex w-full shrink-0 flex-col gap-8 py-12 lg:w-72">
       {/* 프로필 사진과 닉네임은 /api/me 연동 PR에서 실제 값으로 바꾼다. */}
       <div className="flex flex-col items-center gap-3">
         <div className="size-24 rounded-full bg-accent-soft" aria-hidden="true" />
