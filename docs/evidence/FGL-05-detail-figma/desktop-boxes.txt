@@ -1,0 +1,122 @@
+- generic [ref=f9e1] [box=0,0,1920,1080]:
+  - banner [ref=f9e2] [box=0,0,1920,96]:
+    - generic [ref=f9e3] [box=0,0,1920,96]:
+      - link "Foglio 홈" [ref=f9e4] [cursor=pointer] [box=54,13,154,70]:
+        - /url: /
+        - img "Foglio" [ref=f9e5] [box=54,13,154,70]
+      - navigation "주요 메뉴" [ref=f9e7] [box=375,37,231,23]:
+        - link "홈" [ref=f9e8] [cursor=pointer] [box=375,37,90,23]:
+          - /url: /
+        - link "탐색" [ref=f9e9] [cursor=pointer] [box=465,37,101,23]:
+          - /url: /search
+        - link "게임" [ref=f9e11] [cursor=pointer] [box=566,37,40,23]:
+          - /url: /quiz
+      - generic [ref=f9e12] [box=1671,24,197,48]:
+        - link "검색" [ref=f9e13] [cursor=pointer] [box=1671,31,34,34]:
+          - /url: /search
+        - button "알림, 읽지 않은 알림 1개" [ref=f9e16] [box=1744,31,34,34]
+        - link "나의 아카이브" [ref=f9e18] [cursor=pointer] [box=1820,24,48,48]:
+          - /url: /mypage/archive
+  - main [ref=f9e19] [box=0,96,1920,984]:
+    - generic [ref=f9e41] [box=292,96,1347,983]:
+      - button "뒤로가기" [ref=f9e42] [cursor=pointer] [box=292,109,58,58]
+      - article "인터스텔라 영화 티켓" [ref=f9e43] [box=292,181,1347,826]:
+        - img "인터스텔라 포스터 없음" [ref=f9e45] [box=292,181,401,826]:
+          - generic [ref=f9e46] [box=308,966,78,25]: 인터스텔라
+        - generic [ref=f9e47] [box=717,181,922,826]:
+          - generic [ref=f9e48] [box=759,220,842,53]:
+            - generic [ref=f9e49] [box=759,220,208,52]: FOGLIO MOVIE TICKET
+            - generic [ref=f9e50] [box=1478,220,110,52]: NO. 157336
+          - generic [ref=f9e51] [box=759,273,842,128]:
+            - generic [ref=f9e52] [box=759,293,632,97]:
+              - heading "인터스텔라" [level=1] [ref=f9e53] [box=759,293,237,65]
+              - paragraph [ref=f9e54] [box=759,363,632,27]: Interstellar / 2014
+            - generic [ref=f9e55] [box=1391,308,138,68]:
+              - strong [ref=f9e56] [box=1392,308,136,44]: "4.7"
+              - generic [ref=f9e59] [box=1392,357,136,23]: (36,000)
+            - button "보고 싶은 목록에서 빼기" [active] [pressed] [ref=f9e139] [cursor=pointer] [box=1562,314,36,49]
+          - generic [ref=f9e63] [box=759,419,345,24]: SF, 드라마 | 2시간 49분 | 12세 관람가
+          - region "줄거리와 제작진" [ref=f9e64] [box=759,464,847,171]:
+            - generic [ref=f9e65] [box=759,464,544,171]:
+              - paragraph [ref=f9e66] [box=759,474,544,86]: 지구의 생존이 위협받는 가까운 미래, 인류의 새로운 터전을 찾아 우주로 떠나는 탐험가들의 이야기. 시간과 공간을 넘나드는 거대한 여정 속에서 사랑과 생존에 대한 선택이 그려진다.
+              - generic [ref=f9e67] [box=759,582,544,53]:
+                - paragraph [ref=f9e68] [box=759,582,544,23]:
+                  - generic [ref=f9e69] [box=759,582,31,23]: 감독
+                  - link "크리스토퍼 놀란" [ref=f9e72] [cursor=pointer] [box=808,583,113,22]:
+                    - /url: /people/1
+                - paragraph [ref=f9e73] [box=759,612,544,23]:
+                  - generic [ref=f9e74] [box=759,612,31,23]: 출연
+                  - generic [ref=f9e75] [box=808,612,309,23]:
+                    - link "매튜 매커너히" [ref=f9e77] [cursor=pointer] [box=808,612,97,22]:
+                      - /url: /people/100
+                    - generic [ref=f9e78] [box=905,612,90,22]:
+                      - text: ","
+                      - link "앤 해서웨이" [ref=f9e79] [cursor=pointer] [box=914,612,82,22]:
+                        - /url: /people/101
+                    - generic [ref=f9e80] [box=996,612,121,22]:
+                      - text: ","
+                      - link "제시카 차스테인" [ref=f9e81] [cursor=pointer] [box=1004,612,113,22]:
+                        - /url: /people/102
+            - button "예고편 재생" [ref=f9e83] [cursor=pointer] [box=1324,464,283,171]
+          - generic [ref=f9e84] [box=759,663,842,134]:
+            - region "시청 가능한 OTT" [ref=f9e85] [box=759,686,449,80]:
+              - heading "시청 가능한 OTT" [level=2] [ref=f9e86] [box=759,686,429,25]
+              - list [ref=f9e88] [box=759,719,364,46]:
+                - listitem [ref=f9e89] [box=759,719,116,46]:
+                  - generic [ref=f9e90] [box=806,730,58,25]: 넷플릭스
+                - listitem [ref=f9e91] [box=884,719,116,46]:
+                  - generic [ref=f9e92] [box=931,730,44,25]: 웨이브
+                - listitem [ref=f9e93] [box=1008,719,116,46]:
+                  - generic [ref=f9e94] [box=1016,730,73,25]: 쿠팡플레이
+            - region "내 기록" [ref=f9e95] [box=1208,686,393,80]:
+              - heading "내 기록" [level=2] [ref=f9e96] [box=1236,686,366,25]
+              - generic [ref=f9e97] [box=1236,719,366,46]:
+                - button "봤어요" [ref=f9e98] [cursor=pointer] [box=1236,719,154,46]
+                - button "나의 별점" [ref=f9e101] [cursor=pointer] [box=1402,719,185,46]
+          - region "비슷한 영화" [ref=f9e104] [box=759,819,842,146]:
+            - heading "비슷한 영화" [level=2] [ref=f9e105] [box=759,819,842,25]
+            - generic [ref=f9e106] [box=759,861,853,104]:
+              - list [ref=f9e107] [box=759,861,795,104]:
+                - listitem [ref=f9e108] [box=759,861,189,104]:
+                  - link "패스트 라이브즈 포스터 없음 패스트 라이브즈" [ref=f9e109] [cursor=pointer] [box=759,861,189,104]:
+                    - /url: /movies/666277
+                    - img "패스트 라이브즈 포스터 없음" [ref=f9e110] [box=759,861,189,104]
+                    - generic [ref=f9e111] [box=765,932,177,30]: 패스트 라이브즈
+                - listitem [ref=f9e112] [box=961,861,189,104]:
+                  - 'link "듄: 파트 2 포스터 없음 듄: 파트 2" [ref=f9e113] [cursor=pointer] [box=961,861,189,104]':
+                    - /url: /movies/693134
+                    - 'img "듄: 파트 2 포스터 없음" [ref=f9e114] [box=961,861,189,104]'
+                    - generic [ref=f9e115] [box=967,932,177,30]: "듄: 파트 2"
+                - listitem [ref=f9e116] [box=1163,861,189,104]:
+                  - link "그랜드 부다페스트 호텔 포스터 없음 그랜드 부다페스트 호텔" [ref=f9e117] [cursor=pointer] [box=1163,861,189,104]:
+                    - /url: /movies/120467
+                    - img "그랜드 부다페스트 호텔 포스터 없음" [ref=f9e118] [box=1163,861,189,104]
+                    - generic [ref=f9e119] [box=1169,932,177,30]: 그랜드 부다페스트 호텔
+                - listitem [ref=f9e120] [box=1364,861,189,104]:
+                  - link "그래비티 포스터 없음 그래비티" [ref=f9e121] [cursor=pointer] [box=1364,861,189,104]:
+                    - /url: /movies/49047
+                    - img "그래비티 포스터 없음" [ref=f9e122] [box=1364,861,189,104]
+                    - generic [ref=f9e123] [box=1370,932,177,30]: 그래비티
+                - listitem [ref=f9e124] [box=1566,861,189,104]:
+                  - link "인셉션 포스터 없음 인셉션" [ref=f9e125] [cursor=pointer] [box=1566,861,189,104]:
+                    - /url: /movies/27205
+                    - img "인셉션 포스터 없음" [ref=f9e126] [box=1566,861,189,104]
+                    - generic [ref=f9e127] [box=1572,932,177,30]: 인셉션
+                - listitem [ref=f9e128] [box=1768,861,189,104]:
+                  - link "컨택트 포스터 없음 컨택트" [ref=f9e129] [cursor=pointer] [box=1768,861,189,104]:
+                    - /url: /movies/329865
+                    - img "컨택트 포스터 없음" [ref=f9e130] [box=1768,861,189,104]
+                    - generic [ref=f9e131] [box=1774,932,177,30]: 컨택트
+                - listitem [ref=f9e132] [box=1969,861,189,104]:
+                  - link "마션 포스터 없음 마션" [ref=f9e133] [cursor=pointer] [box=1969,861,189,104]:
+                    - /url: /movies/286217
+                    - img "마션 포스터 없음" [ref=f9e134] [box=1969,861,189,104]
+                    - generic [ref=f9e135] [box=1975,932,177,30]: 마션
+              - button "다음 비슷한 영화" [ref=f9e136] [cursor=pointer] [box=1570,891,42,44]
+  - button "키노 AI 열기" [ref=f9e29] [box=1816,976,64,64]: KI
+  - generic [box=852,992,216,48]:
+    - status [box=852,992,216,48]: 보고 싶은 목록에 담았어요.
+  - generic [ref=f9e32] [box=20,1024,36,36]:
+    - generic [ref=f9e33] [box=20,1024,1,1]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f9e36] [box=22,1026,32,32]
+  - alert [ref=f9e40] [box=-1,-1,1,1]

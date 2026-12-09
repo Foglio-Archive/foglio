@@ -1,0 +1,98 @@
+- generic [active] [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - generic [ref=f1e3]:
+      - link "Foglio 홈" [ref=f1e4] [cursor=pointer]:
+        - /url: /
+        - img "Foglio" [ref=f1e5]
+      - navigation "주요 메뉴" [ref=f1e7]:
+        - link "홈" [ref=f1e8] [cursor=pointer]:
+          - /url: /
+        - link "탐색" [ref=f1e9] [cursor=pointer]:
+          - /url: /search
+        - link "게임" [ref=f1e11] [cursor=pointer]:
+          - /url: /quiz
+      - generic [ref=f1e12]:
+        - link "검색" [ref=f1e13] [cursor=pointer]:
+          - /url: /search
+        - button "알림, 읽지 않은 알림 1개" [ref=f1e16]
+        - link "나의 아카이브" [ref=f1e18] [cursor=pointer]:
+          - /url: /mypage/archive
+  - main [ref=f1e19]:
+    - generic [ref=f1e41]:
+      - button "뒤로가기" [ref=f1e127] [cursor=pointer]
+      - article "패스트 라이브즈 영화 티켓" [ref=f1e128]:
+        - img "패스트 라이브즈 포스터 없음" [ref=f1e130]:
+          - generic [ref=f1e131]: 패스트 라이브즈
+        - generic [ref=f1e132]:
+          - generic [ref=f1e133]:
+            - generic [ref=f1e134]: FOGLIO MOVIE TICKET
+            - generic [ref=f1e135]: NO. 666277
+          - generic [ref=f1e136]:
+            - generic [ref=f1e137]:
+              - heading "패스트 라이브즈" [level=1] [ref=f1e138]
+              - paragraph [ref=f1e139]: Past Lives / 2023
+            - generic [ref=f1e140]:
+              - strong [ref=f1e141]: "4.3"
+              - generic [ref=f1e144]: (2,100)
+            - button "보고 싶은 목록에 담기" [ref=f1e145] [cursor=pointer]
+          - generic [ref=f1e148]: 드라마, 로맨스 | 1시간 46분
+          - region "줄거리와 제작진" [ref=f1e149]:
+            - generic [ref=f1e150]:
+              - paragraph [ref=f1e151]: 어린 시절 헤어진 나영과 해성은 24년이 지나 뉴욕에서 다시 만난다.
+              - generic [ref=f1e152]:
+                - paragraph [ref=f1e153]:
+                  - generic [ref=f1e154]: 감독
+                  - link "Celine Song" [ref=f1e157] [cursor=pointer]:
+                    - /url: /people/2
+                - paragraph [ref=f1e158]:
+                  - generic [ref=f1e159]: 출연
+                  - generic [ref=f1e160]: 등록된 인물 정보가 없어요.
+            - button "예고편 없음" [disabled] [ref=f1e162]:
+              - generic [ref=f1e163]: 패스트 라이브즈
+          - generic [ref=f1e165]:
+            - region "시청 가능한 OTT" [ref=f1e166]:
+              - heading "시청 가능한 OTT" [level=2] [ref=f1e167]
+              - generic [ref=f1e168]:
+                - list [ref=f1e169]:
+                  - listitem [ref=f1e170]:
+                    - generic [ref=f1e171]: 넷플릭스
+                  - listitem [ref=f1e172]:
+                    - generic [ref=f1e173]: 디즈니+
+                  - listitem [ref=f1e174]:
+                    - generic [ref=f1e175]: 웨이브
+                - button "OTT 더보기 (+1)" [ref=f1e176] [cursor=pointer]: +
+            - region "내 기록" [ref=f1e177]:
+              - heading "내 기록" [level=2] [ref=f1e178]
+              - generic [ref=f1e179]:
+                - button "봤어요" [ref=f1e180] [cursor=pointer]
+                - button "나의 별점" [ref=f1e183] [cursor=pointer]
+          - region "비슷한 영화" [ref=f1e186]:
+            - heading "비슷한 영화" [level=2] [ref=f1e187]
+            - generic [ref=f1e188]:
+              - list [ref=f1e189]:
+                - listitem [ref=f1e190]:
+                  - link "인터스텔라 포스터 없음 인터스텔라" [ref=f1e191] [cursor=pointer]:
+                    - /url: /movies/157336
+                    - img "인터스텔라 포스터 없음" [ref=f1e192]
+                    - generic [ref=f1e193]: 인터스텔라
+                - listitem [ref=f1e194]:
+                  - link "그랜드 부다페스트 호텔 포스터 없음 그랜드 부다페스트 호텔" [ref=f1e195] [cursor=pointer]:
+                    - /url: /movies/120467
+                    - img "그랜드 부다페스트 호텔 포스터 없음" [ref=f1e196]
+                    - generic [ref=f1e197]: 그랜드 부다페스트 호텔
+                - listitem [ref=f1e198]:
+                  - link "컨택트 포스터 없음 컨택트" [ref=f1e199] [cursor=pointer]:
+                    - /url: /movies/329865
+                    - img "컨택트 포스터 없음" [ref=f1e200]
+                    - generic [ref=f1e201]: 컨택트
+                - listitem [ref=f1e202]:
+                  - link "마션 포스터 없음 마션" [ref=f1e203] [cursor=pointer]:
+                    - /url: /movies/286217
+                    - img "마션 포스터 없음" [ref=f1e204]
+                    - generic [ref=f1e205]: 마션
+              - button "다음 비슷한 영화" [ref=f1e206] [cursor=pointer]
+  - button "키노 AI 열기" [ref=f1e29]: KI
+  - generic [ref=f1e32]:
+    - generic [ref=f1e33]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f1e36]
+  - alert [ref=f1e40]

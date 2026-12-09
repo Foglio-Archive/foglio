@@ -43,7 +43,7 @@ function movie(id: number, title: string, original: string, year: number, genres
   };
 }
 
-const MOVIES: MovieSummary[] = [
+export const MOVIES: MovieSummary[] = [
   movie(157336, "인터스텔라", "Interstellar", 2014, [12, 18, 878], 4.7, 36000),
   movie(666277, "패스트 라이브즈", "Past Lives", 2023, [18, 10749], 4.3, 127916),
   movie(693134, "듄: 파트 투", "Dune: Part Two", 2024, [878, 12], 4.4, 6800),
@@ -63,7 +63,7 @@ const RANKING_MOVIES = [...MOVIES,
 // 인기 캐러셀 확장 카드에 쓰는 상세 정보(예시). 실제로는 GET /api/movies/{id}에서 받는다.
 export type MovieBrief = { runtime_minutes: number; overview: string; provider_codes: ProviderCode[] };
 
-const BRIEFS: Record<number, MovieBrief> = {
+export const BRIEFS: Record<number, MovieBrief> = {
   157336: { runtime_minutes: 169, overview: "황폐해진 지구를 떠나 새 터전을 찾아 우주로 나선 탐사대의 이야기.", provider_codes: ["netflix", "wavve", "coupang_play"] },
   666277: { runtime_minutes: 106, overview: "어린 시절 헤어진 나영과 해성은 24년이 지나 뉴욕에서 다시 만난다.", provider_codes: ["netflix", "disney_plus", "wavve", "watcha"] },
   693134: { runtime_minutes: 166, overview: "사막 행성 아라키스에서 이어지는 폴의 선택과 전쟁.", provider_codes: ["coupang_play", "wavve"] },

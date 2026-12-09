@@ -1,0 +1,27 @@
+- generic [active] [ref=f5e1]:
+  - banner [ref=f5e2]:
+    - generic [ref=f5e3]:
+      - link "Foglio 홈" [ref=f5e4] [cursor=pointer]:
+        - /url: /
+        - img "Foglio" [ref=f5e5]
+      - navigation "주요 메뉴" [ref=f5e7]:
+        - link "홈" [ref=f5e8] [cursor=pointer]:
+          - /url: /
+        - link "탐색" [ref=f5e9] [cursor=pointer]:
+          - /url: /search
+        - link "게임" [ref=f5e11] [cursor=pointer]:
+          - /url: /quiz
+      - generic [ref=f5e12]:
+        - link "검색" [ref=f5e13] [cursor=pointer]:
+          - /url: /search
+        - button "알림, 읽지 않은 알림 1개" [ref=f5e16]
+        - link "나의 아카이브" [ref=f5e18] [cursor=pointer]:
+          - /url: /mypage/archive
+  - main [ref=f5e19]:
+    - status "영화 상세 불러오는 중" [ref=f5e20]:
+      - generic [ref=f5e21]: 영화 정보를 불러오는 중...
+  - button "키노 AI 열기" [ref=f5e29]: KI
+  - generic [ref=f5e32]:
+    - generic [ref=f5e33]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f5e36]
+  - alert [ref=f5e40]

@@ -1,0 +1,174 @@
+.page {
+  width: 100%;
+  max-width: 1346.97px;
+  position: relative;
+  left: 5.075px;
+  margin: 0 auto;
+  padding: 13px 0 72px;
+}
+
+.back {
+  display: grid;
+  place-items: center;
+  width: 58.008px;
+  height: 58.008px;
+  margin-bottom: 14.398px;
+  border: 1.055px solid var(--color-ticket-outline);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ticket {
+  display: grid;
+  grid-template-columns: 401.44px minmax(0, 1fr);
+  gap: 23.73px;
+}
+
+/* 종이의 바깥 그림자와 안쪽 절취선을 서로 분리한다. */
+.stub {
+  height: 825.82px;
+  filter: drop-shadow(0 17.93px 14.24px color-mix(in srgb, var(--color-ink) 23%, transparent));
+}
+
+.poster {
+  height: 100%;
+  border-radius: 25.313px;
+  mask: radial-gradient(circle at 50% 0, transparent 12px, var(--color-ink) 12.7px) 32px 0 / 50px 51% repeat-x,
+    radial-gradient(circle at 50% 100%, transparent 12px, var(--color-ink) 12.7px) 32px 100% / 50px 51% repeat-x;
+}
+
+.body {
+  position: relative;
+  min-width: 0;
+  min-height: 825.82px;
+  padding: 39.02px 36.85px 41.13px 42.52px;
+  isolation: isolate;
+}
+
+.body::before {
+  position: absolute;
+  z-index: -1;
+  inset: -10.547px -28.477px -46.406px;
+  background: url('/movie-detail/ticket.svg') center / 100% 100% no-repeat;
+  content: '';
+  pointer-events: none;
+}
+
+.ticketNumber {
+  display: flex;
+  justify-content: space-between;
+  padding-right: 13.6px;
+  height: 52.735px;
+  border-bottom: 1.055px solid color-mix(in srgb, var(--color-accent) 50%, transparent);
+  font: 27.422px/27px var(--font-ticket);
+}
+
+.heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 138.43px 72.18px;
+  align-items: center;
+  height: 127.62px;
+  border-bottom: 1.055px solid color-mix(in srgb, var(--color-accent) 50%, transparent);
+}
+
+.titles { min-width: 0; }
+.titles { transform: translateY(5px); }
+.titles h1 { width: fit-content; max-width: 100%; font-size: 54.84px; font-weight: 700; line-height: 65px; overflow-wrap: anywhere; }
+.original { margin-top: 4.61px; font: 27.422px/27px var(--font-ticket); }
+.rating { transform: translateY(5px); height: 67.5px; border-inline: 1px solid color-mix(in srgb, var(--color-accent) 65%, transparent); text-align: center; }
+.rating strong { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 36.914px; line-height: 44px; }
+.rating > span { display: block; margin-top: 5.57px; font: 23.203px/23px var(--font-ticket); color: var(--color-ink-muted); }
+.bookmark { transform: translateY(2px); justify-self: end; margin-right: 3.7px; color: var(--color-accent); cursor: pointer; }
+.genre { position: relative; width: fit-content; max-width: 100%; margin: 17.93px 0 21.42px; font-size: 20.039px; font-weight: 700; line-height: 24px; white-space: pre-wrap; }
+.genre::before { position: absolute; z-index: -1; inset: -10px -14px; background: url('/movie-detail/genre.svg') center / 100% 100% no-repeat; content: ''; }
+.story { display: grid; grid-template-columns: minmax(0, 1fr) 282.79px; gap: 20.76px; min-height: 170.86px; width: calc(100% + 4.94px); }
+.synopsis { padding-top: 9.49px; min-width: 0; }
+.synopsis > p:first-child { min-height: 86px; font-size: 17.93px; line-height: 28.69px; overflow-wrap: anywhere; }
+.credits { margin-top: 22.63px; color: var(--color-accent); font-size: 17.93px; line-height: 23px; font-weight: 700; }
+.people { display: flex; gap: 18px; }
+.people + .people { margin-top: 6.53px; }
+.people > span:first-child { flex-shrink: 0; }
+.people a:hover { text-decoration: underline; }
+.release, .metadataMessage { font-size: 14px; color: var(--color-ink-muted); }
+.trailerSlot { min-width: 0; }
+.trailer { position: relative; display: grid; place-items: center; width: 100%; height: 170.86px; overflow: hidden; border-radius: 15px; background: var(--color-line); color: var(--color-ticket-paper); cursor: pointer; }
+.trailer img { object-fit: cover; }
+.trailer:disabled { cursor: default; }
+.trailer:disabled:not(:has(img)) { background: transparent; }
+.trailer:disabled .trailerPlaceholder { display: none; }
+.trailer:disabled:not(:has(img)) .trailerUnavailable { inset: 0; display: grid; place-items: center; background: transparent; color: var(--color-ink-muted); }
+.trailerUnavailable { position: absolute; inset: auto 0 0; padding: 8px; background: var(--color-ink); font-size: 13px; text-align: center; }
+.trailerPlaceholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; color: var(--color-ink-muted); }
+.trailer > svg { position: relative; z-index: 1; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 45%)); }
+.actions { display: grid; grid-template-columns: 449.23px minmax(0, 1fr); margin-top: 28.48px; padding: 21.09px 0 30.59px; border-block: 1.055px solid color-mix(in srgb, var(--color-accent) 50%, transparent); }
+.actions h2, .similar h2 { font-size: 21.094px; font-weight: 700; line-height: 25px; }
+.providers { padding-right: 20px; }
+.providerContent { display: flex; align-items: flex-start; gap: 8px; margin-top: 8.75px; }
+.providerList { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.chip { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 116px; height: 46.406px; padding: 0 14px; border: 1.055px solid var(--color-line); border-radius: 24px; font-size: 16.875px; font-weight: 700; white-space: nowrap; }
+.chip img { width: 34px; height: 22px; object-fit: contain; }
+.more { flex-shrink: 0; display: grid; place-items: center; width: 44.297px; height: 44.297px; border: 1.055px solid var(--color-line); border-radius: 50%; font-size: 20.039px; font-weight: 700; cursor: pointer; }
+.records { border-left: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent); padding-left: 26.1px; }
+.recordButtons { display: flex; gap: 12.66px; margin-top: 8.75px; }
+.record { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 184.57px; height: 46.406px; border: 1.055px solid var(--color-line); border-radius: 24px; font-size: 17.93px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.record:first-child { flex: 0 0 153.98px; }
+.watched { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.similar { margin-top: 22.15px; }
+.similarContent { display: flex; align-items: center; gap: 15.82px; margin-top: 16.52px; width: calc(100% + 10.15px); }
+.similarRow { display: flex; gap: 12.85px; overflow: auto; min-width: 0; scrollbar-width: none; }
+.similarRow::-webkit-scrollbar { display: none; }
+.similarRow li { flex: 0 0 188.85px; }
+.similarCard { display: block; position: relative; overflow: hidden; border-radius: 14px; }
+.similarPoster { height: 104.414px; border-radius: 14px; }
+.similarPoster > span { visibility: hidden; }
+.similarCaption { position: absolute; bottom: 4.22px; left: 5.93px; right: 5.93px; height: 29.53px; padding: 4px 7px; background: color-mix(in srgb, var(--color-ink) 55%, transparent); color: var(--color-ticket-paper); font-size: 17.93px; line-height: 21px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.next { flex: 0 0 42.188px; display: grid; place-items: center; height: 44.297px; border: 1.055px solid var(--color-line); border-radius: 50%; cursor: pointer; }
+.page button:focus-visible, .page a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; }
+
+/* 좁은 데스크톱에서는 비율을 줄이고 모바일에서는 읽기 순서대로 쌓는다. */
+@media (1024px <= width < 1536px) {
+  .page { left: 0; }
+  .ticket { grid-template-columns: minmax(220px, 30%) minmax(0, 1fr); gap: 20px; }
+  .body { padding-inline: 30px; }
+  .titles h1 { font-size: 40px; line-height: 1.15; }
+  .original { font-size: 23px; }
+  .story { grid-template-columns: minmax(0, 1fr) 35%; width: 100%; }
+  .actions { grid-template-columns: 1fr; gap: 20px; }
+  .records { border-left: 0; padding-left: 0; }
+  .recordButtons { max-width: 352px; }
+  .similarContent { width: 100%; }
+}
+
+@media (width < 1024px) {
+  .page { width: calc(100% + 96px); max-width: none; margin-inline: -48px; padding-block: 16px 48px; left: 0; }
+  .back { width: 48px; height: 48px; margin-bottom: 20px; }
+  .ticket { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .stub { width: min(260px, 100%); height: 390px; margin: auto; }
+  .body { padding: 30px 20px 36px; min-height: 0; }
+  .body::before { inset: 0; background: var(--color-ticket-paper); border-radius: 16px; }
+  .ticketNumber { font-size: 18px; padding-right: 0; height: 42px; }
+  .heading { grid-template-columns: minmax(0, 1fr) 76px 38px; height: auto; min-height: 110px; gap: 8px; padding-block: 16px; }
+  .titles h1 { font-size: 30px; line-height: 1.2; letter-spacing: -0.8px; }
+  .original { font-size: 19px; line-height: 1.1; }
+  .rating { height: auto; padding-block: 4px; }
+  .rating strong { font-size: 22px; line-height: 28px; gap: 3px; }
+  .rating svg { width: 20px; height: 20px; }
+  .rating > span { font-size: 16px; line-height: 18px; margin-top: 3px; }
+  .bookmark { margin: 0; }
+  .bookmark svg { width: 28px; height: 38px; }
+  .genre { font-size: 16px; line-height: 24px; margin: 16px 0 24px; }
+  .story { grid-template-columns: minmax(0, 1fr); gap: 20px; width: 100%; }
+  .synopsis { padding: 0; }
+  .synopsis > p:first-child { min-height: 0; font-size: 16px; line-height: 1.65; }
+  .credits { margin-top: 20px; font-size: 15px; }
+  .people { gap: 12px; }
+  .trailer { height: auto; aspect-ratio: 283 / 171; }
+  .actions { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 24px; padding-block: 20px; }
+  .providers { padding: 0; }
+  .records { border: 0; padding: 0; }
+  .providerContent { flex-wrap: wrap; }
+  .recordButtons { gap: 8px; }
+  .record, .record:first-child { flex: 1; font-size: 16px; }
+  .similarContent { gap: 10px; width: 100%; }
+  .similarRow li { flex-basis: 160px; }
+}
