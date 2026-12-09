@@ -79,3 +79,45 @@ docker compose up --build -d frontend
 - 알림 드롭다운, 모달, 토스트, 버튼 변형, 키노 패널은 다음 PR(공통 UI)에서 만든다.
 - 사이드바의 프로필과 닉네임은 `/api/me` 연동 때 실제 값으로 바꾼다.
 - 헤더 높이와 여백은 Figma 측정값과 아직 맞춰 보지 않았다.
+
+## 6. 2단계: 공통 UI (브랜치 `feat/FGL-02-common-ui`)
+
+1단계 PR(#1) 리뷰를 기다리는 동안 그 브랜치 위에서 이어서 작업했다. #1이 먼저 병합되어야 한다.
+
+### 6-1. 변경 내용
+
+| 경로 | 내용 |
+|---|---|
+| `frontend/components/ui/Button.tsx` | 기본, 보조, 텍스트 버튼과 비활성 상태 |
+| `frontend/components/ui/Modal.tsx` | 브라우저 기본 `<dialog>` 기반. 닫기 버튼, ESC, 배경 클릭으로 닫히고 닫힌 뒤 원래 위치로 포커스가 돌아간다 |
+| `frontend/components/ui/Toast.tsx` | `ToastProvider`, `useToast`. 3초 뒤 사라지고 `aria-live` 영역에 표시 |
+| `frontend/components/ui/States.tsx` | 로딩(`Skeleton`), 빈 상태, 오류 상태(다시 시도 버튼) |
+| `frontend/components/notification/NotificationBell.tsx` | WF-16 헤더 알림 드롭다운. 읽지 않음 점, 모두 읽음, 항목을 누르면 읽음 처리 후 영화 상세로 이동 |
+| `frontend/lib/types/notification.ts` | 노션 03 10장 알림 DTO |
+| `frontend/lib/api/mock/notifications.ts` | 알림 API(FGL-11) 전까지 쓰는 mock 데이터 2건 |
+| `frontend/app/(main)/ui-preview/` | 공통 UI를 눌러 보는 개발 전용 견본 화면 |
+| `frontend/proxy.ts` | `APP_ENV`가 `development`가 아니면 `/ui-preview`를 404로 막음 |
+
+### 6-2. 실행한 검증
+
+| 검증 | 결과 |
+|---|---|
+| `npm run lint`, `npm run typecheck`, `npm run build` | 종료 코드 모두 0, 경로 30개 |
+| 화면 경로, live, ready | `/`, `/mypage/archive`, `/health/ready` HTTP 200 |
+| `/ui-preview` (`APP_ENV=development`) | HTTP 200 |
+| `/ui-preview` (`APP_ENV=production`, 같은 이미지) | HTTP 404 |
+| 알림 드롭다운 | 종 버튼으로 열림, 항목을 누르면 `/movies/157336`으로 이동하고 읽지 않음 점이 사라짐, 바깥을 누르면 닫힘 |
+| 모달 | ESC로 닫힌 뒤 "모달 열기" 버튼으로 포커스 복귀. "해제"를 누르면 닫히고 토스트 표시 |
+| 토스트 | 3초 뒤 사라짐 |
+
+화면 캡처: `FGL-02/notifications-open-1920.png`, `FGL-02/ui-preview-modal-1920.png`
+
+### 6-3. 작업 중 발견한 문제
+
+처음에는 견본 화면을 페이지 안에서 `notFound()`로 숨겼는데, 운영 환경에서도 HTTP 200이 나왔다. 본문은 404 화면이었고 `noindex`도 붙어 있었다. Next.js 문서(`not-found.md`)에 따르면 `<Suspense>` 안에서 `notFound()`가 실행될 때는 응답이 이미 스트리밍을 시작한 뒤라 상태 코드가 200으로 남는다. 응답이 시작되기 전에 실행되는 `proxy.ts`에서 막도록 바꿨고, 운영에서 404를 확인했다.
+
+### 6-4. 남은 일
+
+- 알림은 mock 데이터다. FGL-11에서 `GET /api/me/notifications`, 읽음 처리 API와 연결한다.
+- 알림 항목 썸네일은 자리만 있다. 포스터 연결은 API 연결 때 한다.
+- 퀴즈 진행 중이거나 저장하지 않은 설정이 있을 때 알림을 눌러 이동하면 확인을 묻는 규칙(WF-16)은 해당 화면을 만들 때 넣는다.

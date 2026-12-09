@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { NotificationBell } from "@/components/notification/NotificationBell";
+
 type Section = "home" | "explore" | "game" | "profile";
 
 const NAV: { label: string; href: string; section: Section }[] = [
@@ -63,10 +65,9 @@ export function Header() {
           <Link href="/search" aria-label="검색" title="검색" className="hover:opacity-70">
             <Image src="/icons/search.svg" alt="" width={34} height={34} />
           </Link>
-          {/* WF-16 알림 드롭다운은 공통 UI PR에서 연결한다. */}
-          <button type="button" aria-label="알림" title="알림" className="ml-[39px] hover:opacity-70">
-            <Image src="/icons/bell.svg" alt="" width={34} height={34} />
-          </button>
+          <div className="ml-[39px]">
+            <NotificationBell />
+          </div>
           <Link
             href="/mypage/archive"
             aria-label="나의 아카이브"
