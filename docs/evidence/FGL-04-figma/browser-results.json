@@ -1,0 +1,578 @@
+{
+  "passed": 66,
+  "checks": [
+    "desktop stylesheet freshness",
+    "login-impl: images loaded",
+    "auth has no shared header",
+    "login required validation",
+    "field errors below their inputs",
+    "login-validation: images loaded",
+    "login format validation",
+    "password reveal",
+    "password conceal",
+    "login loading prevents repeat submit",
+    "login failure message",
+    "login-failed: images loaded",
+    "existing account normalized login routes home",
+    "OTP disabled before request",
+    "register-default: images loaded",
+    "OTP validation stays attached before request",
+    "OTP resend cooldown disabled",
+    "OTP five minute timer",
+    "register-impl: images loaded",
+    "OTP invalid code",
+    "register-otp-invalid: images loaded",
+    "OTP verified state",
+    "nickname trim and password confirm validation",
+    "duplicate email error",
+    "register-duplicate: images loaded",
+    "email change resets proof and OTP",
+    "registration routes onboarding",
+    "ott-impl: images loaded",
+    "all eight OTT logos present",
+    "every OTT logo and label group centered",
+    "selection causes no layout shift",
+    "keyboard focus visible",
+    "ott-selected-focus: images loaded",
+    "genre-impl: images loaded",
+    "all nineteen genres",
+    "genre display names preserved",
+    "OTT choices preserved on back",
+    "genre choice preserved",
+    "saving disables all choices",
+    "onboarding save routes home",
+    "browser back clears saved loading state",
+    "skip clears OTT selection",
+    "skip and empty selections complete to home",
+    "save failure preserves selection and allows retry",
+    "onboarding-save-error: images loaded",
+    "login 390px no horizontal overflow",
+    "login-390: images loaded",
+    "mobile hero hidden and logo visible",
+    "register 390px no horizontal overflow",
+    "register-390: images loaded",
+    "ott 390px no horizontal overflow",
+    "ott-390: images loaded",
+    "genre 390px no horizontal overflow",
+    "genre-390: images loaded",
+    "login 768px no horizontal overflow",
+    "register 768px no horizontal overflow",
+    "ott 768px no horizontal overflow",
+    "genre 768px no horizontal overflow",
+    "login 1024px no horizontal overflow",
+    "register 1024px no horizontal overflow",
+    "ott 1024px no horizontal overflow",
+    "genre 1024px no horizontal overflow",
+    "resend enabled after 60 seconds",
+    "OTP expires after five minutes",
+    "resend resets code and timer",
+    "no browser runtime errors"
+  ],
+  "header": {
+    "x": 375,
+    "gap": "normal",
+    "margin": "74px",
+    "height": 96
+  },
+  "measurements": {
+    "login": {
+      "title": {
+        "x": 1031.71875,
+        "y": 142.3828125,
+        "width": 244.75,
+        "height": 60
+      },
+      "description": {
+        "x": 1031.71875,
+        "y": 210.9375,
+        "width": 558.9765625,
+        "height": 28
+      },
+      "logo": {
+        "x": 53,
+        "y": 39.234375,
+        "width": 170,
+        "height": 77.515625
+      },
+      "fields": [
+        {
+          "label": "이메일",
+          "rect": {
+            "x": 1031.71875,
+            "y": 302.6875,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        },
+        {
+          "label": "비밀번호",
+          "rect": {
+            "x": 1031.71875,
+            "y": 392.3359375,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        }
+      ],
+      "choices": [],
+      "buttons": [
+        {
+          "label": "로그인",
+          "rect": {
+            "x": 1031.71875,
+            "y": 464.046875,
+            "width": 558.9765625,
+            "height": 59.0625
+          }
+        }
+      ],
+      "overflow": false
+    },
+    "register": {
+      "title": {
+        "x": 1031.71875,
+        "y": 142.3828125,
+        "width": 288.5,
+        "height": 60
+      },
+      "description": {
+        "x": 1031.71875,
+        "y": 210.9375,
+        "width": 558.9765625,
+        "height": 28
+      },
+      "logo": {
+        "x": 53,
+        "y": 39.234375,
+        "width": 170,
+        "height": 77.515625
+      },
+      "fields": [
+        {
+          "label": "이메일",
+          "rect": {
+            "x": 1031.71875,
+            "y": 302.6875,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        },
+        {
+          "label": "인증번호",
+          "rect": {
+            "x": 1031.71875,
+            "y": 392.3359375,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        },
+        {
+          "label": "닉네임",
+          "rect": {
+            "x": 1031.71875,
+            "y": 481.984375,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        },
+        {
+          "label": "비밀번호",
+          "rect": {
+            "x": 1031.71875,
+            "y": 571.6328125,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        },
+        {
+          "label": "비밀번호 확인",
+          "rect": {
+            "x": 1031.71875,
+            "y": 661.28125,
+            "width": 558.9765625,
+            "height": 46.40625
+          }
+        }
+      ],
+      "choices": [],
+      "buttons": [
+        {
+          "label": "가입하기",
+          "rect": {
+            "x": 1031.71875,
+            "y": 732.9921875,
+            "width": 558.9765625,
+            "height": 59.0625
+          }
+        }
+      ],
+      "overflow": false
+    },
+    "ott": {
+      "title": {
+        "x": 704.3671875,
+        "y": 220,
+        "width": 511.265625,
+        "height": 55
+      },
+      "description": {
+        "x": 570,
+        "y": 292,
+        "width": 780,
+        "height": 28
+      },
+      "logo": {
+        "x": 58,
+        "y": 27.984375,
+        "width": 150,
+        "height": 68.3984375
+      },
+      "fields": [],
+      "choices": [
+        {
+          "label": "넷플릭스",
+          "rect": {
+            "x": 570,
+            "y": 385,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "디즈니+",
+          "rect": {
+            "x": 770,
+            "y": 385,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "웨이브",
+          "rect": {
+            "x": 970,
+            "y": 385,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "왓챠",
+          "rect": {
+            "x": 1170,
+            "y": 385,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "티빙",
+          "rect": {
+            "x": 570,
+            "y": 490.9921875,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "쿠팡플레이",
+          "rect": {
+            "x": 770,
+            "y": 490.9921875,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "Apple TV",
+          "rect": {
+            "x": 970,
+            "y": 490.9921875,
+            "width": 180,
+            "height": 86.484375
+          }
+        },
+        {
+          "label": "Prime Video",
+          "rect": {
+            "x": 1170,
+            "y": 490.9921875,
+            "width": 180,
+            "height": 86.484375
+          }
+        }
+      ],
+      "buttons": [
+        {
+          "label": "건너뛰기",
+          "rect": {
+            "x": 570,
+            "y": 679.9921875,
+            "width": 210.9375,
+            "height": 58
+          }
+        },
+        {
+          "label": "다음",
+          "rect": {
+            "x": 1139.0625,
+            "y": 679.9921875,
+            "width": 210.9375,
+            "height": 58
+          }
+        }
+      ],
+      "overflow": false
+    },
+    "genre": {
+      "title": {
+        "x": 736.265625,
+        "y": 220,
+        "width": 447.46875,
+        "height": 55
+      },
+      "description": {
+        "x": 470,
+        "y": 292,
+        "width": 980,
+        "height": 28
+      },
+      "logo": {
+        "x": 58,
+        "y": 27.984375,
+        "width": 150,
+        "height": 68.3984375
+      },
+      "fields": [],
+      "choices": [
+        {
+          "label": "액션",
+          "rect": {
+            "x": 470,
+            "y": 368,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "모험",
+          "rect": {
+            "x": 670,
+            "y": 368,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "애니메이션",
+          "rect": {
+            "x": 870,
+            "y": 368,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "코미디",
+          "rect": {
+            "x": 1070,
+            "y": 368,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "범죄",
+          "rect": {
+            "x": 1270,
+            "y": 368,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "다큐멘터리",
+          "rect": {
+            "x": 470,
+            "y": 438,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "드라마",
+          "rect": {
+            "x": 670,
+            "y": 438,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "가족",
+          "rect": {
+            "x": 870,
+            "y": 438,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "판타지",
+          "rect": {
+            "x": 1070,
+            "y": 438,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "역사",
+          "rect": {
+            "x": 1270,
+            "y": 438,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "공포",
+          "rect": {
+            "x": 470,
+            "y": 508,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "음악",
+          "rect": {
+            "x": 670,
+            "y": 508,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "미스터리",
+          "rect": {
+            "x": 870,
+            "y": 508,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "로맨스",
+          "rect": {
+            "x": 1070,
+            "y": 508,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "공상과학",
+          "rect": {
+            "x": 1270,
+            "y": 508,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "텔레비전 영화",
+          "rect": {
+            "x": 470,
+            "y": 578,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "스릴러",
+          "rect": {
+            "x": 670,
+            "y": 578,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "전쟁",
+          "rect": {
+            "x": 870,
+            "y": 578,
+            "width": 180,
+            "height": 61.171875
+          }
+        },
+        {
+          "label": "서부",
+          "rect": {
+            "x": 1070,
+            "y": 578,
+            "width": 180,
+            "height": 61.171875
+          }
+        }
+      ],
+      "buttons": [
+        {
+          "label": "이전",
+          "rect": {
+            "x": 470,
+            "y": 679.9921875,
+            "width": 210.9375,
+            "height": 58
+          }
+        },
+        {
+          "label": "완료",
+          "rect": {
+            "x": 1239.0625,
+            "y": 679.9921875,
+            "width": 210.9375,
+            "height": 58
+          }
+        }
+      ],
+      "overflow": false
+    }
+  },
+  "centers": [
+    {
+      "label": "넷플릭스",
+      "offset": 0.00390625
+    },
+    {
+      "label": "디즈니+",
+      "offset": 0
+    },
+    {
+      "label": "웨이브",
+      "offset": 0.00390625
+    },
+    {
+      "label": "왓챠",
+      "offset": 0
+    },
+    {
+      "label": "티빙",
+      "offset": 0
+    },
+    {
+      "label": "쿠팡플레이",
+      "offset": 0.00390625
+    },
+    {
+      "label": "Apple TV",
+      "offset": 0
+    },
+    {
+      "label": "Prime Video",
+      "offset": 0
+    }
+  ],
+  "consoleErrors": []
+}

@@ -33,8 +33,10 @@ export const GENRES: readonly Genre[] = [
   { id: 10402, name: "음악", donutColor: "#AD527D", ticketPaper: "rose" },
   { id: 9648, name: "미스터리", donutColor: "#355D91", ticketPaper: "charcoal" },
   { id: 10749, name: "로맨스", donutColor: "#B87D42", ticketPaper: "rose" },
-  { id: 878, name: "SF", donutColor: "#426D75", ticketPaper: "blue" },
-  { id: 10770, name: "TV 영화", donutColor: "#688DB0", ticketPaper: "cream" },
+  // 화면 표시명은 Figma를 따라 "공상과학"으로 쓴다. API 문서와 응답의 장르 이름은 "SF"이므로 화면은 이름 대신 ID로 이 표를 찾는다.
+  { id: 878, name: "공상과학", donutColor: "#426D75", ticketPaper: "blue" },
+  // 878과 같은 방식: 화면은 Figma의 "텔레비전 영화", API 문서와 응답은 "TV 영화".
+  { id: 10770, name: "텔레비전 영화", donutColor: "#688DB0", ticketPaper: "cream" },
   { id: 53, name: "스릴러", donutColor: "#2B8067", ticketPaper: "burgundy" },
   { id: 10752, name: "전쟁", donutColor: "#656345", ticketPaper: "brown" },
   { id: 37, name: "서부", donutColor: "#A66D35", ticketPaper: "brown" },
