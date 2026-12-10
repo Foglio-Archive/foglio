@@ -99,7 +99,7 @@ AWS 공식 IngressClassParams 참조에서 `targetType: ip`, `inboundCIDRs`를 �
 | Web Service | `foglio-web` | ClusterIP 8000, target group healthcheck `/api/health/ready` |
 | AI Service | `foglio-ai` | ClusterIP 8000, target group healthcheck `/api/health/ready` |
 
-Game에는 `APP_ENV`, `PUBLIC_BASE_URL`, `WEB_INTERNAL_URL`, `AI_INTERNAL_URL`, `GAME_INTERNAL_AUTH_HEADER`, 두 토큰을 전달한다. `PUBLIC_BASE_URL`은 Game 공개 요청의 Origin 검사(PR #31) 기준이며, 값은 팀 합의대로 `http://localhost:3000`이다. URL은 `http://foglio-web.foglio.svc.cluster.local:8000`, `http://foglio-ai.foglio.svc.cluster.local:8000`이다. 헤더 이름은 `X-Foglio-Game-Token`을 사용한다.
+Game에는 `APP_ENV`, `PUBLIC_BASE_URL`, `WEB_INTERNAL_URL`, `AI_INTERNAL_URL`, `GAME_INTERNAL_AUTH_HEADER`, 두 토큰을 전달한다. `PUBLIC_BASE_URL`은 Game 공개 요청의 Origin 검사(PR #31) 기준이다. 값은 팀 합의대로 `http://localhost:3000`이다. URL은 `http://foglio-web.foglio.svc.cluster.local:8000`, `http://foglio-ai.foglio.svc.cluster.local:8000`이다. 헤더 이름은 `X-Foglio-Game-Token`을 사용한다.
 
 B는 Web 및 AI의 대응 토큰과 헤더를 같은 값으로 맞추고 두 Service를 루트 Kustomization에 추가해야 한다. ConfigMap과 Secret은 필수 참조여서 없거나 키가 빠지면 해당 컨테이너를 시작할 수 없다. B 소유인 StorageClass, PVC, ServiceAccount, overlay 및 Argo CD는 포함하지 않았다.
 
