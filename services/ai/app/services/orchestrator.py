@@ -449,6 +449,9 @@ def genre_names(ids) -> str:
 # sentences, so a long phrase is accepted and the reason shows its first QUOTE_CHARS.
 EVIDENCE_CHARS = (6, 150)
 QUOTE_CHARS = 45
+# A quote may differ at its end (inflection) if this much of it, from the start, is real.
+MIN_PREFIX_CHARS, PREFIX_SHARE = 10, 0.8
+_WORD_REST = re.compile(r"\w*")
 _LOOSE = re.compile(r"[\W_]+")  # ignored when matching: spacing, quotes, punctuation
 # ponytail: a word list, not an injection classifier. An overview phrase that reads like an
 # instruction is never quoted back to the user, even though it is real TMDB text.
@@ -465,10 +468,20 @@ def grounded(evidence: str | None, overview: str | None) -> str | None:
     if not EVIDENCE_CHARS[0] <= len(key) <= EVIDENCE_CHARS[1]:
         return None
     kept = [(i, ch) for i, ch in enumerate(overview) if not _LOOSE.fullmatch(ch)]
-    start = "".join(ch for _, ch in kept).find(key)
-    if start < 0:
+    flat = "".join(ch for _, ch in kept)
+    # The longest start of the phrase that is really in the overview: a quote whose verb ending
+    # changed ("떠나" -> "떠난다", R3 live GPT-6 Luna) still counts when nearly all of it is real.
+    low, high = 0, len(key)
+    while low < high:  # a found prefix means every shorter one is found too
+        mid = (low + high + 1) // 2
+        low, high = (mid, high) if key[:mid] in flat else (low, mid - 1)
+    if low < len(key) and (low < MIN_PREFIX_CHARS or low < PREFIX_SHARE * len(key)):
         return None
-    quote = overview[kept[start][0] : kept[start + len(key) - 1][0] + 1]
+    start = flat.find(key[:low])
+    end = kept[start + low - 1][0] + 1
+    if low < len(key):  # a partial match ends mid-word: finish the overview's own word
+        end += len(_WORD_REST.match(overview, end).group(0))
+    quote = overview[kept[start][0] : end]
     if _SUSPECT.search(quote):
         return None
     if len(quote) > QUOTE_CHARS:  # cut at a space: still the overview's own words
