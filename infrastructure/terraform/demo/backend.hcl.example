@@ -1,7 +1,0 @@
-# 복사해서 backend.hcl로 쓴다 (backend.hcl은 Git 제외). bucket은 bootstrap에서 만든 이름으로 바꾼다.
-# 사용: terraform init -backend-config=backend.hcl
-bucket       = "REPLACE_WITH_BOOTSTRAP_BUCKET"
-key          = "foglio/demo/terraform.tfstate"
-region       = "ap-northeast-2"
-encrypt      = true
-use_lockfile = true

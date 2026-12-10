@@ -11,16 +11,15 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `versions.tf` | Terraform `>= 1.10, < 2.0`, AWS provider `~> 6.0`, `backend "s3" {}` 부분 설정, `default_tags` |
-| `variables.tf` | `aws_region`, `project`, `environment`, `owner`, `cluster_name`, `vpc_cidr`, `availability_zones`, 서브넷 CIDR |
 | `network.tf` | VPC, 기본 보안그룹 잠금, IGW, public/private subnet 각 2개, EIP, NAT 1개, 라우팅 테이블 2개와 연결 |
-| `outputs.tf` | `vpc_id`, `vpc_cidr`, `availability_zones`, `public_subnet_ids`, `private_subnet_ids`, `nat_gateway_id`, `nat_public_ip` |
-| `terraform.tfvars.example` | 입력 예시 |
-| `backend.hcl.example` | S3 backend 값 예시 (bucket은 자리표시자) |
-| `.terraform.lock.hcl` | AWS provider 6.75.0, 4개 플랫폼 해시 |
+| `network_variables.tf` | `vpc_cidr`, `availability_zones`, public/private 서브넷 CIDR |
+| `network_outputs.tf` | `vpc_id`, `vpc_cidr`, `availability_zones`, `public_subnet_ids`, `private_subnet_ids`, `nat_gateway_id`, `nat_public_ip` |
+| `terraform.tfvars.example` | 네트워크 입력 예시 |
 | `README-network.md` | 구성, 실행 순서, 비용 추정 |
 
 `.gitignore`에는 `backend.hcl`, `tfplan`, `*.tfplan`을 추가했다. 실제 버킷 이름과 plan 파일이 커밋되지 않게 하려는 것이다.
+
+2026-12-10 팀 합의(UPD-022 2장)에 따라 공통 파일은 B 소유로 넘겼다. 처음 만든 `versions.tf`(provider, `backend "s3" {}`, `default_tags`), `variables.tf`의 공통 변수(`aws_region`, `project`, `environment`, `owner`, `cluster_name`), `backend.hcl.example`, `.terraform.lock.hcl`은 이 브랜치에서 뺐다. 네트워크 변수와 출력은 `network_variables.tf`, `network_outputs.tf`로 이름을 바꿔 B의 `variables.tf`, `outputs.tf`와 겹치지 않게 했다.
 
 ## 2. 설계 결정과 근거
 
@@ -112,6 +111,18 @@ terraform validate
 Success! The configuration is valid.
 ```
 
+파일 분리 뒤에는 네트워크 파일 3개를 임시 디렉터리에 복사하고, 공통 변수 5개와 AWS provider만 담은 임시 파일을 같이 두고 다시 확인했다(임시 파일은 커밋하지 않음).
+
+```bash
+terraform fmt -check network.tf network_variables.tf network_outputs.tf
+terraform init -backend=false -input=false
+terraform validate
+```
+
+```text
+Success! The configuration is valid.
+```
+
 `validate`는 AWS 자격증명 없이 문법과 타입만 검사한다. AZ 조회(`aws_availability_zones`)와 변수 검증 규칙은 `plan` 때 실제로 평가되므로 이번에는 확인되지 않았다.
 
 ## 4. 비용 추정
@@ -131,12 +142,12 @@ AZ 간 데이터 전송 단가는 이번에 조회하지 않았다.
 - 출력값: `vpc_id`, `private_subnet_ids`, `public_subnet_ids`, `vpc_cidr`, `availability_zones`
 - 같은 demo 루트 모듈이므로 `eks.tf`에서 `aws_vpc.main.id`, `aws_subnet.private[*].id`를 바로 참조해도 된다.
 - `cluster_name` 변수(기본 `foglio-eks`)를 EKS 클러스터 이름에도 같이 써야 서브넷 클러스터 태그와 맞는다.
-- provider 블록과 `default_tags`, backend 설정은 `versions.tf`에 있으므로 B 파일에서 다시 선언하지 않는다.
+- provider 블록, `default_tags`, backend, provider 잠금 파일과 공통 변수(`aws_region`, `project`, `environment`, `owner`, `cluster_name`)는 B 공통 파일에서 선언한다. `network.tf`는 `project`, `environment`, `cluster_name`을 참조한다. `default_tags` 값은 처음 초안과 같은 `Project`, `Environment`, `Owner`, `ManagedBy=terraform`을 권장한다.
 
 ## 6. 하지 않은 것
 
 - `terraform plan`, `terraform apply`: AWS 계정 대상 실행 없음. 계정과 S3 state 버킷이 정해진 뒤 B 환경에서 plan을 돌리고 A가 검토한다.
-- S3 state 버킷 생성: `bootstrap/` 범위라 만들지 않았다. `backend.hcl.example`의 bucket은 자리표시자다.
+- S3 state 버킷 생성: `bootstrap/` 범위라 만들지 않았다. backend 설정은 B 공통 파일 범위다.
 - 실제 계정의 AZ 확인, 변수 검증 규칙의 실제 평가.
 - tflint, checkov 정적 분석 (도구 미설치).
 - 보안그룹(ALB, 노드)과 VPC Flow Logs: Auto Mode가 만드는 규칙을 확인한 뒤 정한다.

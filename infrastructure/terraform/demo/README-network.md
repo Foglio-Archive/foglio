@@ -31,15 +31,12 @@ FGL-13 A 담당 범위인 VPC 네트워크 코드다. EKS, IAM, ECR은 같은 de
 
 | 파일 | 내용 |
 | --- | --- |
-| `versions.tf` | Terraform `>= 1.10, < 2.0`, AWS provider `~> 6.0`, S3 backend 부분 설정, 공통 태그 |
-| `variables.tf` | 리전, 이름, CIDR, AZ, 클러스터 이름 변수 |
 | `network.tf` | VPC, 서브넷, IGW, EIP, NAT, 라우팅 테이블 |
-| `outputs.tf` | B가 쓸 네트워크 출력값 |
-| `terraform.tfvars.example` | 입력 예시 (`terraform.tfvars`로 복사, Git 제외) |
-| `backend.hcl.example` | S3 backend 값 예시 (`backend.hcl`로 복사, Git 제외) |
-| `.terraform.lock.hcl` | provider 버전과 해시 고정 (darwin arm64/amd64, linux amd64, windows amd64) |
+| `network_variables.tf` | VPC CIDR, AZ, public/private 서브넷 CIDR 변수 |
+| `network_outputs.tf` | B가 쓸 네트워크 출력값 |
+| `terraform.tfvars.example` | 네트워크 입력 예시 (`terraform.tfvars`로 복사, Git 제외) |
 
-`use_lockfile`(S3 네이티브 잠금)이 Terraform 1.10부터 지원되므로 하한을 1.10으로 잡았다.
+provider, S3 backend, provider 잠금 파일, 공통 변수(`aws_region`, `project`, `environment`, `owner`, `cluster_name`)와 공통 태그는 B 소유 공통 파일에 둔다(팀 업데이트 UPD-022 2장). `network.tf`는 이 공통 변수 중 `project`, `environment`, `cluster_name`을 참조하므로, B의 공통 파일과 같은 디렉터리에 있어야 `validate`와 `plan`이 된다.
 
 ## 3. 출력값 (B의 EKS 코드용)
 
@@ -60,10 +57,9 @@ S3 state 버킷은 `bootstrap/`에서 먼저 만든다. 이 디렉터리는 버�
 
 ```bash
 cd infrastructure/terraform/demo
-cp backend.hcl.example backend.hcl            # bucket 값 수정
 cp terraform.tfvars.example terraform.tfvars  # owner 값 확인
 terraform fmt -check -recursive
-terraform init -backend-config=backend.hcl
+terraform init -backend-config=backend.hcl   # backend 설정은 B 공통 파일 기준
 terraform validate
 terraform plan -out=tfplan
 ```

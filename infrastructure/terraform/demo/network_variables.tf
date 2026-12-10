@@ -1,36 +1,5 @@
-variable "aws_region" {
-  description = "배포 리전"
-  type        = string
-  default     = "ap-northeast-2"
-}
-
-variable "project" {
-  description = "리소스 이름 접두사와 Project 태그 값"
-  type        = string
-  default     = "foglio"
-}
-
-variable "environment" {
-  description = "Environment 태그 값"
-  type        = string
-  default     = "demo"
-}
-
-variable "owner" {
-  description = "Owner 태그 값 (팀 또는 담당 역할 이름, 개인정보 금지)"
-  type        = string
-
-  validation {
-    condition     = length(trimspace(var.owner)) > 0
-    error_message = "owner는 비워 둘 수 없다."
-  }
-}
-
-variable "cluster_name" {
-  description = "EKS 클러스터 이름. 서브넷의 kubernetes.io/cluster/<이름> 태그에 쓴다 (B의 EKS 코드와 같은 값이어야 함)"
-  type        = string
-  default     = "foglio-eks"
-}
+# A(FGL-13) 네트워크 입력값. 공통 변수(aws_region, project, environment, owner, cluster_name)와
+# provider, backend는 B 소유 공통 파일(UPD-022 2장)에 두고 이 파일은 네트워크 값만 정의한다.
 
 variable "vpc_cidr" {
   description = "VPC CIDR"

@@ -1,5 +1,5 @@
 # 복사해서 terraform.tfvars로 쓴다 (terraform.tfvars는 Git 제외).
-# 값을 바꾸지 않으면 variables.tf 기본값(설계서 3장 네트워크 값)이 쓰인다.
+# 값을 바꾸지 않으면 network_variables.tf 기본값(설계서 3장 네트워크 값)이 쓰인다.
 
 owner = "foglio-team"
 
