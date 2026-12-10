@@ -1,0 +1,12 @@
+# B(FGL-14) 4개 서비스 공통 설정. A Frontend/Game(PR #34)도 이 이름과 키를 참조한다.
+# UPD-022 9장: localhost:3000 port-forward 시연이므로 PUBLIC_BASE_URL은 http://localhost:3000.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: foglio
+  name: foglio-config
+  labels:
+    app.kubernetes.io/part-of: foglio
+data:
+  APP_ENV: production
+  PUBLIC_BASE_URL: http://localhost:3000

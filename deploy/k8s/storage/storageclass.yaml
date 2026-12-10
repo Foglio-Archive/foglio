@@ -1,0 +1,20 @@
+# B(FGL-14) EKS Auto Mode 내장 EBS CSI용 StorageClass(05 설계 6장). 클러스터 범위 자원.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: foglio-gp3
+  labels:
+    app.kubernetes.io/part-of: foglio
+provisioner: ebs.csi.eks.amazonaws.com
+volumeBindingMode: WaitForFirstConsumer
+# PVC를 지워도 EBS는 남는다. EBS 삭제는 백업 확인과 A/B 승인 뒤 수동으로 한다.
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+parameters:
+  type: gp3
+  encrypted: "true"
+allowedTopologies:
+- matchLabelExpressions:
+  - key: eks.amazonaws.com/compute-type
+    values:
+    - auto

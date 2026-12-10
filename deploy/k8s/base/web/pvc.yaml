@@ -1,0 +1,18 @@
+# SQLite DB, WAL, SHM 모두 /data 한 볼륨에 둔다. Argo CD가 prune하거나 Application 삭제와 함께 지우지 않는다.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: foglio
+  name: foglio-db
+  labels:
+    app.kubernetes.io/name: foglio-web
+    app.kubernetes.io/part-of: foglio
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: foglio-gp3
+  resources:
+    requests:
+      storage: 10Gi

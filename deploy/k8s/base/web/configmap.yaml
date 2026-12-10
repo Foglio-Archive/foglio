@@ -1,0 +1,15 @@
+# Web 전용 비밀이 아닌 설정. 비밀값과 개인 이메일(SES_FROM_EMAIL)은 Secret foglio-web-secrets에 둔다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: foglio
+  name: foglio-web-config
+  labels:
+    app.kubernetes.io/name: foglio-web
+    app.kubernetes.io/part-of: foglio
+data:
+  DATABASE_URL: sqlite:////data/foglio.db
+  MAIL_PROVIDER: ses
+  SES_REGION: ap-northeast-2
+  # ALB/프록시 신뢰 경계 검증 전에는 끈다(05 설계 FGL-04 보완).
+  TRUST_FORWARDED_FOR: "false"
