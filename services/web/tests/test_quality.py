@@ -1,0 +1,291 @@
+"""FGL-06-B-R3: content quality policy A on recommendation lists; B/C lists unchanged."""
+
+import pytest
+
+from app.services.movies import parse_movie
+from app.services.quality import RECOMMENDATION_MIN_VOTES, contains_hangul, recommendable
+from tests import test_home
+from tests.conftest import tmdb_movie, tmdb_page
+from tests.test_home import PAGE_KEYS, ids, kr_dates, offers, url
+from tests.test_movies import add_record, user_id
+from tests.test_records import bookmark, film, watch, watched_ids, watchlist_ids
+
+client, mapping = test_home.client, test_home.mapping  # shared fixtures
+
+# --- 20: the shared check --------------------------------------------------------------------
+
+BAD = {
+    "foreign-overview": {"overview": "İki aile arasında kalan bir kadın."},
+    "english-overview": {"overview": "A woman between two families."},
+    "null-overview": {"overview": None},
+    "blank-overview": {"overview": "   "},
+    "number-overview": {"overview": 3},
+    "no-title": {"title": "", "original_title": ""},
+    "null-title": {"title": None, "original_title": None},
+    "no-poster": {"poster_path": None},
+    "bad-poster": {"poster_path": "https://evil.example/p.jpg"},
+    "votes-0": {"vote_count": 0},
+    "votes-99": {"vote_count": 99},
+    "votes-missing": {"vote_count": None},
+    "votes-string": {"vote_count": "500"},
+    "votes-float": {"vote_count": 500.0},
+    "votes-bool": {"vote_count": True},
+}
+GOOD = {
+    "korean": {},
+    "english-title": {"title": "WALL·E", "original_title": "WALL·E"},
+    "number-title": {"title": "1917", "original_title": "1917"},
+    "original-title-only": {"title": None, "original_title": "Oldboy"},
+    "votes-100": {"vote_count": RECOMMENDATION_MIN_VOTES},
+    "korean-film": {"original_language": "ko", "original_title": "기생충"},
+    "foreign-film": {"original_language": "tr", "original_title": "İki Aile Arasında"},
+}
+
+
+@pytest.mark.parametrize("over", BAD.values(), ids=BAD.keys())
+def test_policy_a_rejects(over):
+    assert recommendable(parse_movie(tmdb_movie(1, **over))) is False
+
+
+@pytest.mark.parametrize("over", GOOD.values(), ids=GOOD.keys())
+def test_policy_a_accepts(over):
+    assert recommendable(parse_movie(tmdb_movie(1, **over))) is True
+
+
+def test_contains_hangul():
+    assert contains_hangul("우주 SF") and contains_hangul("A 한 B")
+    assert not any(contains_hangul(v) for v in ("Space", "ㅋㅋ", "", None, 3, ["한"]))
+
+
+# --- 21: the seven recommendation lists ------------------------------------------------------
+
+# TMDB order 5, 2, 1, 4, 3: 2 and 4 fail the policy, 6 is adult, 1 repeats (dropped).
+CATALOG = [
+    tmdb_movie(5, vote_average=9.0),
+    tmdb_movie(2, overview="Bir film."),
+    tmdb_movie(1, vote_average=8.8),
+    tmdb_movie(4, vote_count=99),
+    tmdb_movie(6, adult=True),
+    tmdb_movie(1, vote_average=8.8),
+    tmdb_movie(3, vote_average=8.6),
+]
+SOURCE = {"popular": "/movie/popular", "genres": "/discover/movie", "curation": "/discover/movie",
+          "taste": "/discover/movie", "my_ott": "/discover/movie", "classics": "/movie/top_rated",
+          "similar": "/movie/157336/similar"}  # fmt: skip
+
+
+def get(client, name, query=""):
+    if name == "similar":
+        return client.get("/api/movies/157336/similar" + (f"?{query}" if query else ""))
+    return client.get(url(name, query))
+
+
+@pytest.mark.parametrize("name", SOURCE)
+def test_recommendation_lists_keep_only_policy_a(client, fake_tmdb, name):
+    fake_tmdb.route(SOURCE[name], tmdb_page(CATALOG))
+    for i in range(1, 7):
+        fake_tmdb.route(f"/movie/{i}/watch/providers", offers(flatrate=[8]))
+    body = get(client, name).json()
+    assert ids(body) == [5, 1, 3]  # passing titles, source order (classics: rating order)
+    assert (body["total"], body["total_pages"], body["has_next"]) == (3, 1, False)
+    keys = PAGE_KEYS if name != "similar" else PAGE_KEYS - {"section", "state"}
+    assert set(body) == keys and body["truncated"] is False
+    assert "overview" not in body["items"][0]  # DTO unchanged
+
+
+def test_my_ott_checks_ott_only_for_passing_titles(client, fake_tmdb):
+    fake_tmdb.route("/discover/movie", tmdb_page(CATALOG + [tmdb_movie(7), tmdb_movie(8)]))
+    for i in range(1, 9):
+        fake_tmdb.route(f"/movie/{i}/watch/providers", offers(flatrate=[8]))
+    fake_tmdb.route("/movie/7/watch/providers", offers(rent=[8], buy=[356]))  # not flatrate
+    fake_tmdb.route("/movie/8/watch/providers", offers(flatrate=[337]))  # not subscribed
+    assert ids(client.get(url("my_ott")).json()) == [5, 1, 3]
+    assert [fake_tmdb.count(f"/movie/{i}/watch/providers") for i in (2, 4, 6)] == [0, 0, 0]
+    assert all(fake_tmdb.count(f"/movie/{i}/watch/providers") == 1 for i in (1, 3, 5, 7, 8))
+
+
+def test_my_ott_all_failing_quality_stays_within_five_pages(client, fake_tmdb):
+    def page(params):
+        n = int(params["page"])
+        return tmdb_page([tmdb_movie(n * 100 + i, vote_count=5) for i in range(20)], n, 400)
+
+    fake_tmdb.route("/discover/movie", page)
+    body = client.get(url("my_ott")).json()
+    assert body["items"] == [] and body["state"] == "empty" and body["truncated"] is True
+    assert fake_tmdb.count("/discover/movie") == 5
+    assert not [c for c in fake_tmdb.calls if c[0].endswith("/watch/providers")]
+
+
+def test_taste_filters_every_source_and_still_drops_watched(client, fake_tmdb):
+    uid = user_id(client)
+    add_record(uid, 9401, "watched", rating_half=9)
+    add_record(uid, 5, "watched")
+    fake_tmdb.route(
+        "/movie/9401/recommendations",
+        tmdb_page([tmdb_movie(11, overview="An English overview."), tmdb_movie(12), tmdb_movie(5)]),
+    )
+    fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(12), tmdb_movie(13, vote_count=0),
+                                                  tmdb_movie(14)]))  # fmt: skip
+    body = client.get(url("taste")).json()
+    assert ids(body) == [12, 14]  # 11/13 fail, 5 watched, 12 once (recommendation reason)
+    assert body["items"][0]["reason"].startswith("높게 평가한 영화")
+    assert fake_tmdb.params("/discover/movie")[0]["vote_count.gte"] == "100"
+
+
+def test_classics_is_not_loosened(client, fake_tmdb):
+    add_record(user_id(client), 3, "watched")
+    fake_tmdb.route("/movie/top_rated", tmdb_page(CATALOG))
+    assert ids(client.get(url("classics")).json()) == [5, 1]  # rating order, 3 watched
+    assert fake_tmdb.count("/movie/top_rated") == 1  # TMDB's own selection, no extra source
+
+
+def test_genre_and_theme_conditions_are_kept(client, fake_tmdb):
+    fake_tmdb.route("/discover/movie", tmdb_page(CATALOG))
+    client.get(url("genres"))
+    client.get("/api/home/sections/curation?theme_id=lingering")
+    client.get("/api/home/sections/curation?theme_id=space")
+    genre, lingering, space = fake_tmdb.params("/discover/movie")
+    assert (genre["with_genres"], genre["vote_count.gte"]) == ("878", "100")
+    assert (lingering["with_genres"], lingering["vote_count.gte"]) == ("18", "1000")
+    assert (space["with_keywords"], space["vote_count.gte"]) == ("9882|3801|14626", "200")
+    assert all("with_genres" not in p for p in (space,))  # no other genre added to a theme
+
+
+def test_similar_drops_the_source_movie_and_keeps_404(client, fake_tmdb):
+    fake_tmdb.route(
+        "/movie/157336/similar",
+        tmdb_page(
+            [tmdb_movie(157336), tmdb_movie(3), tmdb_movie(2, poster_path=None), tmdb_movie(1)]
+        ),
+    )
+    assert ids(client.get("/api/movies/157336/similar").json()) == [3, 1]
+    assert client.get("/api/movies/999/similar").status_code == 404
+    fake_tmdb.route("/movie/158/similar", tmdb_page([]))
+    body = client.get("/api/movies/158/similar").json()
+    assert (body["items"], body["total"]) == ([], 0)
+
+
+def test_personal_fields_stay_on_recommendations(client, fake_tmdb):
+    add_record(user_id(client), 1, "bookmarked")
+    fake_tmdb.route("/movie/popular", tmdb_page(CATALOG))
+    item = client.get(url("popular")).json()["items"][1]
+    assert (item["id"], item["bookmarked"], item["watched"]) == (1, True, False)
+
+
+# --- 22: pagination --------------------------------------------------------------------------
+
+
+def pages(fake, good: set[int], total_pages: int, path="/movie/popular"):
+    """TMDB page n holds ids n*100..n*100+19; only ids in `good` pass the policy."""
+
+    def respond(params):
+        n = int(params["page"])
+        movies = [tmdb_movie(i) if i in good else tmdb_movie(i, overview="No translation.")
+                  for i in range(n * 100, n * 100 + 20)]  # fmt: skip
+        return tmdb_page(movies, n, total_results=total_pages * 20)
+
+    fake.route(path, respond)
+
+
+def test_short_first_page_reads_further_pages(client, fake_tmdb):
+    good = {100, 105, 110, 115, 200, 205, 210, 215, 300, 305, 310, 315}
+    pages(fake_tmdb, good, total_pages=3)
+    body = client.get(url("popular", "page_size=10")).json()
+    assert ids(body) == [100, 105, 110, 115, 200, 205, 210, 215, 300, 305]
+    assert body["has_next"] is True and fake_tmdb.count("/movie/popular") == 3
+    assert (body["total"], body["total_pages"]) == (12, 2)  # every TMDB page read: exact
+
+
+def test_all_pages_read_gives_the_exact_total(client, fake_tmdb):
+    pages(fake_tmdb, {100, 101, 102, 200, 201}, total_pages=3)  # page 3: nothing passes
+    second = client.get(url("popular", "page_size=3&page=2")).json()
+    assert ids(second) == [200, 201] and second["has_next"] is False
+    assert (second["total"], second["total_pages"], second["truncated"]) == (5, 2, False)
+    beyond = client.get(url("popular", "page_size=3&page=3")).json()
+    assert beyond["items"] == [] and beyond["has_next"] is False
+
+
+def test_page_sizes_read_one_sequence(client, fake_tmdb):
+    good = {i for n in (1, 2, 3) for i in range(n * 100, n * 100 + 20) if i % 3}
+    pages(fake_tmdb, good, total_pages=3)
+    whole = ids(client.get(url("popular", "page_size=20")).json())
+    home = ids(client.get(url("popular", "page_size=10")).json())
+    by5 = [
+        i
+        for p in (1, 2, 3, 4)
+        for i in ids(client.get(url("popular", f"page_size=5&page={p}")).json())
+    ]  # noqa: E501
+    assert home == whole[:10] and by5 == whole and len(set(by5)) == 20
+
+
+def test_tmdb_total_is_not_reused_while_pages_are_unread(client, fake_tmdb):
+    pages(fake_tmdb, set(range(100, 400)), total_pages=3)  # every title passes
+    first = client.get(url("popular", "page_size=10")).json()
+    assert (first["total"], first["total_pages"], first["has_next"]) == (None, None, True)
+    last = client.get(url("popular", "page_size=50")).json()  # all 3 pages read
+    assert (last["total"], last["total_pages"]) == (60, 2)
+    pages(fake_tmdb, set(), total_pages=3, path="/movie/now_playing")
+    assert client.get(url("now_playing")).json()["total"] == 60  # no filter: TMDB's count
+
+
+def test_scan_limit_and_truncation(client, fake_tmdb):
+    pages(fake_tmdb, {100}, total_pages=40)  # one passing title, then nothing
+    body = client.get(url("popular")).json()
+    assert ids(body) == [100] and body["has_next"] is False
+    assert (body["total"], body["truncated"]) == (None, True)
+    assert fake_tmdb.count("/movie/popular") == 25  # LIST_MAX_PAGES, unchanged
+
+
+def test_nothing_passing_is_empty_and_an_outage_is_an_error(client, fake_tmdb):
+    fake_tmdb.route("/movie/popular", tmdb_page([tmdb_movie(1, vote_count=3)]))
+    body = client.get(url("popular")).json()
+    assert (body["state"], body["items"], body["total"]) == ("empty", [], 0)
+    fake_tmdb.route("/movie/top_rated", (503, {}))
+    assert client.get(url("classics")).status_code == 503
+
+
+# --- 23: information lists, search and records keep low-quality titles -----------------------
+
+POOR = [tmdb_movie(9201, overview=None, vote_count=0, poster_path=None),
+        tmdb_movie(9202, title="สองโลก", original_title="สองโลก", overview="ภาษาไทย", vote_count=4)]  # fmt: skip  # noqa: E501
+
+
+def test_information_lists_are_unchanged(client, fake_tmdb):
+    for path in ("/trending/movie/day", "/movie/now_playing", "/movie/upcoming"):
+        fake_tmdb.route(path, tmdb_page(POOR))
+    for i in (9201, 9202):
+        fake_tmdb.route(f"/movie/{i}/release_dates", kr_dates((3, "2026-12-24")))
+    trending = client.get(url("trending")).json()
+    assert ids(trending) == [9201, 9202] and [m["rank"] for m in trending["items"]] == [1, 2]
+    assert ids(client.get(url("now_playing")).json()) == [9201, 9202]
+    assert ids(client.get(url("upcoming")).json()) == [9201, 9202]
+
+
+def test_favorite_artist_movies_are_unchanged(client, fake_tmdb):
+    from tests.test_home import add_favorite
+
+    add_favorite(user_id(client), 9203, "감독", "2026-12-10T00:00:00.000000Z")
+    fake_tmdb.route("/person/9203/movie_credits", {"cast": POOR, "crew": []})
+    assert set(ids(client.get(url("artists")).json())) == {9201, 9202}
+    films = client.get("/api/people/9203/movies").json()["items"]
+    assert {f["movie"]["id"] for f in films} == {9201, 9202}
+
+
+def test_search_and_browse_are_unchanged(client, fake_tmdb):
+    fake_tmdb.route("/discover/movie", tmdb_page(POOR))
+    fake_tmdb.route("/search/movie", tmdb_page(POOR[1:]))
+    for i in (9201, 9202):
+        fake_tmdb.route(f"/movie/{i}/watch/providers", offers(flatrate=[8]))
+    assert set(ids(client.get("/api/movies").json())) == {9201, 9202}
+    assert ids(client.get("/api/movies?q=สองโลก").json()) == [9202]
+    assert set(ids(client.get("/api/movies?scope=my_ott").json())) == {9201, 9202}
+
+
+def test_records_and_detail_keep_low_quality_titles(client, fake_tmdb):
+    film(fake_tmdb, 9204, overview=None, vote_count=0, poster_path=None)
+    film(fake_tmdb, 9205, title="สองโลก", original_title="สองโลก", overview="ภาษาไทย")
+    detail = client.get("/api/movies/9204").json()
+    assert not detail["overview"] and detail["poster_url"] is None  # existing fallbacks
+    assert watch(client, 9204).status_code == 200
+    assert bookmark(client, 9205).status_code == 200
+    assert watched_ids(client) == [9204] and watchlist_ids(client) == [9205]

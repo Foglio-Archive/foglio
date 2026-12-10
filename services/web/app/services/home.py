@@ -16,7 +16,6 @@ from app.models import FavoriteArtist, Genre, Movie, Person, User, UserGenre, Us
 from app.schemas import home as dto
 from app.services.movies import (
     MAX_UPSTREAM_PAGES,
-    RATING_MIN_VOTES,
     _pool,
     _safe,
     flatrate_ids,
@@ -37,6 +36,7 @@ from app.services.movies import (
     verified_ott_movies,
 )
 from app.services.people import filmography
+from app.services.quality import RECOMMENDATION_MIN_VOTES, recommendable
 
 # Query parameters each section accepts; any other one is a 400 (never silently ignored).
 SECTION_PARAMS = {
@@ -73,6 +73,8 @@ CURATION = {
 
 BASE_PARAMS = {"language": LANGUAGE, "region": REGION}
 DISCOVER_PARAMS = {**BASE_PARAMS, "include_adult": "false", "sort_by": "popularity.desc"}
+# Asked of TMDB too (discover only), so scanned pages are not spent on titles under the floor.
+MIN_VOTES = {"vote_count.gte": RECOMMENDATION_MIN_VOTES}
 
 
 def section(
@@ -101,17 +103,23 @@ def section(
         raise invalid_query(required, f"{name} 섹션에 필요합니다.")
 
     out = Page(db, user, name, page, page_size)
+    # Recommendation sections (popular, my_ott, taste, classics, genres, curation) keep only
+    # recommendable() titles; information sections (trending, now_playing, upcoming, artists)
+    # keep TMDB's facts as they are (FGL-06-B-R3).
     if name == "popular":
-        return out.upstream("/movie/popular", BASE_PARAMS)
+        return out.upstream("/movie/popular", BASE_PARAMS, keep=recommendable)
     if name == "now_playing":
         return out.upstream("/movie/now_playing", BASE_PARAMS)
     if name == "genres":
         if db.get(Genre, genre_id) is None:
             raise invalid_query("genre_id", "알 수 없는 장르입니다.")
-        return out.upstream("/discover/movie", {**DISCOVER_PARAMS, "with_genres": str(genre_id)})
+        params = {**DISCOVER_PARAMS, "with_genres": str(genre_id), **MIN_VOTES}
+        return out.upstream("/discover/movie", params, keep=recommendable)
     if name == "curation":
         rule, reason = CURATION[theme_id]
-        return out.upstream("/discover/movie", {**DISCOVER_PARAMS, **rule}, reason=reason)
+        return out.upstream(
+            "/discover/movie", {**DISCOVER_PARAMS, **rule}, reason=reason, keep=recommendable
+        )
     if name == "trending":
         return trending(out, period or "day")
     if name == "my_ott":
@@ -131,9 +139,11 @@ class Page:
     def __init__(self, db: Session, user: User, name: str, page: int, page_size: int) -> None:
         self.db, self.user, self.name, self.page, self.page_size = db, user, name, page, page_size
 
-    def upstream(self, path: str, params: dict, reason: str | None = None) -> dto.SectionPage:
+    def upstream(
+        self, path: str, params: dict, reason: str | None = None, keep=None
+    ) -> dto.SectionPage:
         """TMDB-paginated list (totals from TMDB, capped at its 500-page limit)."""
-        movies, fields = upstream_page(path, params, self.page, self.page_size)
+        movies, fields = upstream_page(path, params, self.page, self.page_size, keep)
         return self.build([{"movie": m, "reason": reason} for m in movies], fields)
 
     def listed(self, entries: list[dict], truncated: bool) -> dto.SectionPage:
@@ -195,7 +205,7 @@ def my_ott(out: Page, provider_codes: str | None) -> dto.SectionPage:
     if not provider_ids:
         return out.blank("no_subscriptions")  # no subscription, or none with a verified id
     need = out.page * out.page_size + 1
-    movies, status = verified_ott_movies(provider_ids, need)
+    movies, status = verified_ott_movies(provider_ids, need, keep=recommendable)
     fields = page_of(movies, out.page, out.page_size, status["truncated"])
     if not status["complete"]:  # stopped early or scan limited: total unknown
         fields |= {"total": None, "total_pages": None}
@@ -227,7 +237,7 @@ def classics(out: Page) -> dto.SectionPage:
     movies, truncated = scan_pages("/movie/top_rated", BASE_PARAMS)
     watched = out.watched_ids()
     ranked = sorted(
-        (m for m in movies if m["id"] not in watched),
+        (m for m in movies if m["id"] not in watched and recommendable(m)),
         key=lambda m: (-m["vote_average"], -m["vote_count"], m["id"]),
     )
     return out.listed([{"movie": m} for m in ranked], truncated)
@@ -280,7 +290,7 @@ def taste(out: Page) -> dto.SectionPage:
         params = {
             **DISCOVER_PARAMS,
             "with_genres": "|".join(map(str, genre_names)),  # | = OR
-            "vote_count.gte": RATING_MIN_VOTES,
+            **MIN_VOTES,  # was RATING_MIN_VOTES (20); the recommendation floor is stricter
         }
         found = _safe(scan_pages, "/discover/movie", params, MAX_UPSTREAM_PAGES - len(seeds))
         outcomes.append(found)
@@ -289,7 +299,7 @@ def taste(out: Page) -> dto.SectionPage:
 
     truncated = any(isinstance(o, TmdbError) or o[1] for o in outcomes)
     lists = [
-        [(m, reason or genre_reason(m, genre_names)) for m in o[0]]
+        [(m, reason or genre_reason(m, genre_names)) for m in o[0] if recommendable(m)]
         for o, reason in sources
         if not isinstance(o, TmdbError)
     ]

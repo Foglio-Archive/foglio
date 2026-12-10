@@ -216,6 +216,7 @@ def tmdb_movie(movie_id: int, **over) -> dict:
         "id": movie_id,
         "title": f"영화 {movie_id}",
         "original_title": f"Movie {movie_id}",
+        "overview": f"영화 {movie_id}의 줄거리",
         "release_date": "2014-11-05",
         "poster_path": f"/p{movie_id}.jpg",
         "backdrop_path": f"/b{movie_id}.jpg",
