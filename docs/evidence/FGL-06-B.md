@@ -566,3 +566,82 @@ $ git push
   - `git diff --cached --check`: 통과.
   - 스테이징된 7개 파일 중 DB, `.env`, 로그, 쿠키 파일은 없다. 토큰 형태 문자열 0건.
 - 일반 push다. PR 생성, main 병합, 강제 push, 브랜치 삭제는 하지 않았다. 이 기록은 다음 문서 커밋으로 추가했다.
+
+## 15. R2 — 최종 경계 조건 보완 (FGL-06-B-R2)
+
+- 기준: `feat/FGL-06-home` `f1b8f4e`. 같은 브랜치에서 작업했고, 새 브랜치는 만들지 않았다.
+- 500편(TMDB 25페이지) 탐색 상한은 유지했다.
+- 성능 최적화, DB, Frontend, main 병합은 변경하지 않았고, FGL-07-B는 시작하지 않았다.
+
+### 15.1 변경 사항
+
+| 항목 | 이전 (R1) | 변경 |
+|---|---|---|
+| `upstream_page()`의 `has_next` | `len(movies) > end or n < limit`. 다음 TMDB 페이지가 있기만 하면 true였다. 그 페이지가 모두 중복이나 성인 영화여도 true였고, 다음 Foglio 페이지는 비었다. | 요청 범위 다음 1편(`end + 1`)까지 읽는다. 제거로 모자라면 25페이지 상한 안에서 한 페이지씩 더 읽는다. `has_next = len(movies) > end`이므로, 다음 고유 작품을 실제로 읽었을 때만 true다. |
+| OTT 응답의 `provider_id` | 캐시 전에 KR과 offer 배열만 검사했다. 배열·객체 `provider_id`는 `set` 조회에서 `TypeError`를 냈다 (500). 문자열·bool은 일치하지 않아 정상 빈 결과가 됐다. `8.0`은 8과 같다고 처리됐다. | `kr_entry()`가 캐시 저장 전에 모든 offer 종류(flatrate, buy, rent, ads, free)의 각 항목을 검사한다. 항목이 객체가 아니거나 `provider_id`가 양의 정수가 아니면(배열, 객체, 문자열, bool, 실수, 0 이하, null, 누락) 502이고, 캐시하지 않는다. |
+
+화면별 영향:
+
+| 화면 | 형식 오류 시 결과 |
+|---|---|
+| 내 OTT | 한 작품만 오류면 부분 결과(`truncated=true`), 모두 오류면 502 |
+| 영화 상세 | 페이지는 200이고 `providers_status="unavailable"` |
+| `/api/movies?scope=my_ott` | 502 |
+
+비용: 페이지 경계에 맞는 요청(예: 1페이지 page_size 20)은 다음 1편을 확인하려고 TMDB 1페이지를 더 읽는다. 순서대로 넘기면 그 페이지는 다음 요청에서 캐시로 재사용된다.
+
+### 15.2 테스트
+
+```
+$ cd services/web
+$ .venv/Scripts/ruff check .
+All checks passed!
+$ .venv/Scripts/ruff format --check .
+61 files already formatted
+$ .venv/Scripts/python -m pytest -q        # 1회차
+429 passed in 149.71s (0:02:29)
+$ .venv/Scripts/python -m pytest -q        # 2회차
+429 passed in 73.36s (0:01:13)
+```
+
+- 기존 391개에 38개를 추가했다 (실행 시간 차이는 PC 부하 때문이다).
+
+| 파일 | 테스트 | 확인 내용 |
+|---|---|---|
+| `test_movies.py` | `test_has_next_needs_a_real_next_unique_title[duplicates, adult]` | 2페이지가 중복이나 성인 영화뿐이면 `has_next=false`, `total=20` |
+| | `test_has_next_reads_past_duplicate_pages_to_a_new_title` | 중복 페이지 2개를 지나 4페이지의 새 작품까지 읽음 |
+| | `test_has_next_stops_at_the_25_page_limit` | 25페이지에서 멈춤 |
+| | `test_detail_with_malformed_provider_ids_marks_providers_unavailable` (8) | 상세 providers unavailable, 미캐시 |
+| `test_home.py` | `test_malformed_provider_ids_are_upstream_errors` (12형식 × flatrate·buy = 24) | 502, 미캐시 |
+| | `test_malformed_provider_id_on_one_title_is_partial` | 부분 결과 |
+| | `test_my_ott_search_with_malformed_provider_id_is_502` | `/api/movies?scope=my_ott` |
+
+수정 전 코드로 실행 (`git stash push -- app`, 테스트는 새 버전, 실행 후 `stash pop`으로 복원):
+
+```
+38 failed, 1 passed, 179 deselected
+```
+
+- 신규 38개가 모두 실패했다. 1 passed는 `-k` 조건에 함께 걸린 기존 테스트다.
+- 수정 전 코드에서 배열·객체 `provider_id`는 `unhandled TypeError`(500) 로그를 남겼다.
+
+### 15.3 Docker와 실제 TMDB 확인
+
+- 재빌드 후 live와 ready 모두 200이다.
+- DB가 동일하다: alembic `0001`, users 13, user_providers 17, 해시 `cf501a9e1ba8af48` / `b14825e00395befb`.
+- 로그에 traceback·error 0건.
+
+`has_next`가 false가 될 때까지 넘긴 결과 (사용자 A, page_size 20):
+
+| 요청 | 페이지 | 항목 / 고유 | 마지막 페이지 항목 | 결과 |
+|---|---|---|---|---|
+| 홈 popular | 25 | 500 / 500 | 20 | `truncated=true` |
+| 홈 now_playing | 5 | 100 / 100 | 20 | `total=100` |
+| 유사작 157336 | 22 | 433 / 433 | 13 | `truncated=true` |
+| 홈 my_ott | 4 | 64 / 64 | 4 | `truncated=true` |
+
+- 빈 마지막 페이지가 없다. `has_next=true` 다음 페이지에는 항상 작품이 있었다.
+
+### 15.4 커밋 SHA와 push 결과
+
+- 커밋 `fix(home): validate pagination boundaries and provider IDs (FGL-06)`를 기존 `origin/feat/FGL-06-home`에 일반 push했다. SHA는 다음 문서 커밋에 기록한다.

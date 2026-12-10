@@ -248,7 +248,8 @@ def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[l
 
     Adult titles and repeated ids are dropped over TMDB pages 1..n before slicing, so a movie
     never appears on two Foglio pages and every page size reads the same sequence (home row
-    = head of "more"). Bounded to LIST_MAX_PAGES upstream pages; past that, truncated.
+    = head of "more"). has_next only when a next unique title was actually read. Bounded
+    to LIST_MAX_PAGES upstream pages; past that, truncated.
     total: TMDB's count while nothing was dropped, the exact count once every page was read,
     otherwise null (unknown). Returns (movies, page fields without items).
     """
@@ -257,14 +258,14 @@ def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[l
     first = get_list(path, params, 1)
     total_pages, total_results = count(first, "total_pages"), count(first, "total_results")
     limit = min(total_pages, LIST_MAX_PAGES)
-    n = max(1, min(math.ceil(end / TMDB_PAGE_SIZE), limit))
+    n = max(1, min(math.ceil((end + 1) / TMDB_PAGE_SIZE), limit))  # +1: is there a next title?
     pages = [first, *_fetch_pages(path, params, range(2, n + 1))]
     for data in pages:
         if isinstance(data, TmdbError):
             raise data
     raw = [r for data in pages for r in results(data)]
     movies = unique_movies(parse_movie(r) for r in raw)
-    while len(movies) < end and n < limit:  # drops shortened the prefix: read one more page
+    while len(movies) <= end and n < limit:  # drops shortened the prefix: read one more page
         n += 1
         raw += results(get_list(path, params, n))
         movies = unique_movies(parse_movie(r) for r in raw)
@@ -279,7 +280,7 @@ def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[l
         "page_size": page_size,
         "total": total,
         "total_pages": None if total is None else math.ceil(total / page_size),
-        "has_next": len(movies) > end or n < limit,
+        "has_next": len(movies) > end,  # a next unique title was actually seen (within limit)
         "truncated": truncated,
     }
 
@@ -350,7 +351,8 @@ def offer_list(kr: dict, kind: str) -> list:
 
 def kr_entry(data: dict) -> dict:
     """KR entry of a watch/providers body. No KR entry = {} (nothing offered in Korea); a KR
-    value or offer type of the wrong type is a bad response, never read as "no OTT"."""
+    value, offer list, offer or provider_id of the wrong type is a bad response (checked
+    before caching), never read as "no OTT"."""
     region = data.get("results")
     if not isinstance(region, dict):
         raise TmdbBadResponse()
@@ -360,7 +362,10 @@ def kr_entry(data: dict) -> dict:
     if not isinstance(kr, dict):
         raise TmdbBadResponse()
     for kind in PROVIDER_TYPES:
-        offer_list(kr, kind)
+        for offer in offer_list(kr, kind):
+            if not isinstance(offer, dict):
+                raise TmdbBadResponse()
+            positive_int(offer.get("provider_id"))  # array/object/string/bool/<=0 -> 502
     return kr
 
 
@@ -373,7 +378,7 @@ def kr_watch_providers(movie_id: int) -> dict:
 
 def _flatrate_match(movie_id: int, provider_ids: set[int]) -> bool:
     flatrate = offer_list(kr_watch_providers(movie_id), "flatrate")
-    return any(isinstance(p, dict) and p.get("provider_id") in provider_ids for p in flatrate)
+    return any(p["provider_id"] in provider_ids for p in flatrate)  # shape checked in kr_entry
 
 
 def _candidates(

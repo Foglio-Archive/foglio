@@ -631,3 +631,36 @@ def test_my_ott_fifth_page_being_the_last_is_complete(client, fake_tmdb):
     body = client.get(url("my_ott", "page_size=4")).json()
     assert ids(body) == [100, 200, 300, 400] and body["has_next"] is True
     assert body["truncated"] is False and (body["total"], body["total_pages"]) == (5, 2)
+
+
+# --- FGL-06-R2: provider_id types ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["flatrate", "buy"])
+@pytest.mark.parametrize(
+    "offer",
+    [{"provider_id": [8]}, {"provider_id": {"id": 8}}, {"provider_id": "8"},
+     {"provider_id": True}, {"provider_id": False}, {"provider_id": 8.0},
+     {"provider_id": 0}, {"provider_id": -8}, {"provider_id": None}, {}, "8", [8]],
+)  # fmt: skip
+def test_malformed_provider_ids_are_upstream_errors(client, fake_tmdb, kind, offer):
+    ott_catalog(fake_tmdb, {1: {"results": {"KR": {kind: [offer]}}}})
+    for _ in range(2):
+        res = client.get(url("my_ott"))
+        assert res.status_code == 502 and res.json()["error"]["code"] == "UPSTREAM_ERROR"
+    assert fake_tmdb.count("/movie/1/watch/providers") == 2  # rejected before caching
+
+
+def test_malformed_provider_id_on_one_title_is_partial(client, fake_tmdb):
+    ott_catalog(fake_tmdb, {
+        1: offers(flatrate=[8]),
+        2: {"results": {"KR": {"flatrate": [{"provider_id": [8]}]}}},
+    })  # fmt: skip
+    body = client.get(url("my_ott")).json()
+    assert ids(body) == [1] and body["truncated"] is True and body["total"] is None
+
+
+def test_my_ott_search_with_malformed_provider_id_is_502(client, fake_tmdb):
+    ott_catalog(fake_tmdb, {1: {"results": {"KR": {"flatrate": [{"provider_id": "8"}]}}}})
+    res = client.get("/api/movies?scope=my_ott")
+    assert res.status_code == 502 and res.json()["error"]["code"] == "UPSTREAM_ERROR"
