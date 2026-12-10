@@ -1,5 +1,7 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { Suspense } from "react";
+import { DiscoverView } from "@/components/discover/DiscoverView";
 
-export default function DiscoverArtistsPage() {
-  return <PagePlaceholder wf="WF-04D" title="아티스트 작품" />;
+// 주소 기반 조건은 지연 경계 안에서 읽는다.
+export default function Page() {
+  return <Suspense><DiscoverView collection={{ section: "artists" }} /></Suspense>;
 }

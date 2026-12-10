@@ -1,5 +1,5 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { GenreIndex } from "@/components/discover/DiscoverIndex";
 
-export default function DiscoverGenresPage() {
-  return <PagePlaceholder wf="WF-04E" title="장르 선택" />;
+export default function Page() {
+  return <GenreIndex />;
 }
