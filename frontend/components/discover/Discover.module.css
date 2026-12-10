@@ -1,0 +1,85 @@
+/* WF-04 공통 목록은 1920px 화면의 x 258에서 시작한다. */
+.page { width: 100%; max-width: 1404px; margin: 0 auto; padding: 25px 0 80px; }
+.back { display: flex; width: max-content; align-items: center; gap: 8px; height: 26px; font-size: 22px; line-height: 26px; font-weight: 700; color: var(--color-accent); }
+.back:hover span { text-decoration: underline; }
+.back:focus-visible, .genreTile:focus-visible, .editorial:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 5px; border-radius: 7px; }
+.head { margin-top: 20px; }
+.title { font-size: 48px; font-weight: 700; line-height: 57px; color: var(--color-ink); overflow-wrap: anywhere; }
+.subtitle { margin-top: 8px; font-size: 22px; line-height: 26px; color: var(--color-ink-muted); }
+.divider { height: 1px; width: calc(100% - 1px); margin-top: 25px; background: var(--color-line); }
+.filters { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 24px; }
+.chip { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 142px; max-width: 100%; height: 44px; border: 1px solid var(--color-line); border-radius: 22px; background: var(--color-surface); color: var(--color-ink); font-size: 19px; line-height: 23px; font-weight: 500; }
+.filters > button:first-child { width: 112px; }
+.filters > .dropdown:nth-child(4) .chip { width: 210px; }
+.chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip svg { flex-shrink: 0; }
+.chip:hover:not(:disabled) { border-color: var(--color-accent); }
+.chip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.chip[aria-pressed="true"], .chipActive { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-surface); }
+.chip:disabled { cursor: not-allowed; opacity: .45; }
+.dropdown { position: relative; min-width: 0; }
+.panel { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: max-content; min-width: 230px; max-width: calc(100vw - 32px); max-height: 360px; overflow: auto; padding: 12px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-surface); box-shadow: 0 12px 30px color-mix(in srgb, var(--color-ink) 12%, transparent); }
+.artistOptions { display: flex; flex-direction: column; }
+.count { margin-top: 24px; font-size: 20px; font-weight: 500; line-height: 24px; color: var(--color-ink-muted); }
+.grid { display: grid; grid-template-columns: repeat(5, 210px); column-gap: 75px; row-gap: 57px; margin-top: 21px; }
+.skeleton { width: 210px; height: 358px; }
+.card { display: block; width: 210px; height: 358px; }
+.card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 5px; border-radius: 7px; }
+.poster { width: 210px; height: 294px; border-radius: 7px; transition: transform 160ms ease; }
+.card:hover .poster { transform: translateY(-3px); }
+.cardTitle { margin-top: 13px; overflow: hidden; font-size: 22px; line-height: 26px; font-weight: 700; color: var(--color-ink); text-overflow: ellipsis; white-space: nowrap; }
+.cardMeta { margin-top: 5px; overflow: hidden; font-size: 16px; line-height: 20px; color: var(--color-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
+.pagination { display: flex; justify-content: center; gap: 6px; margin-top: 71px; }
+.pagination button { min-width: 40px; height: 40px; border-radius: 8px; font-size: 24px; font-weight: 700; color: var(--color-accent); }
+.pagination button:hover:not(:disabled) { background: var(--color-accent-soft); }
+.pagination button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.pagination button[aria-current="page"] { background: var(--color-accent); color: var(--color-surface); }
+.pagination button:disabled:not([aria-current="page"]) { opacity: .3; cursor: default; }
+.genres { display: grid; grid-template-columns: repeat(5, 218px); column-gap: 67px; row-gap: 32px; margin-top: 37px; }
+.genreTile { position: relative; display: block; width: 218px; height: 166px; overflow: hidden; border-radius: 7px; background: var(--color-accent-soft); }
+.artwork { object-fit: cover; transition: transform 180ms ease; }
+.genreTile:hover .artwork, .editorial:hover .artwork { transform: scale(1.03); }
+.genreBand { position: absolute; inset: auto 0 0; display: flex; align-items: center; height: 56px; padding: 0 14px; border-radius: 7px; background: var(--color-home-overlay); font-size: 25px; font-weight: 700; line-height: 30px; color: white; }
+.curations { display: grid; grid-template-columns: repeat(3, 448px); gap: 29px; margin-top: 37px; }
+.editorial { display: block; min-height: 295px; }
+.editorialImage { position: relative; width: 100%; height: 220px; overflow: hidden; border-radius: 7px; background: var(--color-accent-soft); }
+.editorialTitle { margin-top: 10px; overflow: hidden; font-size: 26px; line-height: 31px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.editorialDescription { margin-top: 4px; font-size: 16px; line-height: 20px; color: var(--color-ink-muted); }
+
+/* 화면 폭이 줄면 고정 간격을 풀고 카드와 선택 목록을 본문 안에 둔다. */
+@media (max-width: 1599px) {
+  .grid, .genres { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 24px; }
+  .card, .poster, .skeleton, .genreTile { width: 100%; }
+  .poster { height: auto; aspect-ratio: 210 / 294; }
+  .card { height: auto; min-height: 0; }
+  .curations { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+}
+@media (max-width: 1023px) {
+  .page { min-width: 0; padding-top: 20px; }
+  .back { font-size: 18px; }
+  .head { margin-top: 16px; }
+  .title { font-size: 32px; line-height: 40px; word-break: keep-all; }
+  .subtitle { font-size: 16px; line-height: 24px; }
+  .divider { margin-top: 20px; }
+  .filters { gap: 8px; margin-top: 20px; }
+  .chip, .filters > button:first-child, .filters > .dropdown:nth-child(4) .chip { width: auto; min-width: 88px; height: 40px; padding: 0 12px; font-size: 15px; }
+  .filters > .dropdown { position: static; }
+  .filters { position: relative; }
+  .panel { left: 0; width: 100%; min-width: 0; max-width: 100%; top: calc(100% + 8px); }
+  .grid, .genres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .grid { margin-top: 18px; }
+  .cardTitle { margin-top: 8px; font-size: 17px; line-height: 22px; }
+  .cardMeta { font-size: 14px; }
+  .count { margin-top: 20px; font-size: 16px; }
+  .genres, .curations { margin-top: 26px; }
+  .genreTile { height: 150px; }
+  .genreBand { font-size: 21px; }
+  .curations { grid-template-columns: 1fr; }
+  .editorial { min-height: 280px; }
+  .editorialTitle { font-size: 23px; }
+  .pagination { margin-top: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poster, .artwork { transition: none; }
+  .card:hover .poster, .genreTile:hover .artwork, .editorial:hover .artwork { transform: none; }
+}
