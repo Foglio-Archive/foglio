@@ -1,0 +1,122 @@
+{
+  "checks": 29,
+  "passed": [
+    {
+      "name": "desktop-all-complete",
+      "score": 4,
+      "total": 5,
+      "submissions": 5,
+      "reviews": 5
+    },
+    {
+      "name": "desktop-keyboard-focus-and-disabled"
+    },
+    {
+      "name": "desktop-genre-complete",
+      "score": 4,
+      "total": 5,
+      "submissions": 5,
+      "reviews": 5
+    },
+    {
+      "name": "desktop-ALREADY_ANSWERED-restart"
+    },
+    {
+      "name": "desktop-QUIZ_OUT_OF_ORDER-restart"
+    },
+    {
+      "name": "desktop-410-restart"
+    },
+    {
+      "name": "desktop-429-retry"
+    },
+    {
+      "name": "desktop-503-retry"
+    },
+    {
+      "name": "desktop-kino-launcher-keeps-session"
+    },
+    {
+      "name": "desktop-leave-confirm-delete",
+      "cancelledWithoutDelete": true,
+      "deleteStatus": 204
+    },
+    {
+      "name": "mobile-all-complete",
+      "score": 4,
+      "total": 5,
+      "submissions": 5,
+      "reviews": 5
+    },
+    {
+      "name": "mobile-keyboard-focus-and-disabled"
+    },
+    {
+      "name": "mobile-genre-complete",
+      "score": 4,
+      "total": 5,
+      "submissions": 5,
+      "reviews": 5
+    },
+    {
+      "name": "mobile-ALREADY_ANSWERED-restart"
+    },
+    {
+      "name": "mobile-QUIZ_OUT_OF_ORDER-restart"
+    },
+    {
+      "name": "mobile-410-restart"
+    },
+    {
+      "name": "mobile-429-retry"
+    },
+    {
+      "name": "mobile-503-retry"
+    },
+    {
+      "name": "mobile-kino-launcher-keeps-session"
+    },
+    {
+      "name": "mobile-leave-confirm-delete",
+      "cancelledWithoutDelete": true,
+      "deleteStatus": 204
+    },
+    {
+      "name": "answer503-recovery"
+    },
+    {
+      "name": "result503-recovery"
+    },
+    {
+      "name": "QUIZ_NOT_COMPLETE-recovery"
+    },
+    {
+      "name": "desktop-long-text-wrap"
+    },
+    {
+      "name": "mobile-long-text-wrap"
+    },
+    {
+      "name": "browser-back-cancel-confirm-delete"
+    },
+    {
+      "name": "refresh-delete-and-restart-notice"
+    },
+    {
+      "name": "mock-opt-in-and-real-routing"
+    },
+    {
+      "name": "no-uncaught-page-errors"
+    }
+  ],
+  "pageErrors": [],
+  "requests": 110,
+  "supplemental": {
+    "slow_generation": true,
+    "delete_failure_then_retry_204": true,
+    "native_confirm_cancel_then_accept": true,
+    "back_without_navigation_api": true,
+    "late_generated_session_deleted": true,
+    "local_expiry_disables_submit": true
+  }
+}

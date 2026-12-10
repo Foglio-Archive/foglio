@@ -72,3 +72,29 @@ jobs:
           tags: foglio-${{ matrix.name }}:ci
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  # 이미지 빌드만으로는 컨테이너가 실제로 뜨는지 알 수 없어서 Compose로 4개를 띄우고 live/ready를 확인한다.
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start 4 services
+        run: docker compose up --build -d --wait --wait-timeout 300
+      - name: Check live and ready endpoints
+        run: |
+          set -eu
+          for url in \
+            http://localhost:3000/health/live http://localhost:3000/health/ready \
+            http://localhost:8000/api/health/live http://localhost:8000/api/health/ready \
+            http://localhost:8001/api/health/live http://localhost:8001/api/health/ready \
+            http://localhost:8002/api/health/live http://localhost:8002/api/health/ready; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+            echo "$url $code"
+            test "$code" = 200
+          done
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Stop services
+        if: always()
+        run: docker compose down -v

@@ -46,9 +46,10 @@
 .topArtist p { margin-top: 4px; color: var(--color-ink-muted); font-size: 17px; line-height: 21px; }
 .chevron { color: var(--color-accent); font-size: 30px; }
 .topArtist:hover, .artistCard:hover { border-color: var(--color-accent); }
-.analysis { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; min-height: 116px; margin-top: 45.484375px; padding: 22px 25px; border-radius: 12px; background: var(--color-accent-soft); }
+.analysis { display: flex; flex-direction: column; gap: 20px; min-height: 116px; margin-top: 45.484375px; padding: 22px 25px; border-radius: 12px; background: var(--color-accent-soft); }
 .analysis h2 { color: var(--color-accent); }
 .analysis p { margin-top: 8px; color: var(--color-ink-muted); font-size: 18.984375px; line-height: 23px; }
+.analysisHead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; }
 .analysis button { display: grid; place-items: center; width: 232.03125px; min-height: 54.84375px; border-radius: 8px; background: var(--color-accent); color: white; font-size: 20px; font-weight: 700; cursor: pointer; }
 .analysis button:hover:not(:disabled) { filter: brightness(1.15); }
 .analysis button:disabled { opacity: .45; cursor: not-allowed; }
@@ -142,3 +143,17 @@
   .personHeader { gap: 12px; }
   .personPortrait { width: 80px; height: 110px; }
 }
+
+/* AI 분석 결과: Figma에 결과 상태가 없어 같은 패널 안에 요약 문장과 추천 카드 3칸을 둔다. */
+.analysis .analysisError { margin-top: 0; color: var(--color-accent); }
+.analysisResult { display: flex; flex-direction: column; gap: 18px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, var(--color-accent) 20%, transparent); }
+.analysis .analysisSummary { margin-top: 0; color: var(--color-ink); line-height: 30px; word-break: keep-all; }
+.analysisMovies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.analysisMovie { display: flex; gap: 14px; height: 100%; padding: 12px; border-radius: 10px; background: var(--color-surface, white); transition: box-shadow .15s ease; }
+.analysisMovie:hover, .analysisMovie:focus-visible { box-shadow: 0 4px 14px rgb(0 0 0 / .12); }
+.analysisPoster { flex: none; width: 72px; height: 108px; }
+.analysisMovie h3 { overflow: hidden; color: var(--color-ink); font-size: 18px; font-weight: 700; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.analysisMovie span { color: var(--color-ink-muted); font-size: 15px; }
+.analysis .analysisMovie p { display: -webkit-box; margin-top: 6px; overflow: hidden; font-size: 15px; line-height: 21px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; word-break: keep-all; }
+.analysisMovie > div { min-width: 0; }
+.analysis .analysisEmpty { margin-top: 0; }

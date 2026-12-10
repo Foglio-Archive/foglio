@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     notification_lease_seconds: int = 600  # renewed between lookup chunks while the run is alive
     notification_max_lookups: int = 3000  # TMDB lookups per phase; past it the run is partial
     notification_workers: int = 4  # concurrent batch lookups (below tmdb_max_concurrency)
+    # Service tokens for /internal (03 §11.1); empty = that caller is refused. Same variable
+    # names as the callers' settings so one value is injected on both sides.
+    ai_web_internal_token: SecretStr = SecretStr("")
+    game_web_internal_token: SecretStr = SecretStr("")
 
     @property
     def is_local(self) -> bool:

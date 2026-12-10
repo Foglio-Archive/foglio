@@ -74,7 +74,9 @@ export function HomeSections() {
     }>{myOtt.data && <PosterRow items={myOtt.data.items} caption={yearAndRating} />}</SectionShell>
     <SectionShell id="trending" eyebrow="TRENDING NOW" title="지금 주목받는 영화 TOP 10" description={period === "day" ? "TMDB의 인기 지표로 만나는 오늘의 영화" : "TMDB의 인기 지표로 만나는 이번 주의 영화"} data={trending.data} status={statusOf(trending)} onRetry={trending.retry} actions={
       <div className={styles.tabs}>{(["day", "week"] as const).map((value) => <button key={value} type="button" className={styles.tab} aria-pressed={period === value} onClick={() => { setPeriod(value); moveRanking(0); }}>{value === "day" ? "오늘" : "이번 주"}</button>)}</div>
-    }>{trending.data && <div className={styles.ranking}>
+    }>{trending.data?.truncated && <p role="status" className={styles.partial}>외부 데이터 일부만 불러와 {trending.data.items.length}편만 보여요. 잠시 뒤 다시 보면 더 나올 수 있어요.</p>}
+    {/* TOP 10은 외부 조회가 일부 실패하면 10편보다 적게 온다. 다른 홈 행과 달리 이 경우만 안내한다(UPD-014). */}
+    {trending.data && <div className={styles.ranking}>
       <ol ref={rankingRef} className={styles.row} onScroll={(event) => setRankingPage(event.currentTarget.scrollLeft > 700 ? 1 : 0)}>{trending.data.items.map((item) => <li key={item.id} className={styles.ranked}><span className={styles.rank}>{item.rank == null ? "" : String(item.rank).padStart(2, "0")}</span><MovieCard item={item} caption={yearAndRating(item)} /></li>)}</ol>
       <ArrowButton ranking direction="prev" disabled={rankingPage === 0} onClick={() => moveRanking(0)} />
       <ArrowButton ranking direction="next" disabled={rankingPage === 1 || trending.data.items.length <= 5} onClick={() => moveRanking(1)} />

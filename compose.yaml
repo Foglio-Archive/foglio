@@ -43,6 +43,9 @@ services:
       SES_FROM_EMAIL: ${SES_FROM_EMAIL:-}
       MOCK_MAIL_DIR: ${MOCK_MAIL_DIR:-}
       TRUST_FORWARDED_FOR: ${TRUST_FORWARDED_FOR:-false}
+      # /internal service tokens (FGL-09); empty = that caller is refused
+      AI_WEB_INTERNAL_TOKEN: ${AI_WEB_INTERNAL_TOKEN:-}
+      GAME_WEB_INTERNAL_TOKEN: ${GAME_WEB_INTERNAL_TOKEN:-}
     volumes:
       - web-data:/data
     healthcheck: *py-healthcheck
@@ -54,8 +57,14 @@ services:
       - "127.0.0.1:8001:8000"
     environment:
       APP_ENV: ${APP_ENV:-development}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      WEB_INTERNAL_URL: ${WEB_INTERNAL_URL:-http://web:8000}
+      AI_WEB_INTERNAL_TOKEN: ${AI_WEB_INTERNAL_TOKEN:-}
+      # Game -> AI /internal/quiz/generate (FGL-10); empty = refused
+      GAME_AI_INTERNAL_TOKEN: ${GAME_AI_INTERNAL_TOKEN:-}
       BEDROCK_REGION: ${BEDROCK_REGION:-ap-northeast-2}
-      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-global.amazon.nova-2-lite-v1:0}
+      # AWS credentials: default chain only (EKS Pod Identity). No keys here or in .env.
     healthcheck: *py-healthcheck
 
   game:
@@ -64,6 +73,7 @@ services:
       - "127.0.0.1:8002:8000"
     environment:
       APP_ENV: ${APP_ENV:-development}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
       WEB_INTERNAL_URL: ${WEB_INTERNAL_URL:-http://web:8000}
       AI_INTERNAL_URL: ${AI_INTERNAL_URL:-http://ai:8000}
       GAME_INTERNAL_AUTH_HEADER: ${GAME_INTERNAL_AUTH_HEADER:-X-Foglio-Game-Token}
