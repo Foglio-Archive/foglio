@@ -96,10 +96,11 @@ def test_movie_questions_skip_the_quality_filter_even_after_the_cap(client, mode
 
 
 def test_details_cannot_bypass_the_cap(client, model, web):
-    web.lists["discover"] = [candidate(i) for i in range(1, 21)]
+    web.lists["discover"] = {1: [candidate(i) for i in range(1, 11)],
+                             2: [candidate(i) for i in range(11, 21)]}  # fmt: skip
     web.details[99] = facts(99)  # recommendable, but looked up after the cap was full
-    model.script = [uses(("discover_movies", {})), uses(("get_movie_details", {"movie_id": 99})),
-                    pick(99, 1)]  # fmt: skip
+    model.script = [uses(("discover_movies", {"page": 1})), uses(("discover_movies", {"page": 2})),
+                    uses(("get_movie_details", {"movie_id": 99})), pick(99, 1)]  # fmt: skip
     _, events = ask(client, "추천해줘")
     assert ids(events) == [1]
 
