@@ -18,7 +18,9 @@ from app.services.movies import (
     MAX_UPSTREAM_PAGES,
     _pool,
     _safe,
+    count,
     flatrate_ids,
+    get_list,
     image_bases,
     image_url,
     invalid_query,
@@ -48,6 +50,7 @@ SECTION_PARAMS = {
 REQUIRED_PARAM = {"genres": "genre_id", "curation": "theme_id"}
 
 TRENDING_SIZE = 10  # 03 §4.1: top 10, fixed
+TRENDING_MAX_PAGES = 5  # TMDB pages read to find 10 recommendable titles (~100 candidates)
 TASTE_MIN_RATING_HALF = 8  # personal rating >= 4.0 seeds recommendations (proposal, §4 evidence)
 TASTE_MAX_SEEDS = 3  # recommendations pages; discover fills the rest of the 5-page budget
 ARTISTS_MAX = 20  # favorites read per request (most recently added first)
@@ -103,13 +106,12 @@ def section(
         raise invalid_query(required, f"{name} 섹션에 필요합니다.")
 
     out = Page(db, user, name, page, page_size)
-    # Recommendation sections (popular, my_ott, taste, classics, genres, curation) keep only
-    # recommendable() titles; information sections (trending, now_playing, upcoming, artists)
-    # keep TMDB's facts as they are (FGL-06-B-R3).
+    # Every movie list except artists keeps only recommendable() titles (FGL-06-B-R3/R4);
+    # artists (favorite people's credits), search and personal records are not filtered.
     if name == "popular":
         return out.upstream("/movie/popular", BASE_PARAMS, keep=recommendable)
     if name == "now_playing":
-        return out.upstream("/movie/now_playing", BASE_PARAMS)
+        return out.upstream("/movie/now_playing", BASE_PARAMS, keep=recommendable)
     if name == "genres":
         if db.get(Genre, genre_id) is None:
             raise invalid_query("genre_id", "알 수 없는 장르입니다.")
@@ -193,10 +195,31 @@ def first_error_if_all_failed(outcomes: list) -> None:
 
 
 def trending(out: Page, period: str) -> dto.SectionPage:
-    """TMDB's own order, first 10 titles; rank = position (1..10), the same on every page."""
-    data = tmdb.get(f"/trending/movie/{period}", {"language": LANGUAGE}, TTL_LIST)
-    top = unique_movies(parse_movie(r) for r in results(data))[:TRENDING_SIZE]
-    return out.listed([{"movie": m, "rank": i} for i, m in enumerate(top, 1)], truncated=False)
+    """First 10 recommendable titles in TMDB's trending order; rank = position after the
+    filter (1..10, no gaps), the same on every page.
+
+    TMDB pages are read one at a time until 10 titles pass, at most TRENDING_MAX_PAGES.
+    Page 1 failing fails the call; a later page failing keeps what was read (truncated).
+    """
+    path = f"/trending/movie/{period}"  # day and week are separate cache entries
+    raw: list[dict] = []
+    top: list[dict] = []
+    read, total_pages, failed = 0, 1, False
+    while len(top) < TRENDING_SIZE and read < min(total_pages, TRENDING_MAX_PAGES):
+        try:
+            data = get_list(path, {"language": LANGUAGE}, read + 1)
+        except TmdbError:
+            if not read:
+                raise
+            failed = True
+            break
+        read += 1
+        total_pages = count(data, "total_pages")
+        raw += results(data)
+        top = [m for m in unique_movies(parse_movie(r) for r in raw) if recommendable(m)]
+    top = top[:TRENDING_SIZE]
+    truncated = len(top) < TRENDING_SIZE and (failed or read < total_pages)  # unread pages left
+    return out.listed([{"movie": m, "rank": i} for i, m in enumerate(top, 1)], truncated)
 
 
 def my_ott(out: Page, provider_codes: str | None) -> dto.SectionPage:
@@ -214,12 +237,14 @@ def my_ott(out: Page, provider_codes: str | None) -> dto.SectionPage:
 
 def upcoming(out: Page) -> dto.SectionPage:
     """KR theatrical (type 3) date from /release_dates, today (KST) or later; date order.
+    Only recommendable() titles are looked up (5 TMDB pages, as before).
 
     No KR theatrical date -> left out (foreign dates are never used). A failed lookup -> left
     out and the result marked truncated (unknown, not "no date"); all failing -> 502/503.
     """
     today = clock.kst_today()
     movies, truncated = scan_pages("/movie/upcoming", BASE_PARAMS)
+    movies = [m for m in movies if recommendable(m)]  # before the per-title date lookup
     releases = list(_pool.map(lambda m: _safe(kr_release, m["id"]), movies))
     first_error_if_all_failed(releases)
     entries = [
