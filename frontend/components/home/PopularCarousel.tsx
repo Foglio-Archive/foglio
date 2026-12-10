@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Poster } from "@/components/movie/Poster";
 import { useToast } from "@/components/ui/Toast";
 import { getMovieDetail } from "@/lib/api/movies";
+import { deleteWatchlist, putWatchlist, recordErrorMessage, refreshOnConflict } from "@/lib/api/records";
 import { findGenre } from "@/lib/design/genres";
 import type { MovieDetail } from "@/lib/types/movie";
 import type { ProviderCode } from "@/lib/types/auth";
@@ -29,6 +30,7 @@ function ExpandedInfo({ item }: { item: SectionItem }) {
   const [attempt, setAttempt] = useState(0);
   const [brief, setBrief] = useState<{ id: number; data: MovieDetail | null } | null>(null);
   const [bookmarked, setBookmarked] = useState(item.bookmarked);
+  const [saving, setSaving] = useState(false);
   const [allProviders, setAllProviders] = useState(false);
 
   useEffect(() => {
@@ -69,12 +71,24 @@ function ExpandedInfo({ item }: { item: SectionItem }) {
         <button
           type="button"
           aria-pressed={bookmarked}
-          aria-label={bookmarked ? "보고 싶은 목록에서 빼기" : "보고 싶은 목록에 담기"}
-          onClick={() => {
-            setBookmarked((value) => !value);
-            show(bookmarked ? "보고 싶은 목록에서 뺐어요." : "보고 싶은 목록에 담았어요.");
+          aria-label={item.watched ? "이미 본 영화는 보고 싶은 목록에 담을 수 없어요" : bookmarked ? "보고 싶은 목록에서 빼기" : "보고 싶은 목록에 담기"}
+          disabled={saving || item.watched}
+          onClick={async () => {
+            // 서버가 성공을 응답한 뒤에만 표시를 바꾸고, 실패하면 이전 상태를 그대로 둔다.
+            setSaving(true);
+            try {
+              if (bookmarked) await deleteWatchlist(item.id);
+              else await putWatchlist(item.id);
+              setBookmarked(!bookmarked);
+              show(bookmarked ? "보고 싶은 목록에서 뺐어요." : "보고 싶은 목록에 담았어요.");
+            } catch (error) {
+              show(recordErrorMessage(error, "보고 싶은 목록을 바꾸지 못했어요."), "error");
+              refreshOnConflict(error);
+            } finally {
+              setSaving(false);
+            }
           }}
-          className={bookmarked ? "text-accent" : "text-ink-muted hover:text-accent"}
+          className={`${bookmarked ? "text-accent" : "text-ink-muted hover:text-accent"} disabled:cursor-not-allowed disabled:opacity-40`}
         >
           {!bookmarked ? <Image src="/icons/home/bookmark.svg" width={23} height={23} alt="" /> : <svg width="23" height="23" viewBox="0 0 24 24" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M6 3h12v18l-6-4-6 4z" />
@@ -136,7 +150,7 @@ export function PopularCarousel({ items }: { items: SectionItem[] }) {
                   <Link href={`/movies/${item.id}`} aria-label={`${item.title} 상세 보기`} className="shrink-0">
                     <Poster title={item.title} posterUrl={item.poster_url} posterPath={item.poster_path} genreIds={item.genre_ids} sizes="(max-width: 1023px) 358px, 290px" className={styles.expandedPoster} />
                   </Link>
-                  <ExpandedInfo key={item.id} item={item} />
+                  <ExpandedInfo key={`${item.id}-${item.bookmarked}-${item.watched}`} item={item} />
                 </div>
               ) : (
                 <>
