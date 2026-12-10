@@ -56,6 +56,13 @@ def fetch_movie_snapshot(movie_id: int) -> dict:
 def store_movie_snapshot(db: Session, snap: dict) -> None:
     """Upsert the movie and people; replace its genres and credits. Idempotent, atomic."""
     begin_immediate(db)
+    write_movie_snapshot(db, snap)
+    db.commit()
+
+
+def write_movie_snapshot(db: Session, snap: dict) -> None:
+    """The snapshot writes inside the caller's write transaction (caller commits or rolls
+    back, so a failure later in that transaction undoes the snapshot too)."""
     now = clock.to_db(clock.now())
     known = set(db.scalars(select(Genre.id).where(Genre.id.in_(snap["genre_ids"]))))
     genre_ids = [g for g in snap["genre_ids"] if g in known]
@@ -79,7 +86,7 @@ def store_movie_snapshot(db: Session, snap: dict) -> None:
         MovieCredit(movie_id=movie_id, person_id=pid, role=role, cast_order=order)
         for pid, role, order in dict.fromkeys(snap["credits"])
     )
-    db.commit()
+    db.flush()
 
 
 def refresh_movie_snapshot(db: Session, movie_id: int) -> None:

@@ -682,6 +682,33 @@ def provider_codes_by_id(db: Session) -> dict[int, str]:
     return {pid: p.code for p in rows for pid in json.loads(p.tmdb_provider_ids_json)}
 
 
+def subscribed_codes(db: Session, user: User) -> set[str]:
+    return set(
+        db.scalars(select(UserProvider.provider_code).where(UserProvider.user_id == user.id))
+    )
+
+
+def availability(
+    offers: dict | TmdbError, codes: dict[int, str], subscribed: set[str], bases: dict[str, str]
+) -> tuple[list[dto.ProviderAvailability], str]:
+    """KR offers (or the error fetching them) -> (ProviderAvailability list, metadata status)."""
+    merged = offers if isinstance(offers, TmdbError) else _safe(merge_providers, offers)
+    if isinstance(merged, TmdbError):
+        return [], "unavailable"
+    providers = [
+        dto.ProviderAvailability(
+            provider_id=p["provider_id"],
+            code=codes.get(p["provider_id"]),
+            name=p["name"],
+            logo_url=image_url(bases, "logo", p["logo_path"]),
+            types=p["types"],
+            subscribed="flatrate" in p["types"] and codes.get(p["provider_id"]) in subscribed,
+        )
+        for p in merged
+    ]
+    return providers, "available" if providers else "empty"
+
+
 def detail(db: Session, user: User, movie_id: int) -> dto.MovieDetail:
     base = movie_base(movie_id)  # failures here fail the whole request (404/502/503)
     movie = parse_movie(base)
@@ -693,29 +720,9 @@ def detail(db: Session, user: User, movie_id: int) -> dto.MovieDetail:
     )
     bases = image_bases()
     mine = personal_fields(db, user.id, [movie_id])
-    subscribed = set(
-        db.scalars(select(UserProvider.provider_code).where(UserProvider.user_id == user.id))
+    providers, providers_status = availability(
+        offers, provider_codes_by_id(db), subscribed_codes(db, user), bases
     )
-
-    providers: list[dto.ProviderAvailability] = []
-    providers_status = "unavailable"
-    if not isinstance(offers, TmdbError):
-        merged = _safe(merge_providers, offers)
-        if not isinstance(merged, TmdbError):
-            codes = provider_codes_by_id(db)
-            providers = [
-                dto.ProviderAvailability(
-                    provider_id=p["provider_id"],
-                    code=codes.get(p["provider_id"]),
-                    name=p["name"],
-                    logo_url=image_url(bases, "logo", p["logo_path"]),
-                    types=p["types"],
-                    subscribed="flatrate" in p["types"]
-                    and codes.get(p["provider_id"]) in subscribed,
-                )
-                for p in merged
-            ]
-            providers_status = "available" if providers else "empty"
 
     kr_date = certification = None
     release_status = "unavailable"
