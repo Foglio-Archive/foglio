@@ -4,6 +4,7 @@
 .eyebrow { color:var(--color-accent); font-size:17px; line-height:20px; font-weight:700; margin-bottom:6px; }
 .heading { font-size:36px; line-height:43px; font-weight:700; }
 .description { color:var(--color-ink-muted); font-size:19px; line-height:23px; margin-top:5px; }
+.partial { color:var(--color-ink-muted); font-size:15px; line-height:20px; margin:-8px 0 12px; }
 .actions { position:absolute; top:59px; right:51px; display:flex; align-items:center; gap:28px; }
 .more { color:var(--color-accent); font-size:20px; font-weight:700; white-space:nowrap; }
 .popular { border:0; height:662.32px; min-height:0; margin-bottom:0; }
