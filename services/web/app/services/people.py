@@ -59,10 +59,16 @@ def filmography(person_id: int) -> list[dict]:
     ]
 
 
-def person_detail(db: Session, user: User, person_id: int) -> dto.PersonDetail:
+def fetch_person(person_id: int) -> dict:
+    """TMDB /person (cached); 404 stays TmdbNotFound, a mismatched id is a bad response."""
     raw = tmdb.get(f"/person/{person_id}", {"language": LANGUAGE}, TTL_DETAIL)
     if positive_int(raw.get("id")) != person_id:
         raise TmdbBadResponse()
+    return raw
+
+
+def person_detail(db: Session, user: User, person_id: int) -> dto.PersonDetail:
+    raw = fetch_person(person_id)
     films = filmography(person_id)
     available = [r for r in ROLE_ORDER if any(r in f["roles"] for f in films)]
     primary = DEPARTMENT_ROLE.get(raw.get("known_for_department"), "other")
