@@ -92,7 +92,7 @@ function NotificationDropdown({ mockScenario }: { mockScenario: string | null })
             <h2 className="text-[27px] font-bold">알림</h2>
             <button type="button" disabled={!data || unread === 0 || pending !== null || loading || Boolean(error)}
               onClick={() => void notifications.markRead()}
-              className={`min-h-11 shrink-0 rounded text-sm font-bold text-accent disabled:text-ink-muted ${focusClass}`}>
+              className={`min-h-11 shrink-0 rounded text-[17px] font-bold text-accent disabled:text-ink-muted ${focusClass}`}>
               {pending === "all" ? "처리 중..." : "모두 읽음"}
             </button>
           </div>
@@ -122,14 +122,14 @@ function NotificationDropdown({ mockScenario }: { mockScenario: string | null })
                         setOpen(false);
                       }}
                       className={`block rounded ${focusClass}`}>
-                      <p className="line-clamp-2 text-[15px] leading-[21px] font-bold break-words">{item.message}</p>
-                      <p className="mt-2 truncate text-sm text-ink-muted" title={item.title}>
+                      <p className="line-clamp-2 text-[18px] leading-[24px] font-bold break-words">{item.message}</p>
+                      <p className="mt-[22px] truncate text-[16px] leading-[20px] text-ink-muted" title={item.title}>
                         {item.title} · <time dateTime={item.created_at}>{relativeDay(item.created_at)}</time>
                       </p>
                       <span className="sr-only">{item.reasons.map((reason) => REASON_LABEL[reason]).join(", ")}{item.is_read ? ", 읽음" : ", 읽지 않음"}</span>
                     </Link>
                   </div>
-                  <div className="flex w-5 shrink-0 items-center justify-center">
+                  <div className="flex w-5 shrink-0 items-start justify-center pt-[8px]">
                     {!item.is_read && <span aria-hidden="true" className="block size-[9px] rounded-full bg-accent" />}
                   </div>
                 </li>
