@@ -318,10 +318,13 @@ def context_prompt(ctx: dict) -> str:
 
 
 _JSON = re.compile(r"\{.*\}", re.S)
+# Nova Pro writes its reasoning as <thinking>…</thinking> next to the output (R3 live); a brace
+# in it would otherwise become part of the answer.
+_THINKING = re.compile(r"<thinking>.*?(</thinking>|$)", re.S)
 
 
 def parse_answer(text: str) -> Answer | None:
-    match = _JSON.search(text or "")
+    match = _JSON.search(_THINKING.sub("", text or ""))
     if not match:
         return None
     try:

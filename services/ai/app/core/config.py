@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     # Bedrock (Notion 06 §3). Credentials come from the default AWS chain (Pod Identity on EKS).
     bedrock_region: str = "ap-northeast-2"
     bedrock_model_id: str = "global.amazon.nova-2-lite-v1:0"
-    # Per-feature overrides (R3); empty = bedrock_model_id. GPT-6 Luna is
-    # global.openai.gpt-6-luna (global inference profile only in ap-northeast-2).
+    # Per-feature overrides (R3); empty = bedrock_model_id. Nova Pro in ap-northeast-2 is the APAC
+    # inference profile apac.amazon.nova-pro-v1:0 (no in-Region on-demand).
     bedrock_chat_model_id: str = ""
     bedrock_taste_model_id: str = ""
     bedrock_quiz_model_id: str = ""

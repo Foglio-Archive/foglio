@@ -12,6 +12,7 @@ from tests.conftest import ask, final, text_of
 from tests.test_clients import stub  # noqa: F401  (fixture)
 
 NOVA, LUNA = "global.amazon.nova-2-lite-v1:0", "global.openai.gpt-6-luna"
+PRO = "apac.amazon.nova-pro-v1:0"
 MESSAGES = [{"role": "user", "content": [{"text": "안녕"}]}]
 OK = {
     "output": {"message": {"role": "assistant", "content": [{"text": "{}"}]}},
@@ -111,3 +112,33 @@ def test_reasoning_text_around_the_json_is_ignored(client, model):
     model.script = [final('생각: 인사다.\n{"intent": "greeting"}\n끝.')]
     _, events = ask(client, "안녕")
     assert text_of(events).startswith("안녕, 영화 도우미 키노야")
+
+
+def test_nova_pro_routing_and_fields(stub, models):  # noqa: F811  T-01, T-03, T-04, T-05
+    models(base=NOVA, chat=PRO, taste=PRO, quiz=PRO)
+    assert [bedrock.model_for(f) for f in ("chat", "taste", "quiz")] == [PRO] * 3
+    assert not bedrock.is_openai(PRO)
+    # Nova Pro: temperature + maxTokens only; no reasoning/effort fields of any kind
+    expect(stub, {"modelId": PRO, "toolConfig": TOOL_CONFIG,
+                  "inferenceConfig": {"maxTokens": 1024, "temperature": 0.5}})  # fmt: skip
+    bedrock.converse(MESSAGES, [], TOOL_CONFIG)
+    stub.assert_no_pending_responses()
+
+
+def test_rollback_from_nova_pro(stub, models):  # noqa: F811  T-02, T-06, T-07
+    models(base=PRO, chat=NOVA, taste=NOVA, quiz=NOVA)  # rollback values, no code change
+    assert [bedrock.model_for(f) for f in ("chat", "taste", "quiz")] == [NOVA] * 3
+    models(base=NOVA)  # feature variables unset: the shared default
+    expect(stub, {"modelId": NOVA, "toolConfig": TOOL_CONFIG,
+                  "inferenceConfig": {"maxTokens": 1024, "temperature": 0.5}})  # fmt: skip
+    bedrock.converse(MESSAGES, [], TOOL_CONFIG)
+    stub.assert_no_pending_responses()
+
+
+def test_nova_pro_thinking_text_never_breaks_the_json(client, model):  # T-08
+    # Nova Pro (R3 live) writes <thinking>…</thinking> next to its output; braces in it must
+    # not be read as the answer.
+    model.script = [final('<thinking>장르는 {"x": 1} 같은 형식</thinking>\n{"intent": "greeting"}')]
+    _, events = ask(client, "안녕")
+    assert text_of(events).startswith("안녕, 영화 도우미 키노야")
+    assert len(model.calls) == 1  # parsed as is: no repair turn
