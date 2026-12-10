@@ -118,6 +118,7 @@ def parse_movie(raw: dict) -> dict:
         "vote_count": max(vote_count, 0),
         "popularity": number(raw.get("popularity")),
         "adult": raw.get("adult") is True,
+        "overview": text(raw.get("overview")),  # internal: quality checks (not in MovieSummary)
     }
 
 
@@ -243,13 +244,16 @@ def _fetch_pages(path: str, params: dict, numbers: Iterable[int]) -> list[dict |
     return list(_pool.map(lambda n: _safe(get_list, path, params, n), numbers))
 
 
-def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[list[dict], dict]:
+def upstream_page(
+    path: str, params: dict, page: int, page_size: int, keep: Callable[[dict], bool] | None = None
+) -> tuple[list[dict], dict]:
     """A Foglio page of a TMDB list, deduplicated across TMDB pages.
 
     Adult titles and repeated ids are dropped over TMDB pages 1..n before slicing, so a movie
     never appears on two Foglio pages and every page size reads the same sequence (home row
     = head of "more"). has_next only when a next unique title was actually read. Bounded
-    to LIST_MAX_PAGES upstream pages; past that, truncated.
+    to LIST_MAX_PAGES upstream pages; past that, truncated. keep (quality filter) drops more
+    titles before slicing, like adult ones.
     total: TMDB's count while nothing was dropped, the exact count once every page was read,
     otherwise null (unknown). Returns (movies, page fields without items).
     """
@@ -264,12 +268,18 @@ def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[l
         if isinstance(data, TmdbError):
             raise data
     raw = [r for data in pages for r in results(data)]
-    movies = unique_movies(parse_movie(r) for r in raw)
+
+    def usable() -> list[dict]:
+        movies = unique_movies(parse_movie(r) for r in raw)
+        return movies if keep is None else [m for m in movies if keep(m)]
+
+    movies = usable()
     while len(movies) <= end and n < limit:  # drops shortened the prefix: read one more page
         n += 1
         raw += results(get_list(path, params, n))
-        movies = unique_movies(parse_movie(r) for r in raw)
-    dropped = len(raw) != len(movies)
+        movies = usable()
+    # With keep, unread TMDB pages may hold failing titles too: TMDB's count is never used.
+    dropped = keep is not None or len(raw) != len(movies)
     truncated = total_pages > LIST_MAX_PAGES
     if truncated or (dropped and n < total_pages):
         total = None
@@ -447,13 +457,16 @@ def scan_pages(path: str, params: dict, pages: int = MAX_UPSTREAM_PAGES) -> tupl
     return unique_movies(parse_movie(r) for r in raw), len(read) < last or total_pages > last
 
 
-def verified_ott_movies(provider_ids: list[int], need: int) -> tuple[list[dict], dict]:
+def verified_ott_movies(
+    provider_ids: list[int], need: int, keep: Callable[[dict], bool] | None = None
+) -> tuple[list[dict], dict]:
     """Home "my OTT": discover titles in TMDB popularity order, kept only when KR flatrate on
     one of provider_ids is confirmed per title (same rule as /api/movies?scope=my_ott).
 
     Stops once `need` titles are confirmed (one more than the requested page needs, for
     has_next) instead of checking all 5 pages: the first page costs ~1 discover page of
-    checks rather than ~100. Order is TMDB's, so every page reads the same prefix.
+    checks rather than ~100. Titles failing keep (quality) are dropped before
+    their OTT check. Order is TMDB's, so every page reads the same prefix.
     Returns (confirmed movies, {"complete": every upstream page read without errors,
     "truncated": scan limit hit with pages left, or some checks failed}). All checks failing
     raises.
@@ -476,7 +489,9 @@ def verified_ott_movies(provider_ids: list[int], need: int) -> tuple[list[dict],
         data = get_list("/discover/movie", params, page)
         total_pages = count(data, "total_pages")
         batch = [
-            m for m in unique_movies(parse_movie(r) for r in results(data)) if m["id"] not in seen
+            m
+            for m in unique_movies(parse_movie(r) for r in results(data))
+            if m["id"] not in seen and (keep is None or keep(m))
         ]
         seen.update(m["id"] for m in batch)
         checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), batch))
@@ -759,7 +774,13 @@ def detail(db: Session, user: User, movie_id: int) -> dto.MovieDetail:
 def similar(
     db: Session, user: User, movie_id: int, page: int, page_size: int
 ) -> dto.Page[dto.MovieSummary]:
+    from app.services.quality import recommendable  # quality imports this module
+
     movies, fields = upstream_page(
-        f"/movie/{movie_id}/similar", {"language": LANGUAGE}, page, page_size
+        f"/movie/{movie_id}/similar",
+        {"language": LANGUAGE},
+        page,
+        page_size,
+        keep=lambda m: m["id"] != movie_id and recommendable(m),
     )
     return dto.Page(items=summaries(db, user, movies), **fields)
