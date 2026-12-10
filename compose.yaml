@@ -62,6 +62,11 @@ services:
       AI_WEB_INTERNAL_TOKEN: ${AI_WEB_INTERNAL_TOKEN:-}
       BEDROCK_REGION: ${BEDROCK_REGION:-ap-northeast-2}
       BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-global.amazon.nova-2-lite-v1:0}
+      # Per-feature overrides (R3); empty = BEDROCK_MODEL_ID
+      BEDROCK_CHAT_MODEL_ID: ${BEDROCK_CHAT_MODEL_ID:-}
+      BEDROCK_TASTE_MODEL_ID: ${BEDROCK_TASTE_MODEL_ID:-}
+      BEDROCK_QUIZ_MODEL_ID: ${BEDROCK_QUIZ_MODEL_ID:-}
+      BEDROCK_REASONING_EFFORT: ${BEDROCK_REASONING_EFFORT:-low}
       # AWS credentials: default chain only (EKS Pod Identity). No keys here or in .env.
     healthcheck: *py-healthcheck
 

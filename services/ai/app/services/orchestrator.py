@@ -791,7 +791,7 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
             "kino request_id=%s model=%s prompt=%s outcome=%s model_calls=%d tool_calls=%d "
             "verify_calls=%d lookup_failures=%d input_tokens=%d output_tokens=%d candidates=%d "
             "discarded=%d cards=%d repairs=%d reselects=%d seconds=%.2f",
-            chat.request_id, settings.bedrock_model_id, PROMPT_VERSION, outcome_code,
+            chat.request_id, bedrock.model_for("chat"), PROMPT_VERSION, outcome_code,
             chat.model_calls, chat.tool_calls, chat.verify_calls, ledger.failed,
             chat.input_tokens, chat.output_tokens, candidates, chat.discarded, cards,
             chat.repairs, chat.reselects, time.monotonic() - started,

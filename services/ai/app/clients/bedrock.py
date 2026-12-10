@@ -43,18 +43,55 @@ def client() -> Any:
         return _client
 
 
-def converse(messages: list[dict], system: list[dict], tool_config: dict) -> dict:
-    try:
-        return client().converse(
-            modelId=settings.bedrock_model_id,
-            messages=messages,
-            system=system,
-            toolConfig=tool_config,
-            inferenceConfig={
-                "maxTokens": settings.kino_max_tokens,
-                "temperature": settings.kino_temperature,
+def model_for(feature: str) -> str:
+    """BEDROCK_<FEATURE>_MODEL_ID (chat, taste, quiz) or the shared BEDROCK_MODEL_ID. Rolling
+    back is an environment change: unset the feature variable or set the Nova id (R3)."""
+    return getattr(settings, f"bedrock_{feature}_model_id") or settings.bedrock_model_id
+
+
+def is_openai(model_id: str) -> bool:
+    """OpenAI GPT on Bedrock: global./us. inference profile or the bare id."""
+    return model_id.startswith("openai.") or ".openai." in model_id
+
+
+def inference(model_id: str, temperature: float, max_tokens: int) -> dict:
+    """Request fields per model family; a setting a model does not take is never sent.
+
+    Nova: maxTokens + temperature. OpenAI GPT (GPT-6 Luna): maxTokens and the reasoning effort
+    in additionalModelRequestFields (model card: none/low/medium/high/xhigh/max, default
+    medium); temperature is left out for these reasoning models (R3)."""
+    if is_openai(model_id):
+        return {
+            "inferenceConfig": {"maxTokens": max_tokens},
+            "additionalModelRequestFields": {
+                "reasoning": {"effort": settings.bedrock_reasoning_effort}
             },
-        )
+        }
+    return {"inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature}}
+
+
+def converse(
+    messages: list[dict],
+    system: list[dict],
+    tool_config: dict | None = None,
+    *,
+    feature: str = "chat",
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> dict:
+    """One Converse call on the shared client. Each feature picks its model (model_for) and may
+    pass its own settings (Kino 0.5/1024 by default); without tool_config no tools are offered."""
+    model_id = model_for(feature)
+    request = {"modelId": model_id, "messages": messages, "system": system}
+    request |= inference(
+        model_id,
+        settings.kino_temperature if temperature is None else temperature,
+        max_tokens or settings.kino_max_tokens,
+    )
+    if tool_config is not None:
+        request["toolConfig"] = tool_config
+    try:
+        return client().converse(**request)
     except ClientError as exc:  # e.g. AccessDeniedException, ThrottlingException
         raise BedrockError(str(exc.response.get("Error", {}).get("Code", "ClientError"))) from None
     except BotoCoreError as exc:  # connection, read timeout, credentials

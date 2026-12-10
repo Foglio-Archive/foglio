@@ -1,4 +1,6 @@
-from pydantic import SecretStr
+from typing import Literal
+
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +14,13 @@ class Settings(BaseSettings):
     # Bedrock (Notion 06 §3). Credentials come from the default AWS chain (Pod Identity on EKS).
     bedrock_region: str = "ap-northeast-2"
     bedrock_model_id: str = "global.amazon.nova-2-lite-v1:0"
+    # Per-feature overrides (R3); empty = bedrock_model_id. GPT-6 Luna is
+    # global.openai.gpt-6-luna (global inference profile only in ap-northeast-2).
+    bedrock_chat_model_id: str = ""
+    bedrock_taste_model_id: str = ""
+    bedrock_quiz_model_id: str = ""
+    # Sent only to OpenAI GPT models; high and above are not used (cost, latency).
+    bedrock_reasoning_effort: Literal["none", "low", "medium"] = "low"
     kino_temperature: float = 0.5
     kino_max_tokens: int = 1024
 
@@ -31,6 +40,11 @@ class Settings(BaseSettings):
     web_internal_url: str = "http://web:8000"
     ai_web_internal_token: SecretStr = SecretStr("")
     web_timeout_seconds: float = 5.0
+
+    @field_validator("bedrock_reasoning_effort", mode="before")
+    @classmethod
+    def _effort(cls, value):
+        return value or "low"  # BEDROCK_REASONING_EFFORT= (empty, as in .env.example)
 
 
 settings = Settings()
