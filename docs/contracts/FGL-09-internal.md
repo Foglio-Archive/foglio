@@ -68,4 +68,4 @@
 ## 6. 이번 범위 밖
 
 - `/internal/quiz/facts`, `/internal/quiz/generate`는 FGL-10-B에서 정한다. 현재 404다.
-- Game이 실제로 `X-Foglio-Game-Token`을 보내는 구현은 Game 브랜치(FGL-10)에서 연결한다.
+- Game 클라이언트는 main #23(`services/game/app/clients.py`)에 있다. 이 계약과 같은 헤더·쿠키·응답을 쓴다. 두 서비스에 `GAME_WEB_INTERNAL_TOKEN`을 같은 값으로 넣는다.
