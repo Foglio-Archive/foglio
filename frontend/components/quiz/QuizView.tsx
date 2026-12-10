@@ -9,6 +9,9 @@ import { useQuiz } from "./useQuiz";
 import { useQuizNavigation } from "./useQuizNavigation";
 import styles from "./Quiz.module.css";
 
+// 채점 결과 목록에 보이는 문제 분류 이름. Game 계약의 category 값(영문)을 화면 문구로 바꾼다.
+const CATEGORY_LABELS: Record<string, string> = { director: "감독", actor: "출연 배우", genre: "장르", title: "영화 제목", release_year: "개봉 연도" };
+
 // 시작부터 결과까지 상태를 유지하고 별도 패널 개폐로 게임을 초기화하지 않는다.
 export function QuizView() {
   const params = useSearchParams();
@@ -80,7 +83,7 @@ export function QuizView() {
         <h2 ref={heading} tabIndex={-1} className={styles.score} aria-label={`${quiz.result.total}문제 중 ${quiz.result.score}문제 정답`}>{quiz.result.score} / {quiz.result.total}</h2>
         <p className={styles.title}>{quiz.result.title}</p>
         <div className={styles.reviews} aria-label="문제별 해설">{quiz.result.review.map((item, index) => <details key={item.question.id}>
-          <summary><span>{index + 1}. {item.question.category}</span><span className={`${styles.reviewStatus} ${item.selected_option_id !== item.correct_option_id ? styles.incorrect : ""}`}>{item.selected_option_id === item.correct_option_id ? "정답" : "오답"}</span></summary>
+          <summary><span>{index + 1}. {CATEGORY_LABELS[item.question.category] ?? "영화 퀴즈"}</span><span className={`${styles.reviewStatus} ${item.selected_option_id !== item.correct_option_id ? styles.incorrect : ""}`}>{item.selected_option_id === item.correct_option_id ? "정답" : "오답"}</span></summary>
           <div className={styles.explanation}><h3>{item.question.text}</h3><p>내 선택: {item.question.options.find((option) => option.id === item.selected_option_id)?.text}</p><p>정답: {item.question.options.find((option) => option.id === item.correct_option_id)?.text}</p><p>{item.explanation}</p></div>
         </details>)}</div>
         <p className={styles.reviewHint}>문제를 누르면 정답과 해설을 볼 수 있어요.</p>
