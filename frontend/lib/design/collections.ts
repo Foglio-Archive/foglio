@@ -27,4 +27,3 @@ export const DISCOVER_GENRES = GENRE_ORDER.flatMap((id, index) => {
   const genre = GENRES.find((item) => item.id === id);
   return genre ? [{ ...genre, name: id === 878 ? "SF" : id === 10770 ? "TV 영화" : genre.name, image: GENRE_ART[index] ?? null }] : [];
 });
-

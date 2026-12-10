@@ -16,13 +16,12 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api/errors";
 import { deleteWatched, deleteWatchlist, getMovieRecord, putWatched, putWatchlist } from "@/lib/api/mock/archive";
-import type { MockState } from "@/lib/api/mock/home";
-import { getMovieDetail, getSimilar } from "@/lib/api/mock/movie";
+import { getMovieDetail, getSimilar } from "@/lib/api/movies";
 import type { MovieDetail, MovieSummary, PersonSummary } from "@/lib/types/movie";
 
 import styles from "./MovieDetailView.module.css";
 
-type Result = { key: string; data: MovieDetail | null; similar: MovieSummary[]; missing: boolean; failed: boolean };
+type Result = { key: string; data: MovieDetail | null; missing: boolean; failed: boolean };
 
 // 포스터와 정보 패널 자리를 유지해 로딩 중 화면 이동을 줄인다.
 export function MovieDetailSkeleton() {
@@ -84,13 +83,31 @@ function SimilarMovies({ movies }: { movies: MovieSummary[] }) {
   );
 }
 
+// 유사 작품 장애를 상세 본문과 분리해 부분 결과와 재시도를 유지한다.
+function SimilarSection({ id }: { id: number }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ key: string; data?: Awaited<ReturnType<typeof getSimilar>>; failed?: boolean } | null>(null);
+  const key = `${id}:${attempt}`;
+  useEffect(() => {
+    let active = true;
+    getSimilar(id).then((data) => active && setResult({ key, data }), () => active && setResult({ key, failed: true }));
+    return () => { active = false; };
+    // 재시도와 영화 ID가 요청을 구분한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const current = result?.key === key ? result : null;
+  if (!current) return <p role="status">비슷한 영화 불러오는 중...</p>;
+  if (current.failed) return <ErrorState message="비슷한 영화를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} />;
+  return <>{current.data?.truncated && <p role="status">조회 범위 제한</p>}{current.data?.items.length ? <SimilarMovies movies={current.data.items} /> : <EmptyState message="비슷한 영화가 없어요." />}</>;
+}
+
 // 홈과 같은 OTT 로고 원본을 써서 어느 화면에서나 같은 로고가 보이게 한다.
 const PROVIDER_LOGOS: Record<string, string> = Object.fromEntries(
   ["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"].map((code) => [code, `/ott/${code}.png`]),
 );
 
 // 영화가 바뀌면 지역 상태도 새로 만들어 다른 작품의 선택을 남기지 않는다.
-function DetailContent({ movie, similar, mockTrailer, mockRatingError }: { movie: MovieDetail; similar: MovieSummary[]; mockTrailer: boolean; mockRatingError: boolean }) {
+function DetailContent({ movie, mockTrailer, mockRatingError }: { movie: MovieDetail; mockTrailer: boolean; mockRatingError: boolean }) {
   const router = useRouter();
   const show = useToast();
   const version = useArchiveVersion();
@@ -194,7 +211,7 @@ function DetailContent({ movie, similar, mockTrailer, mockRatingError }: { movie
                   <ul id={`movie-${movie.id}-providers`} className={styles.providerList}>
                     {providers.map((provider) => {
                       const logo = provider.logo_url ?? (provider.code ? PROVIDER_LOGOS[provider.code] : null);
-                      return <li key={provider.provider_id} className={styles.chip}>{logo && <Image src={logo} width={34} height={22} alt="" />}<span>{provider.name}</span></li>;
+                      return <li key={provider.provider_id} className={styles.chip}>{logo && <Image src={logo} width={34} height={22} alt="" />}<span>{provider.name}{provider.subscribed ? " (내 구독)" : ""}<small> {provider.types.map((type) => ({ flatrate: "구독", rent: "대여", buy: "구매", free: "무료", ads: "광고 포함" })[type] ?? type).join(", ")}</small></span></li>;
                     })}
                   </ul>
                   {movie.providers.length > 3 && <button type="button" className={styles.more} aria-label={allProviders ? "OTT 접기" : `OTT 더보기 (+${movie.providers.length - 3})`} aria-expanded={allProviders} aria-controls={`movie-${movie.id}-providers`} onClick={() => setAllProviders((value) => !value)}>{allProviders ? "-" : "+"}</button>}
@@ -230,7 +247,7 @@ function DetailContent({ movie, similar, mockTrailer, mockRatingError }: { movie
               {!watched && <p id="rating-hint" className={styles.recordNote}>봤어요를 누르면 별점을 남길 수 있어요.</p>}
             </section>
           </div>
-          {similar.length > 0 && <SimilarMovies movies={similar} />}
+          <SimilarSection id={movie.id} />
         </div>
       </article>
       <Modal open={trailerOpen} wide title={`${movie.title} 예고편`} onClose={() => setTrailerOpen(false)}>
@@ -259,21 +276,21 @@ function DetailContent({ movie, similar, mockTrailer, mockRatingError }: { movie
 }
 
 // 요청 조건과 응답을 묶어 빠른 이동과 재시도 중 늦게 도착한 응답을 버린다.
-export function MovieDetailView({ id, mockState, mockTrailer, mockRatingError = false }: { id: number; mockState: MockState; mockTrailer: boolean; mockRatingError?: boolean }) {
+export function MovieDetailView({ id, mockRatingError = false }: { id: number; mockRatingError?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
-  const key = JSON.stringify([id, mockState, attempt]);
+  const key = JSON.stringify([id, attempt]);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getMovieDetail(id, { mockState }), getSimilar(id)]).then(
-      ([data, similar]) => active && setResult({ key, data, similar, missing: false, failed: false }),
-      (error: unknown) => active && setResult({ key, data: null, similar: [], missing: error instanceof ApiError && error.status === 404, failed: true }),
+    getMovieDetail(id).then(
+      (data) => active && setResult({ key, data, missing: false, failed: false }),
+      (error: unknown) => active && setResult({ key, data: null, missing: error instanceof ApiError && error.status === 404, failed: true }),
     );
     return () => {
       active = false;
     };
-    // key가 id, mockState, attempt를 모두 담는다.
+    // key가 id, attempt를 모두 담는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -281,7 +298,7 @@ export function MovieDetailView({ id, mockState, mockTrailer, mockRatingError = 
   if (!current) return <MovieDetailSkeleton />;
   return (
     <div className={styles.page}>
-      {current.missing ? <EmptyState message="영화를 찾을 수 없어요." action={<Link href="/search" className="text-accent underline">영화 탐색으로</Link>} /> : current.failed ? <ErrorState message="영화 정보를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} /> : current.data && <DetailContent key={current.data.id} movie={current.data} similar={current.similar} mockTrailer={mockTrailer} mockRatingError={mockRatingError} />}
+      {current.missing ? <EmptyState message="영화를 찾을 수 없어요." action={<Link href="/search" className="text-accent underline">영화 탐색으로</Link>} /> : current.failed ? <ErrorState message="영화 정보를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} /> : current.data && <DetailContent key={current.data.id} movie={current.data} mockTrailer={false} mockRatingError={mockRatingError} />}
     </div>
   );
 }
