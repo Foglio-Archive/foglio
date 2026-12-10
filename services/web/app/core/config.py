@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     # Extra BEGIN IMMEDIATE attempts after busy_timeout (5 s) runs out, then 503 DB_BUSY.
     db_busy_retries: int = 2
 
+    # Release notifications (FGL-11), in-process daily batch: docs/evidence/FGL-11-B.md.
+    notification_scheduler_enabled: bool = True
+    notification_run_hour_kst: int = 9  # 03 §10 suggestion: once a day at 09:00 KST
+    notification_check_seconds: int = 300  # how often the scheduler checks whether a run is due
+    notification_retry_seconds: int = 1800  # wait after a failed or partial run
+    notification_lease_seconds: int = 600  # renewed between lookup chunks while the run is alive
+    notification_max_lookups: int = 3000  # TMDB lookups per phase; past it the run is partial
+    notification_workers: int = 4  # concurrent batch lookups (below tmdb_max_concurrency)
+
     @property
     def is_local(self) -> bool:
         return self.app_env in LOCAL_ENVS

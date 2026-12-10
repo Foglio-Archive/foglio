@@ -9,6 +9,8 @@ _TMP = Path(tempfile.mkdtemp(prefix="foglio-test-"))
 atexit.register(shutil.rmtree, _TMP, ignore_errors=True)
 os.environ["DATABASE_URL"] = f"sqlite:///{(_TMP / 'app.db').as_posix()}"
 os.environ["APP_ENV"] = "test"
+# No wall-clock batch runs during tests; scheduler tests start it explicitly.
+os.environ["NOTIFICATION_SCHEDULER_ENABLED"] = "false"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

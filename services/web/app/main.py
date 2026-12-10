@@ -10,15 +10,19 @@ from app.api.health import router as health_router
 from app.api.home import router as home_router
 from app.api.me import router as me_router
 from app.api.movies import router as movies_router
+from app.api.notifications import router as notifications_router
 from app.api.people import router as people_router
 from app.api.records import router as records_router
 from app.clients.tmdb import tmdb
 from app.core import errors
+from app.jobs.release_notifications import scheduler
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    scheduler.start()  # daily release notifications (off with NOTIFICATION_SCHEDULER_ENABLED)
     yield
+    scheduler.stop()  # before the TMDB client it uses goes away
     tmdb.close()  # release pooled upstream connections on shutdown
 
 
@@ -35,5 +39,6 @@ for router in (
     home_router,
     records_router,
     artists_router,
+    notifications_router,
 ):
     app.include_router(router, prefix="/api")

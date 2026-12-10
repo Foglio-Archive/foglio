@@ -613,10 +613,11 @@ def person_summary(raw: dict, bases: dict[str, str], roles: list[str]) -> dto.Pe
     )
 
 
-def kr_release(movie_id: int) -> tuple[str | None, str | None]:
+def kr_release(movie_id: int, ttl: int = TTL_RELEASE_OTT) -> tuple[str | None, str | None]:
     """(KR theatrical date, KR certification). type 3 = theatrical; type 2 (limited) is only
-    a candidate for the certification. Ambiguous values stay null (never invented)."""
-    data = tmdb.get(f"/movie/{movie_id}/release_dates", ttl=TTL_RELEASE_OTT)
+    a candidate for the certification. Ambiguous values stay null (never invented).
+    ttl=0 bypasses the cache (release notification batch, 03 §11)."""
+    data = tmdb.get(f"/movie/{movie_id}/release_dates", ttl=ttl)
     entries = [
         rd
         for country in results(data)
