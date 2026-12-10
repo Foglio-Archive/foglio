@@ -30,7 +30,7 @@ async (page) => {
   else {data={};status=404;}
   await route.fulfill({status,contentType:"application/json",body:JSON.stringify(data)});
  });
- await page.goto("http://127.0.0.1:3105/search");
+ await page.goto("http://localhost:3000/search");
  await page.getByText("실제 API 검증 작품",{exact:true}).first().waitFor();
  check(await page.getByText(/조회 범위 제한/).isVisible(),"nullable totals and truncated notice");
  check(!(await page.locator("body").innerText()).includes("null편"),"no fabricated null total");
@@ -41,7 +41,7 @@ async (page) => {
  await page.getByRole("button",{name:"내 OTT",exact:true}).click();
  await page.getByRole("button",{name:"OTT",exact:true}).click();
  check(await page.getByText("넷플릭스",{exact:true}).isVisible() && await page.getByText("쿠팡플레이",{exact:true}).count()===0 && await page.getByText("웨이브",{exact:true}).count()===0,"only subscribed filterable OTT offered");
- mode="empty";await page.goto("http://127.0.0.1:3105/search");
+ mode="empty";await page.goto("http://localhost:3000/search");
  await page.getByText("검색 결과 0편",{exact:true}).waitFor();
  check(await page.getByText(/조건에 맞는 영화가 없어요/).isVisible(),"200 empty differs from error");
  mode="error";await page.reload();
@@ -51,10 +51,10 @@ async (page) => {
  check(true,"503 error and successful retry");
  mode="bad";await page.reload();await page.getByText(/영화 목록을 불러오지 못했어요/).waitFor();
  check(await page.getByRole("button",{name:"다시 시도"}).isVisible(),"400 bad query remains error with retry");
- mode="no_subs";await page.goto("http://127.0.0.1:3105/search?scope=my_ott");
+ mode="no_subs";await page.goto("http://localhost:3000/search?scope=my_ott");
  await page.getByRole("link",{name:"구독 OTT 설정하기"}).waitFor();
  check(true,"non-filterable-only subscription prompts registration");
- mode="home";failed=true;requests=[];await page.goto("http://127.0.0.1:3105/");
+ mode="home";failed=true;requests=[];await page.goto("http://localhost:3000/");
  await page.locator("#now-playing").getByRole("button",{name:"다시 시도"}).waitFor();
  check(await page.locator("#popular").getByText("실제 API 검증 작품",{exact:true}).first().count()>0,"one home section failure preserves popular");
  check(await page.locator("#taste").getByRole("link",{name:"개인 설정하기"}).isVisible(),"preference registration state");
@@ -65,7 +65,7 @@ async (page) => {
  await page.locator("#now-playing").getByRole("link",{name:/더보기/}).click();
  await page.getByText("실제 API 검증 작품",{exact:true}).first().waitFor();
  check(requests.filter(x=>x===homeRequest).length>=2,"home and more use identical endpoint and parameters");
- mode="detail";await page.goto("http://127.0.0.1:3105/movies/900001");
+ mode="detail";await page.goto("http://localhost:3000/movies/900001");
  await page.getByText("검증용 줄거리",{exact:true}).waitFor();
  await page.getByText("비슷한 영화를 불러오지 못했어요.",{exact:true}).waitFor();
  check(await page.getByText("시청 가능한 OTT 정보를 확인할 수 없어요.",{exact:true}).isVisible(),"provider unavailable differs from empty");
@@ -78,21 +78,21 @@ async (page) => {
  await page.getByRole("link",{name:"실제 감독",exact:true}).click();
  await page.getByText("필모그래피 소개",{exact:true}).waitFor();
  check(await page.getByText("실제 API 검증 작품",{exact:true}).first().isVisible(),"real person link and filmography");
- mode="invalid";await page.goto("http://127.0.0.1:3105/search");await page.getByText(/영화 목록을 불러오지 못했어요/).waitFor();
+ mode="invalid";await page.goto("http://localhost:3000/search");await page.getByText(/영화 목록을 불러오지 못했어요/).waitFor();
  check(await page.getByRole("button",{name:"다시 시도"}).isVisible(),"422 remains error with retry");
  mode="slow";await page.reload();
  await page.getByRole("status",{name:"영화 목록 불러오는 중"}).waitFor();
  check(true,"loading remains visible for slow first request");
  await page.getByText("실제 API 검증 작품",{exact:true}).first().waitFor({timeout:10000});
  check(true,"five-second request resolves to results");
- mode="search";requests=[];await page.goto("http://127.0.0.1:3105/discover/genres/878");
+ mode="search";requests=[];await page.goto("http://localhost:3000/discover/genres/878");
  await page.getByText("실제 API 검증 작품",{exact:true}).first().waitFor();
  check(requests.some(x=>x.startsWith("/api/movies?") && x.includes("genre_ids=878")),"genre page uses movies API genre filter");
- requests=[];await page.goto("http://127.0.0.1:3105/discover/curation/space");
+ requests=[];await page.goto("http://localhost:3000/discover/curation/space");
  await page.getByText("실제 API 검증 작품",{exact:true}).first().waitFor();
  check(requests.some(x=>x==="/api/home/sections/curation?page=1&page_size=20&theme_id=space"),"curation uses home section contract");
  await page.addInitScript(() => { Date.now = () => Date.parse("2026-12-09T15:30:00Z"); });
- mode="home";failed=false;await page.goto("http://127.0.0.1:3105/");
+ mode="home";failed=false;await page.goto("http://localhost:3000/");
  await page.locator("#upcoming").getByText("2026.12.10 | D-DAY",{exact:true}).waitFor();
  check(true,"D-day compares KST calendar dates across UTC midnight");
  return {passed:checks.length,checks};

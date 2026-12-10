@@ -47,7 +47,7 @@ export function SectionShell({ data, id, eyebrow, title, description, moreHref, 
       </div>}
       {status === "error" && <ErrorState message="목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." onRetry={onRetry} />}
       {status === "empty" && <EmptyState message={emptyMessage} action={emptyAction} />}
-      {data?.truncated && <p role="status">조회 범위 제한: 일부 작품만 표시돼요.</p>}
+      {/* 홈 행은 상위 몇 편만 보여 주므로 조회 범위 안내는 더보기 목록에서만 보여 준다(Figma 홈에 없는 문구). */}
       {status === "ready" && children}
     </section>
   );

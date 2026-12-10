@@ -98,7 +98,7 @@ function SimilarSection({ id }: { id: number }) {
   const current = result?.key === key ? result : null;
   if (!current) return <p role="status">비슷한 영화 불러오는 중...</p>;
   if (current.failed) return <ErrorState message="비슷한 영화를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} />;
-  return <>{current.data?.truncated && <p role="status">조회 범위 제한</p>}{current.data?.items.length ? <SimilarMovies movies={current.data.items} /> : <EmptyState message="비슷한 영화가 없어요." />}</>;
+  return <>{current.data?.items.length ? <SimilarMovies movies={current.data.items} /> : <EmptyState message="비슷한 영화가 없어요." />}</>;
 }
 
 // 홈과 같은 OTT 로고 원본을 써서 어느 화면에서나 같은 로고가 보이게 한다.
