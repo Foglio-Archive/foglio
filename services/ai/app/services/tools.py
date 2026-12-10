@@ -16,8 +16,29 @@ GENRES = {28: "액션", 12: "모험", 16: "애니메이션", 35: "코미디", 80
 # Filter-capable catalog codes (Web providers.available_for_filter=1, 7 active KR mappings);
 # coupang_play has no verified TMDB mapping, so Web would refuse it in discover.
 PROVIDER_CODES = ("netflix", "disney_plus", "wavve", "watcha", "tving", "apple_tv", "prime_video")
-OVERVIEW_CHARS = 160
+# Enough of a list overview to judge mood and subject (R2: live KR overviews have a median of
+# ~300 chars; 160 cut half of them mid-story).
+OVERVIEW_CHARS = 300
 MAX_LOOKUPS = 40  # titles kept for movie questions (not cards) per request
+DETAIL_AFTER_LIST = (
+    "목록을 조회한 뒤에는 get_movie_details를 쓰지 않는다. 추천은 목록의 overview로 판단하고, "
+    "특정 영화 질문은 서버가 상세 정보를 확인한다. 지금 지정된 JSON 객체 하나만 출력하라."
+)
+# One list call leaves LIST_RESERVE of the candidate slots free, so a second genre still adds
+# titles (R2: one popular discover page could take the whole cap). Not 10/10: a half share made
+# Nova page until the tool budget ran out (R2 live, 44-56k input tokens).
+LIST_RESERVE = 5
+# ponytail: a word list over the overview, not a tone model. A hit means the story has crime,
+# war, violence or horror in it, which a "calm/warm" request should not get; it says nothing
+# about films without a hit. Upgrade path: TMDB keywords (/movie/{id}/keywords) via Web.
+CONFLICT_CUES = ("살인", "살해", "시체", "전쟁", "전투", "폭력", "복수", "테러", "마피아", "범죄",
+                 "탈옥", "교도소", "감옥", "수용소", "학살", "좀비", "괴물", "악령", "귀신", "납치",
+                 "인질", "연쇄", "총격", "폭발", "암살", "마약", "도둑", "강도", "추격", "저주",
+                 "악마", "침공", "사투", "억압")  # fmt: skip
+
+
+def conflict_cues(overview: str | None) -> list[str]:
+    return [cue for cue in CONFLICT_CUES if cue in (overview or "")][:3]
 
 
 class _Input(BaseModel):
@@ -95,6 +116,8 @@ class Ledger:
     found: int = 0  # answered (results, empty page or a real 404)
     failed: int = 0  # Web/TMDB could not answer
     failed_ids: set[int] = field(default_factory=set)  # detail lookups that failed
+    lists: int = 0  # search/discover calls answered
+    listed: bool = False  # the model saw a list in an earlier turn (set by the tool loop)
 
     def _store(self, movie: dict) -> dict:
         return self.watched if movie["watched"] else self.candidates
@@ -112,11 +135,25 @@ class Ledger:
         store[movie_id] = item
         return "new"
 
-    def add_candidates(self, items: list[dict]) -> tuple[list[dict], bool]:
-        """(items shown to the model, cap reached)."""
-        added = [(item, self.add(item)) for item in items]
+    def add_candidates(self, items: list[dict]) -> tuple[list[dict], bool, bool]:
+        """(items shown to the model, cap reached, this call's share used up). A new unwatched
+        recommendable title past the share is neither stored nor shown, like one past the cap."""
+        room = self.max_candidates - LIST_RESERVE
+        added = []
+        for item in items:
+            movie = item["movie"]
+            fresh = (item["recommendable"] and not movie["watched"]
+                     and movie["id"] not in self.candidates)  # fmt: skip
+            if fresh and room <= 0:
+                full = len(self.candidates) >= self.max_candidates
+                added.append((item, "full" if full else "share"))
+                continue
+            how = self.add(item)
+            room -= fresh and how == "new"
+            added.append((item, how))
         shown = [item for item, how in added if how in ("new", "known")]
-        return shown, any(how == "full" for _, how in added)
+        hows = {how for _, how in added}
+        return shown, "full" in hows, "share" in hows
 
     def add_detail(self, facts: dict) -> None:
         """A detail lookup joins the candidates only through the same capped path."""
@@ -126,11 +163,11 @@ class Ledger:
             summary = {k: movie[k] for k in SUMMARY_KEYS}
             self.add({"movie": summary, "overview": movie["overview"], "recommendable": True})
 
-    def card_movie(self, movie_id: int, include_watched: bool) -> dict | None:
-        item = self.candidates.get(movie_id) or (
+    def card_item(self, movie_id: int, include_watched: bool) -> dict | None:
+        """The stored CandidateMovie (movie summary + full overview) a card may use."""
+        return self.candidates.get(movie_id) or (
             self.watched.get(movie_id) if include_watched else None
         )
-        return item["movie"] if item else None
 
     def known(self, movie_id: int) -> bool:
         return any(movie_id in s for s in (self.candidates, self.watched, self.lookups,
@@ -150,7 +187,7 @@ def _short(text: str | None, limit: int) -> str | None:
     return text if not text or len(text) <= limit else text[:limit] + "…"
 
 
-def _list_view(items: list[dict], body: dict, capped: bool, ledger: Ledger) -> dict:
+def _list_view(items: list[dict], body: dict, capped: bool, shared: bool, ledger: Ledger) -> dict:
     usable = sum(i["recommendable"] and not i["movie"]["watched"] for i in items)
     view = {
         "movies": [
@@ -166,15 +203,19 @@ def _list_view(items: list[dict], body: dict, capped: bool, ledger: Ledger) -> d
                 "recommendable": i["recommendable"],
                 "overview": _short(i["overview"], OVERVIEW_CHARS),
             }
+            | ({"conflict_cues": cues} if (cues := conflict_cues(i["overview"])) else {})
             for i in items
         ],
         "page": body["page"],
-        "has_next": body["has_next"] and not capped,
+        "has_next": body["has_next"] and not (capped or shared),
         "usable": usable,  # recommendable and unwatched on this page
         "candidates": len(ledger.candidates),
     }
     if capped:
         view["note"] = "추천 후보 상한(20편)에 도달해 이후 추천 가능 작품은 제외했다."
+    elif shared:
+        share = ledger.max_candidates - LIST_RESERVE
+        view["note"] = f"한 번의 조회로는 추천 후보를 {share}편까지 담았다."
     elif usable < 3 and body["has_next"]:
         view["note"] = "추천 가능한 작품이 적다. 추천이 목적이면 다음 page를 조회할 수 있다."
     return view
@@ -223,6 +264,11 @@ def run_tool(
     if name not in TOOLS:
         return {"error": f"허용되지 않은 도구: {str(name)[:40]}"}, "error"
     model, action = TOOLS[name]
+    if action == "detail" and ledger.listed:
+        # R2 live: after a list, Nova fetched details one title per turn (up to 4 extra model
+        # calls, ~50k tokens). A list overview is what picks are judged on, and movie_info
+        # fetches its own details, so this lookup is refused without a Web call.
+        return {"error": DETAIL_AFTER_LIST}, "error"
     try:
         args = model.model_validate(raw if isinstance(raw, dict) else {})
     except ValidationError as exc:
@@ -244,8 +290,9 @@ def run_tool(
         return {"error": reason, "code": exc.code}, "error"
     if action in ("search", "discover"):
         ledger.found += 1
-        shown, capped = ledger.add_candidates(body["items"])
-        return _list_view(shown, body, capped, ledger), "success"
+        ledger.lists += 1
+        shown, capped, shared = ledger.add_candidates(body["items"])
+        return _list_view(shown, body, capped, shared, ledger), "success"
     if action == "detail":
         ledger.found += 1
         ledger.add_detail(body)
