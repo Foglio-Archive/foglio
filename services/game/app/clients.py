@@ -51,6 +51,9 @@ class InternalHttp:
             raise ApiError(503, unavailable, "잠시 후 다시 시도해 주세요.") from exc
         if auth and result.status_code == 401:
             raise ApiError(401, "AUTH_REQUIRED", "로그인이 필요합니다.")
+        if self.ai and result.status_code == 502:
+            # AI가 생성 결과를 자체 검증에서 거부한 경우(계약상 502)는 재생성 대상으로 넘긴다.
+            raise ApiError(502, "UPSTREAM_ERROR", "생성 결과가 올바르지 않습니다.")
         if result.status_code >= 500:
             raise ApiError(503, unavailable, "잠시 후 다시 시도해 주세요.")
         if result.status_code != 200:
