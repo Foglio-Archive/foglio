@@ -3,10 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { completeOnboarding } from "@/lib/api/mock/auth";
+import { completeOnboarding, getMe } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/errors";
 import { GENRES } from "@/lib/design/genres";
 import { PROVIDERS } from "@/lib/design/providers";
 import type { ProviderCode } from "@/lib/types/auth";
@@ -60,14 +61,36 @@ export function OnboardingFlow() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // 들어오자마자 /api/me로 로그인 상태를 확인한다. 로그인 전이면 로그인으로, 이미 마쳤으면 홈으로 보낸다.
+  useEffect(() => {
+    const controller = new AbortController();
+    getMe(controller.signal)
+      .then((user) => {
+        if (user.onboarding_completed) router.replace("/");
+      })
+      .catch((reason) => {
+        if (reason instanceof ApiError && reason.status === 401) router.replace("/login");
+      });
+    return () => controller.abort();
+  }, [router]);
+
   async function save(providerCodes: ProviderCode[], genreIds: number[]) {
     setSaving(true);
     setError(null);
     try {
       await completeOnboarding(providerCodes, genreIds);
       router.push("/");
-    } catch {
-      setError("설정을 저장하지 못했어요. 다시 시도해 주세요.");
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) {
+        router.replace("/login");
+      } else if (reason instanceof ApiError && reason.code === "ONBOARDING_ALREADY_COMPLETED") {
+        // 다른 값으로 이미 완료된 계정. 서버 상태를 다시 읽고 홈으로 보낸다(설정 변경은 개인 설정에서).
+        await getMe().catch(() => null);
+        router.replace("/");
+      } else {
+        // 선택한 OTT, 장르는 그대로 두고 다시 시도할 수 있게 한다.
+        setError("설정을 저장하지 못했어요. 다시 시도해 주세요.");
+      }
     } finally {
       // 저장 성공 후 뒤로 돌아온 화면에도 잠금이 남지 않게 한다.
       setSaving(false);
