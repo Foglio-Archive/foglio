@@ -717,3 +717,143 @@ Notion은 수정하지 않았다. 05, 07, 08은 이번에 실제로 열어 확�
 | 이 문서 | docs(evidence): record FGL-11-B R1 verification results |
 
 - push: `git push origin feat/FGL-11-notifications` (일반 push). 결과 SHA는 최종 보고에 기록한다.
+
+---
+
+# FGL-11-B-R2 — 알림 배치 최종 안정화
+
+작업일: 2026-12-11 KST. R1 Codex 재검수에서 지적된 백엔드 경계 조건 3건만 수정했다. 위 R1 증적은 바꾸지 않았다. 이번 R2에서는 **전체 테스트를 실행하지 않았다.** R1의 Web 853, AI 219, Game 94 통과 기록은 R1 시점(`77ff1ca`) 결과이며 R2에서 다시 검증한 값이 아니다.
+
+## R2-1. 작업 시작 기준 SHA
+
+- 브랜치 `feat/FGL-11-notifications`, 시작 HEAD `eb270d2` (원격과 같음).
+- origin/main `833d53d` (R1 통합 기준과 같음, `git rev-list --left-right --count origin/main...HEAD` → `0 7`). main 추가 통합은 필요 없었다.
+
+## R2-2. 수정 방법
+
+### R2-01 최초 미완료 배치의 날짜 범위
+
+- 문제: 성공 체크포인트가 없으면 `start = target`이었다. 첫 실행이 미완료로 끝난 뒤 날짜가 바뀌면 전날이 창에서 빠졌다.
+- 수정: 체크포인트가 없을 때의 창 시작일을 `batch_state`의 `release_notifications:pending_start` 행(`last_success_date` = 시작일)에 저장한다 (`_first_start`).
+  - 첫 실행: 대상 날짜를 저장한다.
+  - 이후 실행: 저장된 시작일부터 새 대상 날짜까지를 창으로 쓴다. 재시작 후에도 DB에서 복구된다.
+  - 손으로 더 이른 날짜를 지정하면 시작일을 앞당기고, 이전 시작일 기준의 진행 상태 행을 같은 트랜잭션에서 지운다 (창이 넓어졌으므로 "창 안 개봉 없음" 판정을 재사용하지 않는다).
+  - 쓰기는 lease 확인 뒤 `begin_immediate` 안에서만 한다.
+- 진행 상태는 대상 날짜별로 남으므로(`last_success_date >= target`), 날짜가 바뀌면 이전 날짜의 진행 상태는 새 창에 재사용되지 않는다.
+- 배치가 모두 끝난 실행에서만 체크포인트가 전진하고, 같은 트랜잭션에서 `pending_start`와 진행 상태 행이 지워진다 (기존 `release_lease(success_date)`의 접두사 삭제 규칙에 포함).
+- 체크포인트가 이미 있으면 기존 정책(`[last, target]`)을 그대로 쓰고 `pending_start`를 만들지 않는다.
+- 첫 실행 이전 날짜의 backfill은 하지 않는다. 조회 상한은 그대로다.
+
+### R2-02 완료 처리된 아티스트의 신규 즐겨찾기
+
+- 문제: 인물 진행 상태 행이 "이 대상 날짜에 처리 끝"만 뜻했다. 처리된 인물에 새 사용자가 즐겨찾기를 추가해도 다시 조회하지 않았다.
+- 수정: 인물 진행 상태 행 이름에 그 인물의 현재 즐겨찾기 지문을 붙인다: `release_notifications:person:<id>:<fingerprint>`.
+  - 지문 = 즐겨찾기 행의 `user_id|added_at`을 정렬해 SHA-256 앞 16자리. 실행 시작 시 관계를 읽을 때 계산한다. 로그에는 출력하지 않는다.
+  - 다음 실행에서 지문이 같을 때만 완료로 본다. 사용자 추가, 삭제, 삭제 후 재등록(added_at 변경)이 있으면 지문이 달라져 그 인물만 다시 조회한다.
+  - 관계가 그대로인 인물은 기존처럼 건너뛴다. 모든 인물을 매번 무효화하지 않으므로 R1의 상한 진행 보장이 유지된다.
+  - 실행 중 관계가 바뀌면, 시작 시점 지문으로 저장된 행이 다음 실행에서 맞지 않아 다시 조회된다.
+- 알림 생성 직전 현재 관계 재조회, 등록일(KST) ≤ 개봉일 규칙, lease 확인, UNIQUE + OR 병합, `created_at`/`read_at` 유지는 그대로다.
+- 컬럼 의미는 바꾸지 않았다. `job_name`(Text PK)에 키를 넣고 `last_success_date`는 기존처럼 대상 날짜다. R1 형식(`person:<id>`)의 행은 지문이 없어 일치하지 않으므로 다시 조회된다 (안전한 방향).
+
+### R2-03 종료 직전 진행 상태 및 체크포인트 보호
+
+- `_process()`가 끝난 뒤 체크포인트 갱신 직전에 종료 요청을 다시 확인한다. 요청이 있으면 체크포인트 없이 lease만 해제하고 `incomplete`로 끝낸다.
+- `mark_progress(..., stop)`: 트랜잭션을 시작하기 직전에 종료 요청을 확인하고, 요청이 있으면 아무것도 쓰지 않는다 (인물·영화 진행 상태 모두).
+- 실행 시작 시 종료 요청이 이미 있으면 `pending_start`도 쓰지 않는다.
+- 알림 저장은 R1처럼 영화마다 쓰기 직전(스냅샷 조회 후 포함) 종료 요청을 확인한다.
+- 경합 경계: 종료 요청은 **각 쓰기 트랜잭션(`BEGIN IMMEDIATE`) 시작 직전**에 확인한다. 요청이 그 뒤에 들어오면 이미 시작한 짧은 트랜잭션(TMDB 호출 없음)은 원자적으로 commit되거나 오류 시 rollback된다. 그다음 쓰기는 시작하지 않는다.
+- 이미 저장된 진행 상태는 지우지 않는다. 재시작하면 남은 대상만 이어서 처리한다.
+- R1 정책(종료 대기 8초, 스레드 참조 유지, 중복 스레드 금지, 스레드 종료 전 client close 금지, TMDB timeout/재시도)은 바꾸지 않았다.
+
+## R2-3. 변경 파일 목록
+
+| 파일 | 변경 |
+|---|---|
+| `services/web/app/jobs/release_notifications.py` | `PENDING_START`, `_first_start`, 즐겨찾기 지문, `mark_progress(stop)`, `run()` 종료 확인 |
+| `services/web/tests/test_batch_r2.py` | 신규 16개 테스트 |
+| `services/web/tests/test_batch_r1.py` | `progress_rows` 헬퍼만 수정: `pending_start` 행은 진행 상태가 아니므로 제외. R1 테스트 본문과 판정은 그대로 |
+
+## R2-4. 신규 회귀 테스트 (`tests/test_batch_r2.py`, 16개)
+
+| 테스트 | 대응 ID |
+|---|---|
+| `test_date01_unfinished_first_run_resumes_on_the_same_day` | DATE-01 |
+| `test_date02_date05_next_day_still_covers_the_unfinished_first_day` | DATE-02, DATE-05 |
+| `test_date03_restart_recovers_the_unfinished_first_day` | DATE-03 |
+| `test_date04_several_missed_days_after_an_unfinished_first_run` | DATE-04 |
+| `test_date06_finished_run_clears_the_unfinished_window` | DATE-06 |
+| `test_date07_runs_after_a_checkpoint_keep_their_window` | DATE-07 |
+| `test_rel01_rel02_rel03_new_fan_of_a_resolved_artist_is_notified` | REL-01, 02, 03 |
+| `test_rel04_removed_favorite_gets_nothing` | REL-04 |
+| `test_rel05_re_registered_favorite_counts_from_its_new_date` | REL-05 |
+| `test_rel06_unchanged_favorites_reuse_the_resolved_artist` | REL-06 |
+| `test_rel07_new_artist_reason_merges_and_keeps_read_state` | REL-07 |
+| `test_rel08_small_cap_still_reaches_every_new_fan` | REL-08 |
+| `test_stop_r2_01_r2_06_stop_after_process_keeps_the_checkpoint` | STOP-R2-01, 06 |
+| `test_stop_r2_02_r2_04_r2_05_stop_before_person_progress` | STOP-R2-02, 04, 05, 06 |
+| `test_stop_r2_03_stop_before_movie_progress` | STOP-R2-03, 05 |
+| `test_stop_r2_07_without_a_stop_request_the_run_finishes` | STOP-R2-07 |
+
+- 시간은 FakeClock, TMDB는 fake 응답을 쓴다. 상한은 1~2건이다. 종료 시점은 `_process`/`mark_progress` 래퍼에서 Event를 세워 결정적으로 만든다. sleep은 없다.
+- 결과: `pytest -q tests/test_batch_r2.py` → **16 passed** (2.77s, 3.35s, 4.58s로 3회 실행).
+
+## R2-5. 기존 관련 회귀 테스트
+
+```
+pytest -q tests/test_batch_r1.py tests/test_batch_lease.py tests/test_notification_batch.py tests/test_notifications.py
+```
+
+- 결과: **114 passed** (11.56s).
+- 헬퍼 수정 전 첫 실행에서는 R1 테스트 5개가 실패했다 (cap14 mid-lookup, stop02, stop04, stop11, filmography_failure). 모두 `progress_rows`가 새 `pending_start` 행을 진행 상태로 셌기 때문이다. 헬퍼에서 그 행만 제외한 뒤 통과했다. 테스트 판정은 바꾸지 않았다.
+
+## R2-6. 수정 전 실패 재현
+
+수정 파일을 스크래치 폴더에 복사해 두고, `release_notifications.py`만 `HEAD`(R1, `eb270d2`) 내용으로 되돌려 R2 테스트를 실행한 뒤 수정본으로 복원했다 (`cmp`로 동일 확인). 브랜치 reset은 하지 않았다.
+
+- 결과: **9 failed, 7 passed**.
+
+| 결함 | 수정 전 실패한 테스트 |
+|---|---|
+| 1. 최초 미완료 배치의 날짜 변경 | date02 (창 `('2026-12-11','2026-12-11')`), date03, date04 |
+| 2. 완료된 아티스트의 신규 사용자 | rel01 (b의 알림 없음), rel07 (사유 병합 없음), rel08 |
+| 3. 체크포인트 갱신 직전 종료 | stop_r2_01 (`done`이 됨), stop_r2_02 (인물 진행 상태 저장됨), stop_r2_03 (`done`이 됨) |
+
+- 수정 전에도 통과한 7개(date01, date06, date07, rel04, rel05, rel06, stop_r2_07)는 기존 동작 보존 확인용이다.
+- 참고: 처음 작성한 date07이 테스트 데이터 오류(창 안 개봉작만 있어 진행 상태 행이 생기지 않음)로 수정 전 코드에서도 실패했다. 창 밖 영화 2편을 추가해 고친 뒤 위 결과를 다시 측정했다.
+
+## R2-7. Ruff
+
+```
+ruff check app/jobs/release_notifications.py tests/test_batch_r2.py tests/test_batch_r1.py
+ruff format --check app/jobs/release_notifications.py tests/test_batch_r2.py tests/test_batch_r1.py
+```
+
+- `All checks passed!`, `3 files already formatted`.
+
+## R2-8. DB 및 공개 API 계약
+
+- 공개 API: **변경 없음**.
+- DB 스키마: **변경 없음**. 새 테이블, 컬럼, Alembic revision 없음. revision 0001 그대로.
+- `batch_state`에 생길 수 있는 행: `release_notifications`(체크포인트·lease, 기존), `release_notifications:pending_start`(신규, 첫 완료 전까지), `release_notifications:person:<id>:<fingerprint>`(R1 형식에서 지문 추가), `release_notifications:movie:<id>`(R1과 같음). 체크포인트 전진 시 함께 지워진다.
+
+## R2-9. 미실행 검증 항목
+
+R2 범위 제한에 따라 다음은 실행하지 않았다.
+
+- 인자 없는 Web 전체 pytest, AI·Game 전체 pytest
+- Frontend `npm ci`, lint, typecheck, build
+- Docker 재빌드, 통합 검증, Health Check
+- 실제 TMDB 호출, 실제 Bedrock·OpenAI 호출
+- 브라우저 E2E (R1의 E2E-15 세션 만료 401 결함은 A 담당이며 미수정)
+
+전체 회귀는 PR 생성 후 GitHub Actions 결과로 확인한다. Notion은 수정하지 않았다. 04 DB 설계에는 `pending_start` 행과 인물 지문 규칙을 추가 반영해야 한다.
+
+## R2-10. 커밋 및 push
+
+| 커밋 | 내용 |
+|---|---|
+| `912d1af` | fix(notifications): keep unfinished windows, new favorites and stop guards (FGL-11) |
+| 이 문서 | docs(evidence): record FGL-11-B R2 targeted regression checks |
+
+- 권장 커밋은 R2-01/02와 R2-03을 나누는 것이었다. 세 수정이 같은 함수(`run`, `_process`, `mark_progress`)에 겹쳐 있어 코드와 테스트를 커밋 1개로 묶었다.
+- push: `git push origin feat/FGL-11-notifications` (일반 push). 결과는 최종 보고에 기록한다.
