@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: foglio
+  name: foglio-frontend
+  labels:
+    app.kubernetes.io/name: foglio-frontend
+    app.kubernetes.io/part-of: foglio
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /health/ready
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: foglio-frontend
+  ports:
+  - name: http
+    port: 3000
+    targetPort: http
+    protocol: TCP

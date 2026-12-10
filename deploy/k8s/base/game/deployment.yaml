@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: foglio
+  name: foglio-game
+  labels:
+    app.kubernetes.io/name: foglio-game
+    app.kubernetes.io/part-of: foglio
+spec:
+  # 세션이 메모리에 있으므로 replica와 worker를 1로 유지하고 교체 시 세션 소실을 허용한다.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: foglio-game
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: foglio-game
+        app.kubernetes.io/part-of: foglio
+    spec:
+      terminationGracePeriodSeconds: 60
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: game
+        image: REPLACE_ECR/foglio-game@sha256:REPLACE
+        ports:
+        - name: http
+          containerPort: 8000
+          protocol: TCP
+        env:
+        - name: APP_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: foglio-config
+              key: APP_ENV
+        - name: WEB_INTERNAL_URL
+          value: http://foglio-web.foglio.svc.cluster.local:8000
+        - name: AI_INTERNAL_URL
+          value: http://foglio-ai.foglio.svc.cluster.local:8000
+        - name: GAME_INTERNAL_AUTH_HEADER
+          value: X-Foglio-Game-Token
+        - name: GAME_WEB_INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: foglio-game-internal
+              key: GAME_WEB_INTERNAL_TOKEN
+        - name: GAME_AI_INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: foglio-game-internal
+              key: GAME_AI_INTERNAL_TOKEN
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 768Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - uvicorn
+        args:
+        - app.main:app
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8000'
+        - --workers
+        - '1'
+        startupProbe:
+          httpGet:
+            path: /api/health/live
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+          timeoutSeconds: 3
+        readinessProbe:
+          httpGet:
+            path: /api/health/ready
+            port: http
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /api/health/live
+            port: http
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 3

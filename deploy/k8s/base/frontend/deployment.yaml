@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: foglio
+  name: foglio-frontend
+  labels:
+    app.kubernetes.io/name: foglio-frontend
+    app.kubernetes.io/part-of: foglio
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: foglio-frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: foglio-frontend
+        app.kubernetes.io/part-of: foglio
+    spec:
+      terminationGracePeriodSeconds: 60
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # Next.js 캐시 쓰기 경로를 보존하기 위해 루트 파일시스템의 읽기 전용 설정은 생략한다.
+      containers:
+      - name: frontend
+        image: REPLACE_ECR/foglio-frontend@sha256:REPLACE
+        ports:
+        - name: http
+          containerPort: 3000
+          protocol: TCP
+        env:
+        - name: APP_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: foglio-config
+              key: APP_ENV
+        - name: PUBLIC_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: foglio-config
+              key: PUBLIC_BASE_URL
+        - name: WEB_INTERNAL_URL
+          value: http://foglio-web.foglio.svc.cluster.local:8000
+        - name: AI_INTERNAL_URL
+          value: http://foglio-ai.foglio.svc.cluster.local:8000
+        - name: GAME_INTERNAL_URL
+          value: http://foglio-game.foglio.svc.cluster.local:8000
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 768Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        startupProbe:
+          httpGet:
+            path: /health/live
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+          timeoutSeconds: 3
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: http
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: http
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 3

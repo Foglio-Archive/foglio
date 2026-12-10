@@ -1,0 +1,16 @@
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: foglio-alb
+  labels:
+    app.kubernetes.io/name: foglio-alb
+    app.kubernetes.io/part-of: foglio
+spec:
+  scheme: internet-facing
+  ipAddressType: ipv4
+  targetType: ip
+  inboundCIDRs:
+  - REPLACE_TEAM_CIDRS
+  loadBalancerAttributes:
+  - key: idle_timeout.timeout_seconds
+    value: '120'
