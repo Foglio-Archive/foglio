@@ -65,15 +65,21 @@ class FakeWeb:
         self.calls: list[tuple] = []
         self.users = {SESSION: {"user_id": "user-a", "onboarding_completed": True}}
         self.contexts = {SESSION: context(["netflix"])}
-        self.lists: dict[str, list[dict]] = {"search": [], "discover": []}
+        # action -> items (page 1 only) or {page: items}
+        self.lists: dict[str, list[dict] | dict[int, list[dict]]] = {"search": [], "discover": []}
         self.details: dict[int, dict] = {}
         self.offers: dict[int, dict] = {}
         self.upcoming = {"action": "upcoming", "items": [], "truncated": False}
+        # "action", "action:page" or "action:movie_id" -> error raised for that call
         self.fail: dict[str, WebError] = {}
+        self.delay: dict[str, float] = {}  # action -> seconds the call blocks
 
-    def _check(self, kind: str, session: str) -> None:
+    def _check(self, kind: str, session: str, key: str | None = None) -> None:
+        time.sleep(self.delay.get(kind, 0))
         if kind in self.fail:
             raise self.fail[kind]
+        if key and key in self.fail:
+            raise self.fail[key]
         if session not in self.users:
             raise WebError(401, "AUTH_REQUIRED")
 
@@ -90,10 +96,14 @@ class FakeWeb:
     def query(self, session, request_id, deadline, body):
         self.calls.append(("query", session, body))
         action = body["action"]
-        self._check(action, session)
+        part = body.get("page", body.get("movie_id"))
+        self._check(action, session, f"{action}:{part}" if part is not None else None)
         if action in ("search", "discover"):
-            return {"action": action, "items": copy.deepcopy(self.lists[action]),
-                    "page": body.get("page", 1), "has_next": False}  # fmt: skip
+            pages = self.lists[action]
+            pages = pages if isinstance(pages, dict) else {1: pages}
+            page = body.get("page", 1)
+            return {"action": action, "items": copy.deepcopy(pages.get(page, [])),
+                    "page": page, "has_next": page < max(pages)}  # fmt: skip
         if action == "upcoming":
             return self.upcoming
         movie_id = body["movie_id"]

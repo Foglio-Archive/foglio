@@ -20,7 +20,7 @@ from app.core.errors import ApiError, request_id
 from app.core.limits import ChatLimiter
 from app.schemas.chat import ChatRequest
 from app.services import orchestrator, sse
-from app.services.orchestrator import UNAVAILABLE, Cancelled, Chat, ChatFailure
+from app.services.orchestrator import TIMEOUT, UNAVAILABLE, Cancelled, Chat, ChatFailure
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 limiter = ChatLimiter(
@@ -95,21 +95,36 @@ async def chat(
     # The slot is freed when the thread is really done, even if the client left long before.
     future.add_done_callback(lambda _: limiter.release(user_id))
     return StreamingResponse(
-        stream(rid, future, cancel),
+        stream(job, future),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Request-ID": rid, "X-Accel-Buffering": "no"},
     )
 
 
-async def stream(rid: str, future, cancel: threading.Event):
+async def stream(job: Chat, future):
+    """SSE for one chat. The response ends by the chat's absolute deadline even when the
+    worker is still inside a Bedrock or Web call that cannot be interrupted: the stream sends
+    a retryable timeout error and drops whatever the worker returns later. The worker sees the
+    deadline (and the cancel flag) before its next call and stops; its slot is released only
+    when its thread really ends (done callback in chat())."""
+    rid = job.request_id
     pending = asyncio.wrap_future(future)
     try:
         yield sse.event("start", {"request_id": rid})
-        while True:
-            done, _ = await asyncio.wait({pending}, timeout=settings.kino_heartbeat_seconds)
+        while (left := job.deadline - time.monotonic()) > 0:
+            beat = settings.kino_heartbeat_seconds < left  # else this wait ends at the deadline
+            done, _ = await asyncio.wait(
+                {pending}, timeout=settings.kino_heartbeat_seconds if beat else left
+            )
             if done:
                 break
-            yield sse.HEARTBEAT
+            if beat:
+                yield sse.HEARTBEAT
+        if not pending.done():
+            orchestrator.log.warning("kino deadline request_id=%s", rid)
+            yield sse.event("error", {"code": TIMEOUT[0], "message": TIMEOUT[1],
+                                      "retryable": True})  # fmt: skip
+            return
         try:
             outcome = pending.result()
         except ChatFailure as failure:
@@ -130,4 +145,4 @@ async def stream(rid: str, future, cancel: threading.Event):
             yield sse.event("movies", {"items": outcome.items})
         yield sse.event("done", {"finish_reason": "stop"})
     finally:
-        cancel.set()  # disconnect or normal end: the worker stops before its next call
+        job.cancel.set()  # disconnect, deadline or normal end: no further call starts

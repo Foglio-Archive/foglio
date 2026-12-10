@@ -18,6 +18,7 @@ class BedrockError(Exception):
     type only and never shown to the user."""
 
 
+CONNECT_SECONDS, READ_SECONDS = 3, 30  # a Kino turn measured 0.7-4.6 s (FGL-09-B)
 _lock = threading.Lock()
 _client: Any = None
 
@@ -29,10 +30,14 @@ def client() -> Any:
             _client = boto3.client(
                 "bedrock-runtime",
                 region_name=settings.bedrock_region,
+                # One attempt per call, no SDK retries: a retry could double the time of a
+                # call that started near the deadline. A started call cannot be interrupted,
+                # so it is bounded here (connect + read); the chat deadline is checked before
+                # each call and the SSE stream ends on time regardless (api/chat.py).
                 config=Config(
-                    connect_timeout=5,
-                    read_timeout=60,  # the 90 s chat deadline is checked before every call
-                    retries={"mode": "standard", "max_attempts": 2},
+                    connect_timeout=CONNECT_SECONDS,
+                    read_timeout=READ_SECONDS,
+                    retries={"mode": "standard", "total_max_attempts": 1},
                 ),
             )
         return _client

@@ -41,6 +41,7 @@ NEED_TOOLS = (
 )
 LOOKUP_INTENTS = ("recommend", "movie_info")
 MIN_CALL_SECONDS = 3.0  # do not start a model call that cannot finish before the deadline
+PARTIAL = " 일부 영화 정보를 불러오지 못했어."  # some lookups failed: fewer results
 
 TEXT = {
     "greeting": "안녕, 영화 도우미 키노야. 보고 싶은 장르나 분위기, 궁금한 영화를 "
@@ -113,12 +114,21 @@ class Chat:
     output_tokens: int = 0
     discarded: int = 0
     repairs: int = 0
+    verify_calls: int = 0  # Web queries the server makes itself (OTT checks, details, upcoming)
 
     def check(self, seconds: float = 0.0) -> None:
-        if self.cancel.is_set():
-            raise Cancelled()
+        """Before every Web or model call: past the deadline (also when the stream already gave
+        up on it) nothing new starts; a client that left stops the work too."""
         if self.deadline - time.monotonic() < seconds:
             raise ChatFailure(*TIMEOUT)
+        if self.cancel.is_set():
+            raise Cancelled()
+
+    def server_query(self, body: dict) -> dict:
+        """A Web query the server makes (not a model tool); raises WebError as is."""
+        self.check()
+        self.verify_calls += 1
+        return self.web.query(self.session, self.request_id, self.deadline, body)
 
     def web_call(self, fn, *args):
         self.check()
@@ -232,34 +242,13 @@ def tool_loop(chat: Chat, ledger: Ledger, messages: list[dict], system: list[dic
 # --- verification and text ------------------------------------------------------------------
 
 
-def movie_of(ledger: Ledger, movie_id: int) -> dict | None:
-    if movie_id in ledger.candidates:
-        return ledger.candidates[movie_id]["movie"]
-    if movie_id in ledger.details:
-        facts = ledger.details[movie_id]["movie"]
-        return {k: facts[k] for k in SUMMARY_KEYS}
-    return None
-
-
-SUMMARY_KEYS = ("id", "title", "original_title", "release_date", "release_year", "poster_url",
-                "backdrop_url", "genre_ids", "rating", "vote_count", "popularity", "watched",
-                "bookmarked", "personal_rating")  # fmt: skip
-
-
-def quality_ok(ledger: Ledger, movie_id: int) -> bool:
-    """Web's recommendable() verdict (R5 policy A, 100 votes); never re-implemented here."""
-    if movie_id in ledger.candidates:
-        return ledger.candidates[movie_id]["recommendable"] is True
-    return ledger.details[movie_id]["recommendable"] is True
-
-
 def providers_of(chat: Chat, ledger: Ledger, movie_id: int) -> dict:
     if movie_id not in ledger.providers:
         try:
-            body = chat.web_call(chat.web.query, {"action": "providers", "movie_id": movie_id})
-        except ChatFailure as failure:
-            if failure.code != WEB_DOWN[0]:
-                raise
+            body = chat.server_query({"action": "providers", "movie_id": movie_id})
+        except WebError as exc:
+            if exc.status in (401, 409):
+                raise web_failure(exc) from None
             body = {"movie_id": movie_id, "providers": [], "providers_status": "unavailable"}
         ledger.providers[movie_id] = body
     return ledger.providers[movie_id]
@@ -292,11 +281,13 @@ def recommend(chat: Chat, ledger: Ledger, ctx: dict, answer: Answer) -> Outcome:
     wanted = [g for g in answer.genre_ids if g in GENRES]
     picks, seen = [], set()
     for pick in answer.selected_movies[:20]:
-        movie = movie_of(ledger, pick.movie_id) if pick.movie_id not in seen else None
+        # Only the capped, recommendable stores: an invented id, one from an earlier turn, a
+        # low-quality or past-the-cap title (also via details) is never a card.
+        seen_before = pick.movie_id in seen
+        movie = None if seen_before else ledger.card_movie(pick.movie_id, answer.include_watched)
         seen.add(pick.movie_id)
         if (
-            movie is None  # not looked up in this request: an invented or reused id
-            or not quality_ok(ledger, pick.movie_id)
+            movie is None
             or (movie["watched"] and not answer.include_watched)
             or (wanted and not set(movie["genre_ids"]) & set(wanted))
         ):
@@ -305,7 +296,7 @@ def recommend(chat: Chat, ledger: Ledger, ctx: dict, answer: Answer) -> Outcome:
         picks.append((pick, movie))
     picks = picks[:MAX_SELECTED]
 
-    items, unverified = [], 0
+    items, unverified, checked = [], 0, 0
     limits = {"my_ott": MY_OTT, "other_ott": 0 if answer.only_my_ott else OTHER_OTT}
     if not subscribed:
         limits = {"general": GENERAL}
@@ -313,6 +304,7 @@ def recommend(chat: Chat, ledger: Ledger, ctx: dict, answer: Answer) -> Outcome:
         if all(sum(i["category"] == c for i in items) >= n for c, n in limits.items()):
             break
         body = providers_of(chat, ledger, movie["id"])
+        checked += 1
         # Only catalog-mapped KR providers (code set): unmapped ones are unverified.
         offers = [p for p in body["providers"] if p["code"]]
         flatrate = [p for p in offers if "flatrate" in p["types"]]
@@ -336,11 +328,14 @@ def recommend(chat: Chat, ledger: Ledger, ctx: dict, answer: Answer) -> Outcome:
             "category": category,
         })  # fmt: skip
 
+    partial = PARTIAL if ledger.failed else ""
     if not items:
+        if unverified and unverified == checked:
+            raise ChatFailure(*WEB_DOWN)  # no OTT could be checked: unknown, not "none"
         text = TEXT["none_my_ott"] if subscribed and answer.only_my_ott else TEXT["none"]
         if unverified:
             text += " 일부 작품은 OTT 정보를 확인하지 못해 제외했어."
-        return Outcome(text, None)
+        return Outcome(text + partial, None)
     mine = sum(i["category"] == "my_ott" for i in items)
     other = sum(i["category"] == "other_ott" for i in items)
     if not subscribed:
@@ -352,17 +347,22 @@ def recommend(chat: Chat, ledger: Ledger, ctx: dict, answer: Answer) -> Outcome:
         text = f"{', '.join(parts)}을 골랐어. OTT 제공 정보는 바뀔 수 있으니 보기 전에 확인해 줘."
     if unverified:
         text += " 일부 작품은 OTT 정보를 확인하지 못해 제외했어."
-    return Outcome(text, items)
+    return Outcome(text + partial, items)
 
 
 def movie_info(chat: Chat, ledger: Ledger, answer: Answer) -> Outcome:
     movie_id = answer.movie_id
+    if movie_id in ledger.failed_ids and movie_id not in ledger.details:
+        raise ChatFailure(*WEB_DOWN)  # the detail lookup failed: unknown, not "not found"
     if movie_id is None or not ledger.known(movie_id):
         return Outcome(TEXT["not_found"], None)  # an id the request never looked up
     if movie_id not in ledger.details:
-        ledger.details[movie_id] = chat.web_call(
-            chat.web.query, {"action": "detail", "movie_id": movie_id}
-        )
+        try:
+            ledger.details[movie_id] = chat.server_query({"action": "detail", "movie_id": movie_id})
+        except WebError as exc:
+            if exc.status == 404:
+                return Outcome(TEXT["not_found"], None)  # a real 404
+            raise web_failure(exc) from None
     movie = ledger.details[movie_id]["movie"]
     asked = [f for f in answer.fields if f in FIELDS] or [
         "director",
@@ -418,14 +418,14 @@ def fact_line(chat: Chat, ledger: Ledger, movie: dict, name: str) -> str:
 def upcoming(chat: Chat) -> Outcome:
     """Home's upcoming rule through Web (KR theatrical date, today or later); text only."""
     try:
-        body = chat.web_call(chat.web.query, {"action": "upcoming"})
-    except ChatFailure as failure:
-        if failure.code != WEB_DOWN[0]:
-            raise
-        return Outcome(TEXT["upcoming"], None)
+        body = chat.server_query({"action": "upcoming"})
+    except WebError as exc:
+        raise web_failure(exc) from None  # an outage is not "nothing upcoming"
     items = body["items"][:5]
+    partial = " 일부 작품의 개봉일을 확인하지 못했어." if body.get("truncated") else ""
     if not items:
-        return Outcome("지금 확인되는 국내 개봉 예정작이 없어. " + TEXT["upcoming"], None)
+        text = "지금 확인되는 국내 개봉 예정작이 없어." + partial + " " + TEXT["upcoming"]
+        return Outcome(text, None)
     today = datetime.now(KST).date()
     lines = ["국내 극장 개봉일 기준으로 곧 개봉하는 영화야."]
     for item in items:
@@ -435,6 +435,7 @@ def upcoming(chat: Chat) -> Outcome:
         lines.append(f"- 「{item['movie']['title']}」 {day.month}월 {day.day}일 개봉 ({dday})")
     lines.append(
         "개봉 일정은 바뀔 수 있어. 더 많은 작품은 홈의 '개봉을 기다리는 영화'에서 볼 수 있어."
+        + partial
     )
     return Outcome("\n".join(lines), None)
 
@@ -445,10 +446,10 @@ def upcoming(chat: Chat) -> Outcome:
 def run(chat: Chat, history: list[dict]) -> Outcome:
     started = time.monotonic()
     outcome_code, cards, candidates = "ok", 0, 0
+    ledger = Ledger(settings.kino_max_candidates)
     try:
         ctx = chat.web_call(chat.web.context)
         system = [{"text": SYSTEM_PROMPT}, {"text": context_prompt(ctx)}]
-        ledger = Ledger(settings.kino_max_candidates)
         messages = converse_messages(history)
         messages[-1]["content"].append({"text": FORMAT_REMINDER})
         final = tool_loop(chat, ledger, messages, system)
@@ -456,17 +457,18 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
         note = None
         if answer is None and final is not None:
             note = REPAIR  # prose instead of the JSON object
-        elif (
-            answer and answer.intent in LOOKUP_INTENTS and not (ledger.candidates or ledger.details)
-        ):
-            note = NEED_TOOLS  # ids from earlier turns: never verified in this request
+        elif answer and answer.intent in LOOKUP_INTENTS and not (ledger.found or ledger.failed):
+            note = NEED_TOOLS  # no lookup at all: ids from earlier turns are not verified
         if note and chat.model_calls < settings.kino_max_model_calls:
             chat.repairs += 1  # one repair turn, inside the same budget
             messages += [{"role": "assistant", "content": [{"text": final or "-"}]},
                          {"role": "user", "content": [{"text": note}]}]  # fmt: skip
             final = tool_loop(chat, ledger, messages, system)
             answer = parse_answer(final) if final is not None else None
-        candidates = len(ledger.candidates)
+        candidates = len(ledger.candidates) + len(ledger.watched)
+        lookup_intent = answer is None or answer.intent in LOOKUP_INTENTS
+        if ledger.failed and not ledger.found and lookup_intent:
+            raise ChatFailure(*WEB_DOWN)  # nothing verified because of an outage
         if answer is None:
             outcome_code = "unparsed" if final is not None else "budget"
             outcome = Outcome(TEXT["unclear"], None)
@@ -479,9 +481,10 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
         else:
             outcome = Outcome(TEXT[answer.intent], None)
         cards = len(outcome.items or [])
+        chat.check()  # a result finished after the deadline (or a left client) is dropped
         return outcome
     except ChatFailure as failure:
-        outcome_code = failure.code
+        outcome_code = "timeout" if failure.message == TIMEOUT[1] else failure.code
         raise
     except Cancelled:
         outcome_code = "cancelled"
@@ -490,9 +493,10 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
         # One line per chat: counts and timings only (no message text, prompt or tool data).
         log.info(
             "kino request_id=%s model=%s prompt=%s outcome=%s model_calls=%d tool_calls=%d "
-            "input_tokens=%d output_tokens=%d candidates=%d discarded=%d cards=%d repairs=%d "
-            "seconds=%.2f",
+            "verify_calls=%d lookup_failures=%d input_tokens=%d output_tokens=%d candidates=%d "
+            "discarded=%d cards=%d repairs=%d seconds=%.2f",
             chat.request_id, settings.bedrock_model_id, PROMPT_VERSION, outcome_code,
-            chat.model_calls, chat.tool_calls, chat.input_tokens, chat.output_tokens,
-            candidates, chat.discarded, cards, chat.repairs, time.monotonic() - started,
+            chat.model_calls, chat.tool_calls, chat.verify_calls, ledger.failed,
+            chat.input_tokens, chat.output_tokens, candidates, chat.discarded, cards,
+            chat.repairs, time.monotonic() - started,
         )  # fmt: skip

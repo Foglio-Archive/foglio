@@ -172,7 +172,7 @@ def test_disconnect_cancels_and_keeps_the_slot_until_the_call_ends(
     job, future = start_job(web, limiter)
 
     async def client_goes_away():
-        stream = chat_api.stream("req-test", future, job.cancel)
+        stream = chat_api.stream(job, future)
         assert (await anext(stream)).startswith("event: start")
         await asyncio.to_thread(entered.wait, 5)
         beats = [await anext(stream) for _ in range(3)]  # the loop runs while Bedrock blocks
