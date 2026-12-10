@@ -324,7 +324,7 @@ def test_taste_from_preferred_genres(client, fake_tmdb):
     body = client.get(url("taste")).json()
     assert ids(body) == [1] and body["items"][0]["reason"] == "선호 장르: SF"
     params = fake_tmdb.params("/discover/movie")[0]
-    assert params["with_genres"] == "878" and params["vote_count.gte"] == "20"
+    assert params["with_genres"] == "878" and params["vote_count.gte"] == "100"
     assert fake_tmdb.count("/discover/movie") == 1  # 1 page reported, no more requested
 
 
