@@ -1,6 +1,6 @@
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Only these environments may use the mock mailer, a generated OTP secret or non-Secure cookies.
@@ -68,10 +68,16 @@ class Settings(BaseSettings):
     def effective_mail_provider(self) -> str:
         return self.mail_provider or ("mock" if self.is_local else "")
 
+    @field_validator("notification_workers")
+    @classmethod
+    def _workers_within_tmdb_slots(cls, value: int, info: ValidationInfo) -> int:
+        # Field-level so the error shows only this value, never the other (secret) settings.
+        if value > info.data.get("tmdb_max_concurrency", value):
+            raise ValueError("must not exceed TMDB_MAX_CONCURRENCY")
+        return value
+
     @model_validator(mode="after")
     def _guard_non_local(self) -> "Settings":
-        if self.notification_workers > self.tmdb_max_concurrency:
-            raise ValueError("notification_workers must not exceed tmdb_max_concurrency")
         if self.mail_provider not in ("", "ses", "mock"):
             raise ValueError("MAIL_PROVIDER must be 'ses' or 'mock'")
         if self.is_local:

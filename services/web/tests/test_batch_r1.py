@@ -589,3 +589,12 @@ def test_invalid_settings_fail_at_startup(monkeypatch, name, value):
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError, match=name.lower()):
         Settings(_env_file=None)
+
+
+def test_settings_errors_never_echo_other_secrets(monkeypatch):
+    monkeypatch.setenv("TMDB_API_TOKEN", "tmdb-secret-value-for-test")
+    monkeypatch.setenv("NOTIFICATION_WORKERS", "99")
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "notification_workers" in str(exc.value)
+    assert "tmdb-secret-value-for-test" not in str(exc.value)
