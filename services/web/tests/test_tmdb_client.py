@@ -225,7 +225,7 @@ def test_concurrent_identical_requests_share_one_upstream_call(fake_tmdb):
     assert fake_tmdb.count("/movie/popular") == 1
 
 
-def test_single_flight_failure_is_not_shared_or_cached(fake_tmdb):
+def test_single_flight_failure_is_shared_once_then_retried(fake_tmdb):
     gate = threading.Event()
 
     def slow_missing(params):
@@ -235,7 +235,64 @@ def test_single_flight_failure_is_not_shared_or_cached(fake_tmdb):
     fake_tmdb.route("/movie/popular", slow_missing)
     threading.Timer(0.3, gate.set).start()
     out = _concurrently(3, lambda: tmdb.get("/movie/popular", {"page": 1}, ttl=300))
-    assert all(isinstance(o, TmdbNotFound) for o in out)
-    assert fake_tmdb.count("/movie/popular") == 3  # waiters retried for themselves
+    assert len(out) == 3 and all(isinstance(o, TmdbNotFound) for o in out)
+    assert fake_tmdb.count("/movie/popular") == 1  # waiters shared the failure, no stampede
     fake_tmdb.route("/movie/popular", {"ok": 2})
     assert tmdb.get("/movie/popular", {"page": 1}, ttl=300) == {"ok": 2}  # failure not cached
+    assert tmdb.get("/movie/popular", {"page": 1}, ttl=300) == {"ok": 2}  # recovered + cached
+    assert fake_tmdb.count("/movie/popular") == 2
+
+
+def test_single_flight_waiter_timeout_does_not_call_upstream(fake_tmdb, monkeypatch):
+    from app.core import cache as cache_module
+
+    monkeypatch.setattr(cache_module, "LOAD_WAIT_SECONDS", 0.2)
+    gate = threading.Event()
+    fake_tmdb.route("/movie/popular", lambda params: gate.wait(3) and {"ok": 1})
+    leader: list = []
+    t = threading.Thread(target=lambda: leader.append(tmdb.get("/movie/popular", ttl=300)))
+    t.start()
+    for _ in range(100):  # until the leader's call is in flight
+        if fake_tmdb.count("/movie/popular"):
+            break
+        time.sleep(0.01)
+    with pytest.raises(TmdbUnavailable):
+        tmdb.get("/movie/popular", ttl=300)
+    assert fake_tmdb.count("/movie/popular") == 1  # the waiter gave up, it did not load
+    gate.set()
+    t.join(5)
+    assert leader == [{"ok": 1}] and tmdb.get("/movie/popular", ttl=300) == {"ok": 1}
+    assert fake_tmdb.count("/movie/popular") == 1
+
+
+def test_single_flight_lookup_and_leader_choice_are_atomic():
+    """A load finishing between a miss and the leader choice must not be repeated."""
+    c = TTLCache()
+    loads: list[str] = []
+    real_get, raced = c.get, []
+
+    def racing_get(key):
+        value = real_get(key)
+        if value is None and not raced:  # another request completes its load right now
+            raced.append(1)
+            c.get_or_load(key, 60, lambda: loads.append("other") or "v")
+        return value
+
+    c.get = racing_get  # used by a lookup that is separate from the leader choice
+    c.get_or_load("k", 60, lambda: loads.append("me") or "v2")
+    assert len(loads) == 1  # one upstream load in total, whoever did it
+
+
+def test_get_or_load_success_failure_and_recovery():
+    c, calls = TTLCache(), []
+
+    def boom():
+        calls.append("boom")
+        raise TmdbUnavailable()
+
+    with pytest.raises(TmdbUnavailable):
+        c.get_or_load("k", 60, boom)
+    assert c.get("k") is None and len(c) == 0  # failure not stored
+    assert c.get_or_load("k", 60, lambda: calls.append("ok") or 7) == 7
+    assert c.get_or_load("k", 60, boom) == 7  # cached success, no reload
+    assert calls == ["boom", "ok"]

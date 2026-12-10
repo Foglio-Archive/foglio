@@ -16,7 +16,7 @@ from typing import Any
 
 import urllib3
 
-from app.core.cache import cache
+from app.core.cache import LoadTimeout, cache
 from app.core.config import settings
 from app.core.errors import ApiError
 
@@ -83,12 +83,32 @@ class TmdbClient:
     def close(self) -> None:
         self._http.clear()
 
-    def get(self, path: str, params: dict[str, Any] | None = None, ttl: int = 0) -> dict:
-        """GET a JSON object. With ttl, successful responses are shared via the cache."""
+    def get(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        ttl: int = 0,
+        check: Callable[[dict], object] | None = None,
+    ) -> dict:
+        """GET a JSON object. With ttl, successful responses are shared via the cache.
+
+        check(body) runs before caching: a body it rejects (TmdbBadResponse) is not cached.
+        """
         query = tuple(sorted((k, str(v)) for k, v in (params or {}).items() if v is not None))
+
+        def load() -> dict:
+            body = self._fetch(path, query)
+            if check is not None:
+                check(body)
+            return body
+
         if not ttl:
-            return self._fetch(path, query)
-        return cache.get_or_load(("tmdb", path, query), ttl, lambda: self._fetch(path, query))
+            return load()
+        try:
+            return cache.get_or_load(("tmdb", path, query), ttl, load)
+        except LoadTimeout:
+            log.warning("tmdb shared load timed out path=%s", path)
+            raise TmdbUnavailable() from None
 
     def _fetch(self, path: str, query: tuple[tuple[str, str], ...]) -> dict:
         if not _SAFE_PATH.match(path):

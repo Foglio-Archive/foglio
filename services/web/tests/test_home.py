@@ -548,3 +548,86 @@ def test_openapi_lists_the_section_route(client):
     }
     assert {"section", "page", "page_size", "period", "provider_codes", "genre_id",
             "theme_id"} <= params  # fmt: skip
+
+
+# --- FGL-06-R1 -------------------------------------------------------------------------------
+
+
+def test_home_popular_never_repeats_a_title_across_pages(client, fake_tmdb):
+    first = [tmdb_movie(i) for i in range(1, 21)]
+    second = [tmdb_movie(i) for i in (19, 20, *range(21, 39))]
+    fake_tmdb.route(
+        "/movie/popular",
+        lambda p: tmdb_page(first if p["page"] == "1" else second, int(p["page"]), 40),
+    )
+    pages = [client.get(url("popular", f"page={n}&page_size=10")).json() for n in (1, 2, 3, 4)]
+    seen = [i for body in pages for i in ids(body)]
+    assert seen == list(range(1, 39)) and pages[-1]["has_next"] is False
+    more = client.get(url("popular", "page_size=20&page=2")).json()
+    assert ids(more) == list(range(21, 39))  # the "more" page continues the same sequence
+
+
+@pytest.mark.parametrize(
+    ("kr", "status"),
+    [
+        ({"results": {}}, 200),  # nothing listed for KR: a normal empty result
+        ({"results": {"KR": {"buy": [{"provider_id": 8}]}}}, 200),  # no flatrate key
+        ({"results": {"KR": {"flatrate": None}}}, 200),
+        ({"results": {"KR": []}}, 502),
+        ({"results": {"KR": "x"}}, 502),
+        ({"results": {"KR": {"flatrate": {"provider_id": 8}}}}, 502),
+        ({"results": {"KR": {"flatrate": "8"}}}, 502),
+        ({"results": {"KR": {"flatrate": [{"provider_id": 8}], "buy": {}}}}, 502),
+        ({"results": []}, 502),
+    ],
+)
+def test_watch_provider_shapes(client, fake_tmdb, kr, status):
+    ott_catalog(fake_tmdb, {1: kr})
+    for _ in range(2):
+        res = client.get(url("my_ott"))
+        assert res.status_code == status
+    if status == 200:
+        assert res.json()["state"] == "empty" and res.json()["total"] == 0
+        assert fake_tmdb.count("/movie/1/watch/providers") == 1  # a valid answer is cached
+    else:
+        assert res.json()["error"]["code"] == "UPSTREAM_ERROR"
+        assert fake_tmdb.count("/movie/1/watch/providers") == 2  # malformed: not cached
+
+
+def test_one_malformed_title_is_a_partial_result(client, fake_tmdb):
+    ott_catalog(fake_tmdb, {1: offers(flatrate=[8]), 2: {"results": {"KR": "x"}}})
+    body = client.get(url("my_ott")).json()
+    assert ids(body) == [1] and body["truncated"] is True and body["total"] is None
+
+
+def ott_pages(fake, total_results: int) -> None:
+    """20 titles per discover page; only the first title of each page is on netflix."""
+    fake.route(
+        "/discover/movie",
+        lambda p: tmdb_page(
+            [tmdb_movie(int(p["page"]) * 100 + i) for i in range(20)], int(p["page"]), total_results
+        ),  # fmt: skip
+    )
+    for n in range(1, 6):
+        for i in range(20):
+            kr = offers(flatrate=[8]) if i == 0 else offers(buy=[8])
+            fake.route(f"/movie/{n * 100 + i}/watch/providers", kr)
+
+
+def test_my_ott_scan_limit_versus_page_filled_early(client, fake_tmdb):
+    ott_pages(fake_tmdb, total_results=180)  # 9 upstream pages
+    capped = client.get(url("my_ott", "page_size=4")).json()  # needs 5: met on page 5 exactly
+    assert ids(capped) == [100, 200, 300, 400] and capped["has_next"] is True
+    assert capped["truncated"] is True  # limit reached with pages 6-9 never scanned
+    assert (capped["total"], capped["total_pages"]) == (None, None)
+    assert fake_tmdb.count("/discover/movie") == 5
+    early = client.get(url("my_ott", "page_size=1")).json()  # needs 2: met on page 2
+    assert ids(early) == [100] and early["has_next"] is True
+    assert early["truncated"] is False and early["total"] is None
+
+
+def test_my_ott_fifth_page_being_the_last_is_complete(client, fake_tmdb):
+    ott_pages(fake_tmdb, total_results=100)  # exactly 5 upstream pages
+    body = client.get(url("my_ott", "page_size=4")).json()
+    assert ids(body) == [100, 200, 300, 400] and body["has_next"] is True
+    assert body["truncated"] is False and (body["total"], body["total_pages"]) == (5, 2)
