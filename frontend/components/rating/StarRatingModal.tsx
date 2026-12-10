@@ -10,10 +10,10 @@ import { formatRating, StarShape } from "./Stars";
 import { useRatingSave, type RatingTarget } from "./useRatingDraft";
 import styles from "./RatingModal.module.css";
 
-type Props = { target: RatingTarget | null; mockError?: boolean; onClose: () => void; onSaved?: (movieId: number, value: number | null) => void };
+type Props = { target: RatingTarget | null; onClose: () => void; onSaved?: (movieId: number, value: number | null) => void };
 
 // WF-06, WF-17 포스터형 PersonalRatingModal. 상세와 포스터형 카드가 같은 모달을 연다.
-export function StarRatingModal({ target, mockError, onClose, onSaved }: Props) {
+export function StarRatingModal({ target, onClose, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   return (
     <Modal open={target !== null} framed ratingFrame="star" busy={busy} title="내 별점" onClose={onClose}>
@@ -21,7 +21,6 @@ export function StarRatingModal({ target, mockError, onClose, onSaved }: Props) 
         <StarRatingBody
           key={`${target.movieId}-${target.rating}`}
           target={target}
-          mockError={mockError}
           onBusy={setBusy}
           onCancel={onClose}
           onDone={(value) => {
@@ -34,11 +33,11 @@ export function StarRatingModal({ target, mockError, onClose, onSaved }: Props) 
   );
 }
 
-function StarRatingBody({ target, mockError, onBusy, onCancel, onDone }: { target: RatingTarget; mockError?: boolean; onBusy: (busy: boolean) => void; onCancel: () => void; onDone: (value: number | null) => void }) {
+function StarRatingBody({ target, onBusy, onCancel, onDone }: { target: RatingTarget; onBusy: (busy: boolean) => void; onCancel: () => void; onDone: (value: number | null) => void }) {
   const [draft, setDraft] = useState<number | null>(target.rating);
   const [hover, setHover] = useState<number | null>(null);
   const groupRef = useRef<HTMLDivElement>(null);
-  const { saving, error, save } = useRatingSave(target, { mockError, onBusy, onDone });
+  const { saving, error, save } = useRatingSave(target, { onBusy, onDone });
   const shown = hover ?? draft;
   const unchanged = draft === target.rating;
 

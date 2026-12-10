@@ -4,17 +4,17 @@ import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { isValidRating } from "@/lib/api/mock/archive";
+import { isValidRating } from "@/lib/api/records";
 
 import { RatingStamp } from "./RatingStamp";
 import { formatRating } from "./Stars";
 import { useRatingSave, type RatingTarget } from "./useRatingDraft";
 import styles from "./RatingModal.module.css";
 
-type Props = { target: RatingTarget | null; mockError?: boolean; onClose: () => void; onSaved?: (movieId: number, value: number | null) => void };
+type Props = { target: RatingTarget | null; onClose: () => void; onSaved?: (movieId: number, value: number | null) => void };
 
 // WF-17 티켓형 숫자 입력 팝업. 도장 들기 모드에서 고른 티켓의 별점을 숫자로 받는다.
-export function StampRatingModal({ target, mockError, onClose, onSaved }: Props) {
+export function StampRatingModal({ target, onClose, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   return (
     <Modal open={target !== null} framed ratingFrame="stamp" busy={busy} title="도장에 별점 입력" onClose={onClose}>
@@ -22,7 +22,6 @@ export function StampRatingModal({ target, mockError, onClose, onSaved }: Props)
         <StampRatingBody
           key={`${target.movieId}-${target.rating}`}
           target={target}
-          mockError={mockError}
           onBusy={setBusy}
           onCancel={onClose}
           onDone={(value) => {
@@ -43,11 +42,11 @@ function parse(text: string): { value: number | null; valid: boolean } {
   return { value, valid: isValidRating(value) };
 }
 
-function StampRatingBody({ target, mockError, onBusy, onCancel, onDone }: { target: RatingTarget; mockError?: boolean; onBusy: (busy: boolean) => void; onCancel: () => void; onDone: (value: number | null) => void }) {
+function StampRatingBody({ target, onBusy, onCancel, onDone }: { target: RatingTarget; onBusy: (busy: boolean) => void; onCancel: () => void; onDone: (value: number | null) => void }) {
   const [text, setText] = useState(target.rating === null ? "" : formatRating(target.rating));
   const inputId = useId();
   const hintId = useId();
-  const { saving, error, save } = useRatingSave(target, { mockError, onBusy, onDone });
+  const { saving, error, save } = useRatingSave(target, { onBusy, onDone });
   const { value, valid } = parse(text);
   const unchanged = valid && value === target.rating;
   const clearing = valid && value === null && target.rating !== null;
