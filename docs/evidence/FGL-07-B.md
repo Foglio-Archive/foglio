@@ -278,4 +278,12 @@ DB 보존 (`foglio_web-data` 볼륨 유지, 삭제·초기화 없음):
 
 ## 10. 커밋 SHA와 원격 push 결과
 
-- 커밋 결과는 아래에 추가한다.
+| 항목 | 값 |
+|---|---|
+| 구현 커밋 | `5cd1db9` `feat(records): implement watched, watchlist, ratings and tickets (FGL-07)` |
+| 부모 | `9a4a884` (main) |
+| push | `git push -u origin feat/FGL-07-records` → `* [new branch] feat/FGL-07-records -> feat/FGL-07-records` (일반 push, force 없음) |
+| 커밋 전 점검 | `git diff --cached --check` 통과. DB, `.env`, 로그, 쿠키 파일 미포함. 토큰 형태 문자열 0건 |
+
+- 이 SHA 기록은 별도 증적 커밋으로 추가했다 (FGL-06과 같은 방식).
+- main push, 병합, PR 생성은 하지 않았다.
