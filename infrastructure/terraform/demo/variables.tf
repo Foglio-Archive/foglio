@@ -33,3 +33,25 @@ variable "cluster_name" {
   type        = string
   default     = "foglio-eks"
 }
+
+variable "ses_from_address" {
+  description = "Web OTP 메일 발신 주소(SES_FROM_EMAIL과 같은 값). 미확정이면 비워 두고 SES 권한을 만들지 않는다"
+  type        = string
+  default     = ""
+}
+
+variable "ses_identity_arns" {
+  description = "Web Pod가 SendEmail할 수 있는 SES identity ARN 목록(발신 주소 또는 도메인). 비우면 SES 권한을 만들지 않는다"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.ses_identity_arns : can(regex("^arn:aws:ses:ap-northeast-2:871528008257:identity/.+$", a))])
+    error_message = "ses_identity_arns는 이 계정 서울 리전의 SES identity ARN이어야 한다."
+  }
+
+  validation {
+    condition     = (length(var.ses_identity_arns) == 0) == (var.ses_from_address == "")
+    error_message = "ses_identity_arns와 ses_from_address는 함께 지정하거나 함께 비워야 한다."
+  }
+}
