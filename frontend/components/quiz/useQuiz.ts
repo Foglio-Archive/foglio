@@ -17,6 +17,8 @@ function describe(error: unknown): QuizFailure {
     if (error.code === "QUIZ_NOT_COMPLETE") return { message: "아직 제출되지 않은 답이 있어요. 결과를 다시 확인하거나 새 게임을 시작해 주세요.", restart: true, expired: false };
     if (error.status === 429) return { message: "게임은 1분에 3번까지 만들 수 있어요. 잠시 후 다시 시도해 주세요.", restart: false, expired: false };
     if (error.status === 401) return { message: "로그인이 필요해요. 로그인 후 새 게임을 시작해 주세요.", restart: true, expired: false };
+    // 502는 장르의 검증된 사실이 부족하거나 AI 생성이 재시도 뒤에도 실패한 경우다(FGL-10-B 19절). 연결 문제가 아니므로 다른 장르를 권한다.
+    if (error.status === 502) return { message: "지금은 이 조건으로 문제를 만들지 못했어요. 다른 장르를 고르거나 잠시 후 다시 시도해 주세요.", restart: false, expired: false };
     if (error.status === 503) return { message: "지금은 문제를 불러오거나 채점할 수 없어요. 잠시 후 다시 시도해 주세요.", restart: false, expired: false };
   }
   return { message: "요청을 마치지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.", restart: false, expired: false };
