@@ -18,8 +18,9 @@ def contains_hangul(value: object) -> bool:
     return isinstance(value, str) and bool(_HANGUL.search(value))
 
 
-def recommendable(movie: dict) -> bool:
-    """Policy A: titled, TMDB poster path, Korean overview, at least 100 votes.
+def recommendable(movie: dict, *, min_votes: int = RECOMMENDATION_MIN_VOTES) -> bool:
+    """Policy A: titled, TMDB poster path, Korean overview, at least min_votes votes (100;
+    upcoming passes 0 because unreleased films have few or no votes yet).
 
     Id and adult checks stay in parse_movie() / unique_movies(); a non-Korean title (WALL·E,
     1917) is fine when the overview is Korean. vote_count is parse_movie's (non-int -> 0).
@@ -30,5 +31,5 @@ def recommendable(movie: dict) -> bool:
         and isinstance(poster, str)
         and bool(_IMAGE_PATH.match(poster))
         and contains_hangul(movie["overview"])
-        and movie["vote_count"] >= RECOMMENDATION_MIN_VOTES
+        and movie["vote_count"] >= min_votes
     )

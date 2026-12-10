@@ -199,7 +199,8 @@ def trending(out: Page, period: str) -> dto.SectionPage:
     filter (1..10, no gaps), the same on every page.
 
     TMDB pages are read one at a time until 10 titles pass, at most TRENDING_MAX_PAGES.
-    Page 1 failing fails the call; a later page failing keeps what was read (truncated).
+    A failing page fails the call while no title has passed yet (an outage, not "nothing
+    trending"); once some have, a later failure keeps them (truncated).
     """
     path = f"/trending/movie/{period}"  # day and week are separate cache entries
     raw: list[dict] = []
@@ -209,7 +210,7 @@ def trending(out: Page, period: str) -> dto.SectionPage:
         try:
             data = get_list(path, {"language": LANGUAGE}, read + 1)
         except TmdbError:
-            if not read:
+            if not top:
                 raise
             failed = True
             break
@@ -237,14 +238,15 @@ def my_ott(out: Page, provider_codes: str | None) -> dto.SectionPage:
 
 def upcoming(out: Page) -> dto.SectionPage:
     """KR theatrical (type 3) date from /release_dates, today (KST) or later; date order.
-    Only recommendable() titles are looked up (5 TMDB pages, as before).
+    Only recommendable() titles are looked up, without the vote floor (unreleased films
+    have few votes); 5 TMDB pages, as before.
 
     No KR theatrical date -> left out (foreign dates are never used). A failed lookup -> left
     out and the result marked truncated (unknown, not "no date"); all failing -> 502/503.
     """
     today = clock.kst_today()
     movies, truncated = scan_pages("/movie/upcoming", BASE_PARAMS)
-    movies = [m for m in movies if recommendable(m)]  # before the per-title date lookup
+    movies = [m for m in movies if recommendable(m, min_votes=0)]  # before the date lookup
     releases = list(_pool.map(lambda m: _safe(kr_release, m["id"]), movies))
     first_error_if_all_failed(releases)
     entries = [

@@ -346,7 +346,7 @@ def test_trending_pages_keep_ranks(client, fake_tmdb):  # T-10, T-11
     assert first["has_next"] is True and first["total"] == second["total"] == 10
 
 
-def test_trending_failures(client, fake_tmdb):  # T-12
+def test_trending_failures(client, fake_tmdb):  # R4 T-12 (R5 T-01, T-06)
     fake_tmdb.route("/trending/movie/day", (503, {}))
     assert client.get(url("trending")).status_code == 503
 
@@ -395,16 +395,32 @@ def test_now_playing_request_and_paging(client, fake_tmdb):  # N-02, N-04..N-07
 # --- R4: upcoming (U-xx) ---------------------------------------------------------------------
 
 
-def test_upcoming_filters_before_the_date_lookup(client, fake_tmdb):  # U-01..U-04
-    fake_tmdb.route("/movie/upcoming", tmdb_page([
-        tmdb_movie(1), tmdb_movie(2, overview="Soon."), tmdb_movie(3, vote_count=99),
-        tmdb_movie(4, vote_count=100), tmdb_movie(5, poster_path=None)]))  # fmt: skip
-    for i, day in ((1, "24"), (2, "11"), (3, "12"), (4, "20"), (5, "13")):
+def test_upcoming_filters_before_the_date_lookup(client, fake_tmdb):  # R5 U-01..U-11
+    """R5: no vote floor for upcoming (R4 left out 3 with 99 votes); the rest is unchanged."""
+    first = [tmdb_movie(1), tmdb_movie(2, overview="Soon."), tmdb_movie(3, vote_count=99),
+             tmdb_movie(4, vote_count=100), tmdb_movie(5, poster_path=None),
+             tmdb_movie(6, vote_count=0), tmdb_movie(7, vote_count=1),
+             tmdb_movie(8, title="", original_title=""), tmdb_movie(9, adult=True)]  # fmt: skip
+    second = [tmdb_movie(6, vote_count=0), tmdb_movie(10, poster_path="/x.gif")]
+
+    def respond(params):
+        return tmdb_page(first if params["page"] == "1" else second, int(params["page"]), 40)
+
+    fake_tmdb.route("/movie/upcoming", respond)
+    days = {1: "24", 2: "11", 3: "12", 4: "20", 5: "13", 6: "21", 7: "15", 8: "16", 9: "17",
+            10: "18"}  # fmt: skip
+    for i, day in days.items():
         fake_tmdb.route(f"/movie/{i}/release_dates", kr_dates((3, f"2026-12-{day}")))
     body = client.get(url("upcoming")).json()
     assert [(m["id"], m["kr_release_date"]) for m in body["items"]] == [
-        (4, "2026-12-20"), (1, "2026-12-24")]  # fmt: skip
-    assert [fake_tmdb.count(f"/movie/{i}/release_dates") for i in (2, 3, 5)] == [0, 0, 0]
+        (3, "2026-12-12"), (7, "2026-12-15"), (4, "2026-12-20"), (6, "2026-12-21"),
+        (1, "2026-12-24")]  # fmt: skip  # 0/1/99/100 votes all in, date order, 6 once
+    assert [fake_tmdb.count(f"/movie/{i}/release_dates") for i in (2, 5, 8, 9, 10)] == [0] * 5
+    assert fake_tmdb.count("/movie/6/release_dates") == 1  # looked up once despite 2 pages
+    assert body["items"][3]["rating"] is None  # 0 votes: null rating, as before
+    fake_tmdb.route("/movie/upcoming", (503, {}))
+    cache.clear()
+    assert client.get(url("upcoming")).status_code == 503  # U-20: outage, not empty
 
 
 def test_upcoming_empty_limit_and_home_row(client, fake_tmdb):  # U-10, U-13, U-14
@@ -444,3 +460,76 @@ def test_taste_context_contract_after_the_merge(client, fake_tmdb):  # A-10
     assert rev == api["revision"] and len(rev) == 64
     assert (data["watched_count"], data["runtime_minutes"]) == (api["watched_count"], 169)
     assert set(data) == set(api) - {"revision"}  # same fields; revision returned separately
+
+
+# --- R5: upcoming without the vote floor; the other nine keep it ------------------------------
+
+NO_FLOOR = {"votes-0": ({"vote_count": 0}, True), "votes-99": ({"vote_count": 99}, True),
+            "no-poster": ({"poster_path": None}, False),
+            "bad-poster": ({"poster_path": "https://evil.example/p.jpg"}, False),
+            "foreign-overview": ({"overview": "Coming soon."}, False),
+            "no-title": ({"title": "", "original_title": ""}, False),
+            "english-title": ({"title": "F1", "original_title": "F1", "vote_count": 0}, True)}  # fmt: skip  # noqa: E501
+
+
+@pytest.mark.parametrize("case", NO_FLOOR.values(), ids=NO_FLOOR.keys())
+def test_policy_a_without_the_vote_floor(case):  # Q-03..Q-09
+    over, expected = case
+    assert recommendable(parse_movie(tmdb_movie(1, **over)), min_votes=0) is expected
+    assert recommendable(parse_movie(tmdb_movie(1, vote_count=99))) is False  # Q-01 default
+    assert recommendable(parse_movie(tmdb_movie(1, vote_count=100))) is True  # Q-02
+
+
+@pytest.mark.parametrize("name", SOURCE)
+def test_the_other_sections_keep_the_vote_floor(client, fake_tmdb, name):
+    fake_tmdb.route(SOURCE[name], tmdb_page([tmdb_movie(31, vote_count=99),
+                                             tmdb_movie(32, vote_count=100)]))  # fmt: skip
+    for i in (31, 32):
+        fake_tmdb.route(f"/movie/{i}/watch/providers", offers(flatrate=[8]))
+    assert ids(get(client, name).json()) == [32]
+
+
+# --- R5: trending outage before any title passed is an error, not an empty list ---------------
+
+BAD_PAGE = {"503": ((503, {}), 503), "502": ((200, b"not json"), 502)}
+
+
+def trending_pages(fake, failing: int, good: set[int], response):
+    def respond(params):
+        n = int(params["page"])
+        if n == failing:
+            return response
+        movies = [tmdb_movie(i) if i in good else tmdb_movie(i, vote_count=3)
+                  for i in range(n * 100, n * 100 + 20)]  # fmt: skip
+        return tmdb_page(movies, n, total_results=200)
+
+    fake.route("/trending/movie/day", respond)
+
+
+@pytest.mark.parametrize("bad", BAD_PAGE.values(), ids=BAD_PAGE.keys())
+@pytest.mark.parametrize("failing", [1, 2, 4], ids=["page1", "page2", "page4"])
+def test_trending_outage_with_nothing_found_is_an_error(client, fake_tmdb, bad, failing):
+    trending_pages(fake_tmdb, failing, set(), bad[0])  # T-01..T-05: pages before all fail
+    assert client.get(url("trending")).status_code == bad[1]
+    requested = {int(q["page"]) for q in fake_tmdb.params("/trending/movie/day")}
+    assert requested == set(range(1, failing + 1))  # stops at the failure (503 is retried)
+
+
+@pytest.mark.parametrize("bad", BAD_PAGE.values(), ids=BAD_PAGE.keys())
+def test_trending_outage_after_some_titles_is_partial(client, fake_tmdb, bad):  # T-06, T-07
+    trending_pages(fake_tmdb, 3, {100, 205}, bad[0])
+    body = client.get(url("trending")).json()
+    assert (ids(body), ranks(body)) == ([100, 205], [1, 2])
+    assert (body["truncated"], body["total"], body["total_pages"], body["has_next"]) == (
+        True, None, None, False)  # fmt: skip
+
+
+def test_trending_recovers_after_an_outage(client, fake_tmdb):  # T-09, T-10
+    trending_pages(fake_tmdb, 2, set(), (503, {}))
+    assert client.get(url("trending")).status_code == 503
+    trending_pages(fake_tmdb, 0, set(), None)  # TMDB back, still nothing passes: 5-page cap
+    capped = client.get(url("trending")).json()
+    assert (capped["items"], capped["truncated"], capped["total"]) == ([], True, None)
+    trending_pages(fake_tmdb, 0, set(range(100, 110)), None)
+    cache.clear()
+    assert ranks(client.get(url("trending")).json()) == list(range(1, 11))
