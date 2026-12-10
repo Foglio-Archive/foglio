@@ -98,3 +98,31 @@ class ReportContext(BaseModel):
     watched_movie_ids: list[int]
     high_rated_movie_ids: list[int]  # personal rating >= 4.0
     report: dict  # taste_context() values (FGL-08), same read transaction as the revision
+
+
+QuizCategory = Literal["director", "title", "release_year", "actor", "genre"]
+
+
+class QuizCandidate(BaseModel):
+    candidate_id: str
+    text: str
+
+
+class QuizFact(BaseModel):
+    """Game's Fact contract (services/game/app/schemas.py): one verified correct candidate."""
+
+    fact_id: str
+    movie_id: int
+    movie_title: str
+    release_year: int  # TMDB release_date year: names the film in director/actor/genre questions
+    title_clue: str | None  # title questions: "<director> 감독이 연출한 <year>년 개봉 영화"
+    credit_clue: str | None  # release_year questions: "<director> 감독 연출" or "<actor> 출연"
+    genre_ids: list[int]
+    category: QuizCategory
+    correct_candidate_id: str
+    candidates: list[QuizCandidate]
+    explanation: str
+
+
+class QuizFacts(BaseModel):
+    facts: list[QuizFact]

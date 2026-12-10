@@ -43,7 +43,10 @@ class Fact(Model):
     fact_id: Text
     movie_id: PositiveId
     movie_title: Text
+    # 동명 영화·리메이크를 구분하는 원본 개봉 연도와 개봉 연도 문제용 검증 인물 단서(FGL-10-B-R1).
+    release_year: PositiveId
     title_clue: Text | None = None
+    credit_clue: Text | None = None
     genre_ids: list[PositiveId]
     category: Category
     correct_candidate_id: Text
