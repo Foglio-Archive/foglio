@@ -75,11 +75,10 @@ export function DiscoverView({ collection }: { collection: DiscoverCollection })
     if (next.scope === "all") next.providerCodes = [];
     router.push(`${pathname}${writeQuery(next, params, defaultSort)}`, { scroll: keepPage });
   };
-  const sorts = SORTS.map((sort) => ({ ...sort, label: sort.value === "popular" && !genre ? "추천순" : sort.value === "release_asc" && "section" in collection && collection.section === "upcoming" ? "개봉일순" : sort.label }));
+  const sorts = SORTS.map((sort) => ({ ...sort, label: sort.value === "popular" ? "추천순" : sort.value === "release_asc" && "section" in collection && collection.section === "upcoming" ? "개봉일순" : sort.label }));
   const data = current?.data;
   return <DiscoverShell title={title} subtitle={subtitle} backHref={theme ? "/discover/curation" : genre ? "/discover/genres" : "/"} backLabel={theme ? "키노의 영화 큐레이션" : genre ? "장르별 영화 탐색" : "홈"}>
-    <fieldset disabled={!genre} className="contents" title={genre ? undefined : "홈 섹션은 서버에서 정한 조건과 순서로 표시돼요."}><MovieFilters genres={catalog.genres} providers={catalog.providers} query={query} update={update} subscriptions={subscriptions} classes={classes} sorts={sorts} showProviderFilter={false} /></fieldset>
-    {genre && catalog.failed && <ErrorState message="필터 정보를 불러오지 못했어요." onRetry={catalog.retry} />}
+    <fieldset disabled className="contents" title="홈 섹션은 서버에서 정한 조건과 순서로 표시돼요."><MovieFilters genres={catalog.genres} providers={catalog.providers} query={query} update={update} subscriptions={subscriptions} classes={classes} sorts={sorts} showProviderFilter={false} /></fieldset>
     {data?.truncated && <p role="status">조회 범위 제한: 일부 작품만 표시돼요.</p>}
     {!current ? <div role="status" aria-label="영화 목록 불러오는 중" className={styles.grid}>{Array.from({ length: 10 }, (_, index) => <Skeleton key={index} className={styles.skeleton} />)}</div>
       : current.failed ? <ErrorState message="영화 목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." onRetry={() => setAttempt((value) => value + 1)} />
