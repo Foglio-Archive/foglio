@@ -394,4 +394,4 @@ $ .venv/Scripts/python -m pytest -q        # 2회차
 
 - 지시서 범위에 따라 관심 목록 성능 최적화와 `year`/`q` 필터는 하지 않았다.
 - PR 생성, main 병합, FGL-08-B는 진행하지 않았다.
-- 커밋 SHA는 push 후 아래에 기록한다.
+- R1 커밋: `6f7d6f5` `fix(records): harden concurrent record responses and watch date consistency (FGL-07)`. 일반 push 결과: `579e4e4..6f7d6f5  feat/FGL-07-records -> feat/FGL-07-records`.
