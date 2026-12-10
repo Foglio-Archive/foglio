@@ -44,8 +44,11 @@ class ChatLimiter:
             return None
 
     def release(self, user_id: str) -> None:
+        """Return one slot taken by acquire(); a user without a slot changes nothing."""
         with self._lock:
-            left = self._active.get(user_id, 0) - 1
+            if user_id not in self._active:
+                return
+            left = self._active[user_id] - 1
             if left > 0:
                 self._active[user_id] = left
             else:

@@ -3,6 +3,7 @@
 import copy
 import itertools
 import json
+import threading
 import time
 
 import pytest
@@ -73,9 +74,12 @@ class FakeWeb:
         # "action", "action:page" or "action:movie_id" -> error raised for that call
         self.fail: dict[str, WebError] = {}
         self.delay: dict[str, float] = {}  # action -> seconds the call blocks
+        self.gates: dict[str, threading.Event] = {}  # action -> call blocks until set
 
     def _check(self, kind: str, session: str, key: str | None = None) -> None:
         time.sleep(self.delay.get(kind, 0))
+        if kind in self.gates:
+            self.gates[kind].wait(10)
         if kind in self.fail:
             raise self.fail[kind]
         if key and key in self.fail:
@@ -175,7 +179,10 @@ class FakeModel:
 def limiter(monkeypatch):
     fresh = ChatLimiter(10, 1, 4)
     monkeypatch.setattr(chat_api, "limiter", fresh)
-    return fresh
+    yield fresh
+    # Every worker this test started must end (and return its slot) before the next test:
+    # nothing may run on into another test's fakes, settings or limiter.
+    wait_for(lambda: fresh.sizes()[1:] == (0, 0), 10)
 
 
 @pytest.fixture

@@ -78,7 +78,8 @@ async def chat(
     body: ChatRequest,
 ) -> StreamingResponse:
     session, user_id = user
-    retry_after = limiter.acquire(user_id)
+    slots = limiter  # the limiter this request takes its slot from; released there only
+    retry_after = slots.acquire(user_id)
     if retry_after is not None:
         raise ApiError(429, "RATE_LIMITED", "요청이 많아요. 잠시 후 다시 시도해 주세요.",
                        retry_after=retry_after)  # fmt: skip
@@ -90,10 +91,12 @@ async def chat(
     try:
         future = executor.submit(orchestrator.run, job, history)
     except RuntimeError:  # executor shut down
-        limiter.release(user_id)
+        slots.release(user_id)
         raise ApiError(503, "AI_UNAVAILABLE", "잠시 후 다시 시도해 주세요.") from None
     # The slot is freed when the thread is really done, even if the client left long before.
-    future.add_done_callback(lambda _: limiter.release(user_id))
+    # Bound to `slots`, not looked up again: a worker that outlives its request must never
+    # release a slot in a limiter that was replaced meanwhile (FGL-09 CI #72).
+    future.add_done_callback(lambda _: slots.release(user_id))
     return StreamingResponse(
         stream(job, future),
         media_type="text/event-stream",
