@@ -1,3 +1,10 @@
+// 상세 이동만 막아 링크의 실제 클릭 처리와 패널 닫힘을 같은 화면에서 검증한다.
+async function clickNotificationLink(panel) {
+  const link = panel.getByRole("link").first();
+  await link.evaluate((element) => element.addEventListener("click", (event) => event.preventDefault(), { capture: true, once: true }));
+  await link.click();
+}
+
 // 프로덕션 서버를 대상으로 Playwright로 실행하며 캡처 경로는 호출자가 지정한다.
 export async function verifyNotifications(page, { baseURL = "http://127.0.0.1:3211", captureDir = "docs/evidence/FGL-11-A", width = 1920, height = 1080 } = {}) {
   const results = [];
@@ -28,15 +35,24 @@ export async function verifyNotifications(page, { baseURL = "http://127.0.0.1:32
   await open();
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 2개", "기본 미읽음 2개");
   check(await panel.getByRole("listitem").count() === 3, "목록 3개");
-  check(await panel.getByText("좋아하는 아티스트", { exact: true }).count() === 2, "아티스트 사유");
-  check(await panel.getByText("보고 싶은 목록", { exact: true }).count() === 2, "관심 목록 사유");
+  check(await panel.locator("a .sr-only").filter({ hasText: "좋아하는 아티스트" }).count() === 2, "아티스트 사유");
+  check(await panel.locator("a .sr-only").filter({ hasText: "보고 싶은 목록" }).count() === 2, "관심 목록 사유");
   check(await panel.getByRole("link").first().getAttribute("href") === "/movies/157336?notif_mock=1&notif_scenario=default", "영화 상세 링크");
+  check(await panel.getByRole("button", { name: /읽음 처리$/ }).count() === 0, "개별 읽음 버튼 없음");
+  check(await panel.locator("a .sr-only").evaluateAll((elements) => elements.every((element) => element.getBoundingClientRect().width <= 1)), "사유와 읽음 상태는 화면에서 숨김");
+  check(await panel.getByRole("listitem").first().locator("a p").count() === 2, "메시지와 메타 두 줄 구조");
+  check(await panel.getByRole("listitem").first().locator("a p").first().evaluate((element) => Number(getComputedStyle(element).fontWeight) >= 700), "메시지 굵게 표시");
+  check(await panel.locator('li > div:last-child > span[aria-hidden="true"]').count() === 2, "초기 미읽음 점 2개");
   await capture("mixed");
   await panel.screenshot({ path: `${captureDir}/panel-${width}.jpg`, type: "jpeg", quality: 92 });
-  await panel.getByRole("button", { name: "인터스텔라 읽음 처리", exact: true }).click();
+  await clickNotificationLink(panel);
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 1개", "단건 읽음 즉시 반영");
-  await panel.getByRole("button", { name: "패스트 라이브즈 읽음 처리", exact: true }).waitFor({ state: "visible" });
-  await page.waitForFunction(() => !document.querySelector('[role="dialog"] button[aria-label="패스트 라이브즈 읽음 처리"]')?.disabled);
+  check(await panel.count() === 0, "미읽음 링크 클릭 시 패널 닫기");
+  await bell.click();
+  await panel.locator('[aria-busy="false"]').waitFor();
+  check(await panel.getByRole("listitem").first().locator('span[aria-hidden="true"]').count() === 0, "단건 읽음 점 제거");
+  check(await panel.locator('li > div:last-child > span[aria-hidden="true"]').count() === 1, "나머지 미읽음 점 유지");
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"] button')?.disabled);
   await capture("read-one");
   await panel.getByRole("button", { name: "모두 읽음", exact: true }).click();
   check(await bell.getAttribute("aria-label") === "알림", "전체 읽음 즉시 반영");
@@ -58,17 +74,20 @@ export async function verifyNotifications(page, { baseURL = "http://127.0.0.1:32
   check(await panel.count() === 0, "영화 상세 이동 및 닫기");
 
   await open("read-error");
-  await panel.getByRole("button", { name: "인터스텔라 읽음 처리", exact: true }).click();
+  await clickNotificationLink(panel);
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 1개", "단건 실패 전 낙관적 반영");
+  check(await panel.count() === 0, "실패 요청도 링크 클릭 시 패널 닫기");
+  await bell.click();
   await panel.getByRole("alert").waitFor();
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 2개", "단건 실패 배지 복원");
-  check(await panel.getByRole("button", { name: "인터스텔라 읽음 처리", exact: true }).count() === 1, "단건 실패 목록 복원");
+  check(await panel.getByRole("listitem").first().locator('span[aria-hidden="true"]').count() === 1, "단건 실패 미읽음 점 복원");
+  check((await panel.getByRole("alert").innerText()).includes("읽음 처리에 실패했어요"), "단건 실패 오류 안내");
   await capture("rollback-one");
   await panel.getByRole("button", { name: "모두 읽음", exact: true }).click();
   check(await bell.getAttribute("aria-label") === "알림", "전체 실패 전 낙관적 반영");
   await panel.getByRole("alert").waitFor();
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 2개", "전체 실패 배지 복원");
-  check(await panel.getByRole("button", { name: /읽음 처리$/ }).count() === 2, "전체 실패 목록 복원");
+  check(await panel.locator('li > div:last-child > span[aria-hidden="true"]').count() === 2, "전체 실패 목록 복원");
   await capture("rollback-all");
 
   await open("empty");
@@ -122,7 +141,11 @@ export async function verifyNotificationsContract(page, { fixture, baseURL = "ht
   const data = structuredClone(fixture);
   data.unread_count = 107;
   data.items[2].poster_url = null;
-  await page.clock.install();
+  // KST 자정 경계 양쪽과 지난 날짜를 고정해 상대 날짜 표시를 재현한다.
+  data.items[0].created_at = "2026-12-09T15:00:00Z";
+  data.items[1].created_at = "2026-12-09T14:59:59Z";
+  data.items[2].created_at = "2026-12-07T15:00:00Z";
+  await page.clock.install({ time: new Date("2026-12-10T04:00:00Z") });
   // 5xx를 빈 목록으로 오인하지 않고 실제 API 형식의 응답만 소비하게 한다.
   await page.route("**/api/me/notifications**", async (route) => {
     const request = route.request();
@@ -168,9 +191,14 @@ export async function verifyNotificationsContract(page, { fixture, baseURL = "ht
   check(await panel.getByText("포스터", { exact: true }).count() === 1, "포스터 누락 자리 표시자");
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 107개", "GET 전체 unread_count 사용");
   check(requests.every((request) => request.method !== "GET" || request.url.endsWith("?page=1&page_size=20")), "GET page와 page_size 계약");
+  check(await panel.locator("time").nth(0).innerText() === "오늘", "KST 자정 이후 오늘 표시");
+  check(await panel.locator("time").nth(1).innerText() === "어제", "KST 자정 이전 어제 표시");
+  check(await panel.locator("time").nth(2).innerText() === "12. 08.", "KST 지난 날짜 표시");
   mode = "write-error";
-  await panel.getByRole("button", { name: "인터스텔라 읽음 처리", exact: true }).click();
+  await clickNotificationLink(panel);
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 106개", "실제 PATCH 낙관적 갱신");
+  check(await panel.count() === 0, "실제 PATCH 링크 클릭 시 패널 닫기");
+  await bell.click();
   const before = requests.length;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   check(requests.length === before, "변경 중 포커스 재조회 차단");
@@ -179,8 +207,10 @@ export async function verifyNotificationsContract(page, { fixture, baseURL = "ht
   await panel.getByRole("alert").waitFor();
   check(await bell.getAttribute("aria-label") === "알림, 읽지 않은 알림 107개", "500 비JSON 응답 롤백");
   mode = "ready";
-  await panel.getByRole("button", { name: "인터스텔라 읽음 처리", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector('[role="dialog"] button[aria-label="패스트 라이브즈 읽음 처리"]')?.disabled);
+  await clickNotificationLink(panel);
+  await bell.click();
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"] button')?.disabled);
+  check(await panel.getByRole("listitem").first().locator('span[aria-hidden="true"]').count() === 0, "실제 PATCH 미읽음 점 제거");
   const patch = requests.find((request) => request.method === "PATCH");
   check(patch.url.endsWith(`/api/me/notifications/${data.items[0].id}`), "PATCH UUID 경로");
   check(patch.body === '{"read":true}', "PATCH JSON read=true");

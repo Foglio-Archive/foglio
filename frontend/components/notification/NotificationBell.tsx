@@ -16,6 +16,17 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit",
 });
 const focusClass = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const kstDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+
+// Figma WF-16처럼 오늘, 어제는 말로, 그 외는 날짜로 보여 준다(KST 기준).
+function relativeDay(iso: string): string {
+  const day = kstDay.format(new Date(iso));
+  const today = kstDay.format(new Date());
+  const yesterday = kstDay.format(new Date(Date.now() - 86_400_000));
+  if (day === today) return "오늘";
+  if (day === yesterday) return "어제";
+  return dateFormat.format(new Date(iso));
+}
 
 // URL 스위치 변경 시 저장소를 분리해 예시 상태가 실제 응답에 섞이지 않게 한다.
 export function NotificationBell() {
@@ -24,7 +35,7 @@ export function NotificationBell() {
   return <NotificationDropdown key={scenario ?? "real"} mockScenario={scenario} />;
 }
 
-// WF-16 드롭다운에서 상세 링크와 읽음 버튼을 분리해 실패 복원을 확인할 수 있게 한다.
+// WF-16 드롭다운에서 알림 링크 클릭으로 읽음 상태를 갱신한다.
 function NotificationDropdown({ mockScenario }: { mockScenario: string | null }) {
   const notifications = useNotifications(mockScenario);
   const { data, loading, error, mutationError, pending } = notifications;
@@ -104,21 +115,22 @@ function NotificationDropdown({ mockScenario }: { mockScenario: string | null })
                     : <div aria-hidden="true" className="grid h-[72px] w-[52px] shrink-0 place-items-center rounded-md bg-line text-[10px] text-ink-muted">포스터</div>}
                   <div className="min-w-0 flex-1">
                     <Link href={`/movies/${item.movie_id}${mockScenario !== null ? `?notif_mock=1&notif_scenario=${encodeURIComponent(mockScenario)}` : ""}`}
-                      prefetch={false} onClick={() => setOpen(false)}
+                      prefetch={false}
+                      // 알림을 눌러 상세로 가면 그 알림을 읽음 처리한다(Figma에 별도 읽기 버튼 없음).
+                      onClick={() => {
+                        if (!item.is_read && pending === null) void notifications.markRead(item.id);
+                        setOpen(false);
+                      }}
                       className={`block rounded ${focusClass}`}>
                       <p className="line-clamp-2 text-[15px] leading-[21px] font-bold break-words">{item.message}</p>
-                      <p className="mt-2 line-clamp-2 text-sm break-words text-ink-muted" title={item.title}>{item.title}</p>
+                      <p className="mt-2 truncate text-sm text-ink-muted" title={item.title}>
+                        {item.title} · <time dateTime={item.created_at}>{relativeDay(item.created_at)}</time>
+                      </p>
+                      <span className="sr-only">{item.reasons.map((reason) => REASON_LABEL[reason]).join(", ")}{item.is_read ? ", 읽음" : ", 읽지 않음"}</span>
                     </Link>
-                    <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-ink-muted">
-                      {item.reasons.map((reason) => <span key={reason} className="rounded bg-accent-soft/50 px-1">{REASON_LABEL[reason]}</span>)}
-                      <time dateTime={item.created_at}>{dateFormat.format(new Date(item.created_at))}</time>
-                    </div>
                   </div>
-                  <div className="flex w-11 shrink-0 flex-col items-center justify-between">
-                    <span className="text-[10px] text-ink-muted">{item.is_read ? "읽음" : <><span aria-hidden="true" className="mx-auto mb-1 block size-[9px] rounded-full bg-accent" />읽지 않음</>}</span>
-                    <button type="button" aria-label={`${item.title} ${item.is_read ? "읽음" : "읽음 처리"}`} disabled={item.is_read || pending !== null || loading || Boolean(error)}
-                      onClick={() => void notifications.markRead(item.id)}
-                      className={`min-h-11 rounded text-[11px] font-bold text-accent disabled:text-ink-muted ${focusClass}`}>{item.is_read ? "읽음" : "읽기"}</button>
+                  <div className="flex w-5 shrink-0 items-center justify-center">
+                    {!item.is_read && <span aria-hidden="true" className="block size-[9px] rounded-full bg-accent" />}
                   </div>
                 </li>
               ))}
