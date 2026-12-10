@@ -3,6 +3,7 @@
 import copy
 import itertools
 import json
+import os
 import threading
 import time
 
@@ -20,6 +21,18 @@ from app.main import app
 ORIGIN = "http://localhost:3000"
 SESSION = "sess-abc"
 _ids = itertools.count(1)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_aws_env(monkeypatch):
+    # 개발자 PC의 ~/.aws 프로필과 IMDS를 읽지 않게 막아 어느 환경에서나 결과를 같게 한다.
+    monkeypatch.setenv("AWS_CONFIG_FILE", os.devnull)
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", os.devnull)
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
 
 
 def summary(movie_id: int, *, genres=(878,), watched=False, title=None) -> dict:
