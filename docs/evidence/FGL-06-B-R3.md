@@ -313,7 +313,15 @@ alembic current: 0001 (head) · alembic heads: 0001 (head)
 
 ## 16. 커밋 SHA, push 결과, 롤백
 
-- 커밋 결과는 아래에 추가한다.
+| 항목 | 값 |
+|---|---|
+| 구현 커밋 | `2958d75` `fix(movies): apply content quality policies to recommendations (FGL-06)` |
+| 부모 | `4af0326` (origin/main) |
+| push | `git push -u origin fix/FGL-06-popular-quality` → `* [new branch] fix/FGL-06-popular-quality -> fix/FGL-06-popular-quality` (일반 push) |
+| 커밋 전 점검 | `git diff --check`, `git diff --cached --check` 통과. 작업 파일 7개만 stage했고 토큰 형태 문자열 0건 |
+
+- 이 SHA 기록은 별도 증적 커밋으로 추가했다.
+- main push, 병합, force push, PR 생성은 하지 않았다.
 - 롤백:
   - 이 브랜치의 커밋을 revert하거나 이전 이미지로 재배포한다.
   - 스키마·migration·저장 데이터 변경이 없으므로 DB 조치는 필요 없다.
