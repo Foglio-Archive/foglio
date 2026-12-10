@@ -1,8 +1,9 @@
 """Single time source so tests can move the clock (OTP 5 min, proof 10 min, session 24 h)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 DB_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+KST = timezone(timedelta(hours=9), "KST")  # Korea has no DST
 
 
 def now() -> datetime:
@@ -21,3 +22,8 @@ def from_db(value: str) -> datetime:
 def to_api(db_value: str) -> str:
     """API timestamps are second precision: 2026-12-10T00:00:00Z."""
     return db_value[:19] + "Z"
+
+
+def kst_today() -> str:
+    """Today's KST calendar date (YYYY-MM-DD), the unit for release dates (03 §1)."""
+    return now().astimezone(KST).date().isoformat()

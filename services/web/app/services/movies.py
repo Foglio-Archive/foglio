@@ -193,6 +193,9 @@ def sort_movies(movies: list[dict], sort: str) -> list[dict]:
 TMDB_PAGE_SIZE = 20
 TMDB_MAX_PAGE = 500  # TMDB rejects page > 500
 MAX_UPSTREAM_PAGES = 5  # 03 §4.1: composite searches scan at most 5 upstream pages
+# ponytail: plain lists page within TMDB's first 25 pages (500 titles) because deduping needs
+# every earlier page; raise it if users page that deep (cost: up to this many calls per miss).
+LIST_MAX_PAGES = 25
 
 
 def page_of(items: list, page: int, page_size: int, truncated: bool) -> dict:
@@ -210,35 +213,74 @@ def page_of(items: list, page: int, page_size: int, truncated: bool) -> dict:
     }
 
 
-def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[list[dict], dict]:
-    """A Foglio page from TMDB's fixed 20-item pages; totals come from TMDB.
+def unique_movies(movies: Iterable[dict]) -> list[dict]:
+    """Drop adult titles and repeated ids (first occurrence wins, order kept)."""
+    seen: set[int] = set()
+    return [m for m in movies if not m["adult"] and not (m["id"] in seen or seen.add(m["id"]))]
 
-    Returns (movies, page fields without items).
+
+def count(data: dict, key: str) -> int:
+    """A TMDB count (total_pages, total_results): a non-negative integer, else 502."""
+    value = data.get(key)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    raise TmdbBadResponse()
+
+
+def list_page(data: dict) -> dict:
+    """Shape check for a TMDB list page, run before caching (a malformed page is not cached)."""
+    results(data)
+    count(data, "total_pages")
+    return data
+
+
+def get_list(path: str, params: dict, page: int) -> dict:
+    return tmdb.get(path, {**params, "page": page}, TTL_LIST, check=list_page)
+
+
+def _fetch_pages(path: str, params: dict, numbers: Iterable[int]) -> list[dict | TmdbError]:
+    """Several list pages in parallel (bounded pool); a failed page is its TmdbError."""
+    return list(_pool.map(lambda n: _safe(get_list, path, params, n), numbers))
+
+
+def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[list[dict], dict]:
+    """A Foglio page of a TMDB list, deduplicated across TMDB pages.
+
+    Adult titles and repeated ids are dropped over TMDB pages 1..n before slicing, so a movie
+    never appears on two Foglio pages and every page size reads the same sequence (home row
+    = head of "more"). has_next only when a next unique title was actually read. Bounded
+    to LIST_MAX_PAGES upstream pages; past that, truncated.
+    total: TMDB's count while nothing was dropped, the exact count once every page was read,
+    otherwise null (unknown). Returns (movies, page fields without items).
     """
     start = (page - 1) * page_size
-    first = start // TMDB_PAGE_SIZE + 1
-    last = (start + page_size - 1) // TMDB_PAGE_SIZE + 1
-    collected: list[dict] = []
-    meta = None
-    for tmdb_page in range(min(first, TMDB_MAX_PAGE), min(last, TMDB_MAX_PAGE) + 1):
-        data = tmdb.get(path, {**params, "page": tmdb_page}, ttl=TTL_LIST)
-        meta = meta or data
-        if tmdb_page >= first:
-            collected += [parse_movie(r) for r in results(data)]
-    total_results = meta.get("total_results") if meta else 0
-    if not isinstance(total_results, int) or total_results < 0:
-        raise TmdbBadResponse()
-    offset = start - (first - 1) * TMDB_PAGE_SIZE
-    movies = [m for m in collected[offset : offset + page_size] if not m["adult"]]
-    reachable = min(total_results, TMDB_MAX_PAGE * TMDB_PAGE_SIZE)
-    truncated = total_results > reachable
-    total = None if truncated else total_results
-    return movies, {
+    end = start + page_size
+    first = get_list(path, params, 1)
+    total_pages, total_results = count(first, "total_pages"), count(first, "total_results")
+    limit = min(total_pages, LIST_MAX_PAGES)
+    n = max(1, min(math.ceil((end + 1) / TMDB_PAGE_SIZE), limit))  # +1: is there a next title?
+    pages = [first, *_fetch_pages(path, params, range(2, n + 1))]
+    for data in pages:
+        if isinstance(data, TmdbError):
+            raise data
+    raw = [r for data in pages for r in results(data)]
+    movies = unique_movies(parse_movie(r) for r in raw)
+    while len(movies) <= end and n < limit:  # drops shortened the prefix: read one more page
+        n += 1
+        raw += results(get_list(path, params, n))
+        movies = unique_movies(parse_movie(r) for r in raw)
+    dropped = len(raw) != len(movies)
+    truncated = total_pages > LIST_MAX_PAGES
+    if truncated or (dropped and n < total_pages):
+        total = None
+    else:
+        total = len(movies) if dropped else total_results
+    return movies[start:end], {
         "page": page,
         "page_size": page_size,
         "total": total,
         "total_pages": None if total is None else math.ceil(total / page_size),
-        "has_next": start + page_size < reachable,
+        "has_next": len(movies) > end,  # a next unique title was actually seen (within limit)
         "truncated": truncated,
     }
 
@@ -297,19 +339,46 @@ def flatrate_ids(db: Session, user: User, scope: str, codes: list[str]) -> list[
     return sorted({pid for p in rows for pid in json.loads(p.tmdb_provider_ids_json)})
 
 
-def kr_watch_providers(movie_id: int) -> dict:
-    """KR entry of /movie/{id}/watch/providers ({} when TMDB lists nothing for KR)."""
-    data = tmdb.get(f"/movie/{movie_id}/watch/providers", ttl=TTL_RELEASE_OTT)
+def offer_list(kr: dict, kind: str) -> list:
+    """One offer type of a KR entry: missing = none; present but not an array = 502."""
+    value = kr.get(kind)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise TmdbBadResponse()
+    return value
+
+
+def kr_entry(data: dict) -> dict:
+    """KR entry of a watch/providers body. No KR entry = {} (nothing offered in Korea); a KR
+    value, offer list, offer or provider_id of the wrong type is a bad response (checked
+    before caching), never read as "no OTT"."""
     region = data.get("results")
     if not isinstance(region, dict):
         raise TmdbBadResponse()
-    kr = region.get(REGION, {})
-    return kr if isinstance(kr, dict) else {}
+    kr = region.get(REGION)
+    if kr is None:
+        return {}
+    if not isinstance(kr, dict):
+        raise TmdbBadResponse()
+    for kind in PROVIDER_TYPES:
+        for offer in offer_list(kr, kind):
+            if not isinstance(offer, dict):
+                raise TmdbBadResponse()
+            positive_int(offer.get("provider_id"))  # array/object/string/bool/<=0 -> 502
+    return kr
+
+
+def kr_watch_providers(movie_id: int) -> dict:
+    """KR entry of /movie/{id}/watch/providers (malformed bodies are not cached)."""
+    return kr_entry(
+        tmdb.get(f"/movie/{movie_id}/watch/providers", ttl=TTL_RELEASE_OTT, check=kr_entry)
+    )
 
 
 def _flatrate_match(movie_id: int, provider_ids: set[int]) -> bool:
-    flatrate = kr_watch_providers(movie_id).get("flatrate") or []
-    return any(isinstance(p, dict) and p.get("provider_id") in provider_ids for p in flatrate)
+    flatrate = offer_list(kr_watch_providers(movie_id), "flatrate")
+    return any(p["provider_id"] in provider_ids for p in flatrate)  # shape checked in kr_entry
 
 
 def _candidates(
@@ -333,12 +402,11 @@ def _candidates(
     movies: dict[int, dict] = {}
     truncated = False
     for page in range(1, MAX_UPSTREAM_PAGES + 1):
-        data = tmdb.get(path, {**params, "page": page}, ttl=TTL_LIST)
+        data = get_list(path, params, page)
         for raw in results(data):
             movie = parse_movie(raw)
             movies.setdefault(movie["id"], movie)
-        total_pages = data.get("total_pages")
-        if not isinstance(total_pages, int) or page >= total_pages:
+        if page >= count(data, "total_pages"):
             break
     else:
         truncated = True  # more upstream pages exist than we scanned
@@ -358,6 +426,74 @@ def _candidates(
     if not failed:  # a partial result from an outage is not cached; next request retries
         cache.set(key, result, TTL_LIST)
     return result
+
+
+def scan_pages(path: str, params: dict, pages: int = MAX_UPSTREAM_PAGES) -> tuple[list[dict], bool]:
+    """Pages 1..n of a TMDB list in order: page 1, then the rest in parallel (bounded pool).
+
+    Returns (unique non-adult movies, truncated). Page 1 failing fails the call. A later page
+    failing keeps only the pages before it (so positions never shift) and marks the result
+    truncated, as does having more pages than scanned.
+    """
+    first = get_list(path, params, 1)
+    total_pages = count(first, "total_pages")
+    last = min(total_pages, pages, TMDB_MAX_PAGE)
+    read = [first]
+    for data in _fetch_pages(path, params, range(2, last + 1)):
+        if isinstance(data, TmdbError):
+            break
+        read.append(data)
+    raw = [r for data in read for r in results(data)]
+    return unique_movies(parse_movie(r) for r in raw), len(read) < last or total_pages > last
+
+
+def verified_ott_movies(provider_ids: list[int], need: int) -> tuple[list[dict], dict]:
+    """Home "my OTT": discover titles in TMDB popularity order, kept only when KR flatrate on
+    one of provider_ids is confirmed per title (same rule as /api/movies?scope=my_ott).
+
+    Stops once `need` titles are confirmed (one more than the requested page needs, for
+    has_next) instead of checking all 5 pages: the first page costs ~1 discover page of
+    checks rather than ~100. Order is TMDB's, so every page reads the same prefix.
+    Returns (confirmed movies, {"complete": every upstream page read without errors,
+    "truncated": scan limit hit with pages left, or some checks failed}). All checks failing
+    raises.
+    """
+    params = {
+        "language": LANGUAGE,
+        "region": REGION,
+        "include_adult": "false",
+        "sort_by": DISCOVER_SORT["popular"],
+        "with_watch_providers": "|".join(map(str, provider_ids)),
+        "watch_region": REGION,
+        "with_watch_monetization_types": "flatrate",
+    }
+    wanted = set(provider_ids)
+    confirmed: list[dict] = []
+    seen: set[int] = set()
+    errors: list[TmdbError] = []
+    checked = 0
+    for page in range(1, MAX_UPSTREAM_PAGES + 1):
+        data = get_list("/discover/movie", params, page)
+        total_pages = count(data, "total_pages")
+        batch = [
+            m for m in unique_movies(parse_movie(r) for r in results(data)) if m["id"] not in seen
+        ]
+        seen.update(m["id"] for m in batch)
+        checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), batch))
+        checked += len(checks)
+        errors += [c for c in checks if isinstance(c, TmdbError)]
+        confirmed += [m for m, ok in zip(batch, checks, strict=True) if ok is True]
+        if page >= total_pages or len(confirmed) >= need:
+            break
+    if checked and len(errors) == checked:
+        raise errors[0]  # nothing verified: an outage, not "no titles on your OTT"
+    # Stopping early because the page is full is not truncation; reaching the 5-page scan
+    # limit with upstream pages left is, even when that last page filled the request.
+    capped = page == MAX_UPSTREAM_PAGES and total_pages > page
+    return confirmed, {
+        "complete": page >= total_pages and not errors,
+        "truncated": capped or bool(errors),
+    }
 
 
 def _safe(fn: Callable, *args: Any) -> Any:
@@ -492,10 +628,7 @@ def merge_providers(kr: dict) -> list[dict]:
     """All KR offer types, one entry per provider id, ordered by TMDB display priority."""
     merged: dict[int, dict] = {}
     for kind in PROVIDER_TYPES:
-        offers = kr.get(kind) or []
-        if not isinstance(offers, list):
-            raise TmdbBadResponse()
-        for offer in offers:
+        for offer in offer_list(kr, kind):
             if not isinstance(offer, dict):
                 continue
             pid = positive_int(offer.get("provider_id"))

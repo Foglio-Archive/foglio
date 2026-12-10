@@ -184,7 +184,11 @@ def test_empty_result(client, fake_tmdb):
 
 
 def test_unreachable_totals_are_not_claimed(client, fake_tmdb):
-    fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(1)], total_results=250_000))
+    def page(params):  # FGL-06-R1: one distinct movie per page (identical pages now dedupe)
+        n = int(params["page"])
+        return tmdb_page([tmdb_movie(n)], n, total_results=250_000)
+
+    fake_tmdb.route("/discover/movie", page)
     body = client.get("/api/movies").json()
     assert body["truncated"] is True and body["total"] is None and body["total_pages"] is None
     assert body["has_next"] is True
@@ -670,3 +674,155 @@ def test_provider_ids_json_unchanged_by_reads(client, fake_tmdb):
     with SessionLocal() as db:
         after = {p.code: p.tmdb_provider_ids_json for p in db.scalars(select(Provider))}
     assert before == after and all(json.loads(v) == [] for v in after.values())
+
+
+# --- FGL-06-R1: dedupe before paging, bounded lists, TMDB count validation -------------------
+
+
+def boundary_duplicate_pages(fake, path: str) -> None:
+    """TMDB page 2 repeats the last title of page 1 and lists 21 twice (38 unique titles)."""
+    first = [tmdb_movie(i) for i in range(1, 21)]
+    second = [tmdb_movie(i) for i in (20, 21, 21, *range(22, 39))]
+
+    def page(params):
+        n = int(params["page"])
+        return tmdb_page(first if n == 1 else second, n, total_results=40)
+
+    fake.route(path, page)
+
+
+@pytest.mark.parametrize(
+    ("path", "api"),
+    [("/discover/movie", "/api/movies"), ("/movie/157336/similar", "/api/movies/157336/similar")],
+)
+@pytest.mark.parametrize("page_size", [7, 20])
+def test_duplicates_across_tmdb_pages_never_repeat(client, fake_tmdb, path, api, page_size):
+    boundary_duplicate_pages(fake_tmdb, path)
+    seen, page = [], 1
+    while True:
+        body = client.get(f"{api}?page={page}&page_size={page_size}").json()
+        seen += [m["id"] for m in body["items"]]
+        if not body["has_next"]:
+            break
+        page += 1
+    assert seen == list(range(1, 39))  # every title once, in TMDB order
+    assert (body["total"], body["total_pages"]) == (38, -(-38 // page_size))  # all read: exact
+    assert body["truncated"] is False
+
+
+def test_dropped_titles_make_an_unread_total_unknown(client, fake_tmdb):
+    def page(params):
+        n = int(params["page"])
+        movies = [tmdb_movie(n * 100 + i) for i in range(20)]
+        if n == 1:
+            movies[5] = tmdb_movie(100)  # repeated within the page
+            movies[6] = tmdb_movie(106, adult=True)
+        return tmdb_page(movies, n, total_results=60)
+
+    fake_tmdb.route("/discover/movie", page)
+    body = client.get("/api/movies?page_size=10").json()
+    assert [m["id"] for m in body["items"]] == [100, 101, 102, 103, 104, 107, 108, 109, 110, 111]
+    assert body["total"] is None and body["total_pages"] is None  # TMDB's 60 is no longer true
+    assert body["has_next"] is True and body["truncated"] is False
+
+
+def test_plain_lists_read_at_most_25_upstream_pages(client, fake_tmdb):
+    def page(params):
+        n = int(params["page"])
+        return tmdb_page([tmdb_movie(n * 100 + i) for i in range(20)], n, total_results=20_000)
+
+    fake_tmdb.route("/discover/movie", page)
+    beyond = client.get("/api/movies?page=30&page_size=20").json()
+    assert beyond["items"] == [] and beyond["has_next"] is False
+    assert beyond["truncated"] is True and beyond["total"] is None
+    assert max(int(p["page"]) for p in fake_tmdb.params("/discover/movie")) == 25
+    last = client.get("/api/movies?page=25&page_size=20").json()
+    assert [m["id"] for m in last["items"]][0] == 2500 and last["has_next"] is False
+    assert fake_tmdb.count("/discover/movie") == 25  # the second request was all cache hits
+
+
+@pytest.mark.parametrize("bad", ["5", -1, True, 2.5, None])
+@pytest.mark.parametrize(
+    ("api", "path"),
+    [
+        ("/api/movies", "/discover/movie"),
+        ("/api/movies?q=x", "/search/movie"),
+        ("/api/movies?scope=my_ott", "/discover/movie"),
+        ("/api/movies/157336/similar", "/movie/157336/similar"),
+    ],
+)
+def test_malformed_total_pages_is_an_upstream_error(
+    client, fake_tmdb, verified_netflix, api, path, bad
+):
+    body = {"page": 1, "results": [tmdb_movie(1)], "total_results": 1}
+    if bad is not None:
+        body["total_pages"] = bad
+    fake_tmdb.route(path, body)
+    netflix = {"results": {"KR": {"flatrate": [{"provider_id": 8}]}}}
+    fake_tmdb.route("/movie/1/watch/providers", netflix)
+    for _ in range(2):
+        res = client.get(api)
+        assert res.status_code == 502 and res.json()["error"]["code"] == "UPSTREAM_ERROR"
+    assert fake_tmdb.count(path) == 2  # the malformed page was not cached
+
+
+# --- FGL-06-R2: has_next needs a real next title; provider_id types -------------------------
+
+
+@pytest.mark.parametrize("rest", ["duplicates", "adult"])
+def test_has_next_needs_a_real_next_unique_title(client, fake_tmdb, rest):
+    first = [tmdb_movie(i) for i in range(1, 21)]
+    if rest == "duplicates":
+        second = [tmdb_movie(i) for i in range(1, 21)]
+    else:
+        second = [tmdb_movie(100 + i, adult=True) for i in range(20)]
+
+    def page(params):
+        n = int(params["page"])
+        return tmdb_page(first if n == 1 else second, n, total_results=40)
+
+    fake_tmdb.route("/discover/movie", page)
+    body = client.get("/api/movies?page_size=20").json()
+    assert [m["id"] for m in body["items"]] == list(range(1, 21))
+    assert body["has_next"] is False  # page 2 holds nothing new
+    assert (body["total"], body["total_pages"]) == (20, 1)  # everything read: exact
+    assert client.get("/api/movies?page_size=19").json()["has_next"] is True
+
+
+def test_has_next_reads_past_duplicate_pages_to_a_new_title(client, fake_tmdb):
+    def page(params):
+        n = int(params["page"])
+        ids = range(1, 21) if n < 4 else range(21, 41)  # pages 2-3 repeat page 1
+        return tmdb_page([tmdb_movie(i) for i in ids], n, total_results=80)
+
+    fake_tmdb.route("/movie/157336/similar", page)
+    body = client.get("/api/movies/157336/similar?page_size=20").json()
+    assert body["has_next"] is True and body["total"] == 40  # read to the last page: exact
+    assert fake_tmdb.count("/movie/157336/similar") == 4
+    second = client.get("/api/movies/157336/similar?page=2&page_size=20").json()
+    assert [m["id"] for m in second["items"]] == list(range(21, 41))
+    assert second["has_next"] is False and second["total"] == 40
+
+
+def test_has_next_stops_at_the_25_page_limit(client, fake_tmdb):
+    def page(params):
+        n = int(params["page"])
+        return tmdb_page([tmdb_movie(i) for i in range(1, 21)], n, 2_000)  # all repeat page 1
+
+    fake_tmdb.route("/discover/movie", page)
+    body = client.get("/api/movies?page_size=20").json()
+    assert body["has_next"] is False and body["truncated"] is True and body["total"] is None
+    assert fake_tmdb.count("/discover/movie") == 25  # never past the limit
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [{"provider_id": [8]}, {"provider_id": {"id": 8}}, {"provider_id": "8"},
+     {"provider_id": True}, {"provider_id": 8.0}, {"provider_id": 0}, {}, "8"],
+)  # fmt: skip
+def test_detail_with_malformed_provider_ids_marks_providers_unavailable(client, fake_tmdb, offer):
+    setup_detail(fake_tmdb, providers={"results": {"KR": {"flatrate": [offer]}}})
+    body = client.get("/api/movies/157336").json()
+    assert body["providers_status"] == "unavailable" and body["providers"] == []
+    client.get("/api/movies/157336")
+    assert fake_tmdb.count("/movie/157336/watch/providers") == 2  # not cached
