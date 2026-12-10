@@ -125,6 +125,30 @@ Success! The configuration is valid.
 
 `validate`는 AWS 자격증명 없이 문법과 타입만 검사한다. AZ 조회(`aws_availability_zones`)와 변수 검증 규칙은 `plan` 때 실제로 평가되므로 이번에는 확인되지 않았다.
 
+### 3-1. 팀 계정 대상 네트워크 plan (2026-12-10)
+
+A에게 발급된 팀 계정의 조회 전용 IAM 사용자로 네트워크 파일만 `plan`했다. S3 state가 아직 없어서 로컬 state와 `-lock=false`로 돌렸다. 공통 변수와 provider는 위와 같은 임시 파일을 썼다. `plan`은 자원을 만들지 않는다.
+
+```bash
+terraform plan -input=false -lock=false -var owner=foglio-team -out=net.tfplan
+terraform show net.tfplan
+```
+
+```text
+data.aws_availability_zones.available: Read complete after 0s [id=ap-northeast-2]
+aws_subnet.public[0]   availability_zone = "ap-northeast-2a"  cidr_block = "10.20.0.0/24"
+aws_subnet.public[1]   availability_zone = "ap-northeast-2b"  cidr_block = "10.20.1.0/24"
+aws_subnet.private[0]  availability_zone = "ap-northeast-2a"  cidr_block = "10.20.10.0/24"
+aws_subnet.private[1]  availability_zone = "ap-northeast-2b"  cidr_block = "10.20.11.0/24"
+Plan: 15 to add, 0 to change, 0 to destroy.
+```
+
+- 만들어질 자원 15개: VPC 1, 서브넷 4, IGW 1, EIP 1, NAT 1, 라우팅 테이블 2, 연결 4, 기본 보안그룹 잠금 1.
+- AZ 조회와 변수 검증 규칙이 실제 계정에서 통과했다. AZ는 `ap-northeast-2a`, `ap-northeast-2b`가 골라졌다.
+- 같은 계정의 기존 VPC 대역(`172.31.0.0/16` 기본 VPC, `192.168.0.0/16` 이전 실습 VPC)과 `10.20.0.0/16`은 겹치지 않는다.
+- 같은 조회에서 이전 실습 VPC에 NAT Gateway 1개와 연결된 공인 IP가 켜져 있는 것을 확인했다. 이번 Foglio 자원은 아니지만 시간당 과금되므로 계정 담당(B)에게 정리 여부를 확인 요청했다.
+- 이 plan은 네트워크만 본 것이다. B의 EKS, IAM, ECR 코드와 합친 통합 plan은 S3 state를 쓰는 B 환경에서 돌리고 A가 결과를 검토한다.
+
 ## 4. 비용 추정
 
 AWS 공개 가격 데이터(2026-12-10 조회, 서울)를 기준으로 한 추정치다. 자세한 표와 출처는 `infrastructure/terraform/demo/README-network.md` 5장에 있다.
@@ -146,8 +170,7 @@ AZ 간 데이터 전송 단가는 이번에 조회하지 않았다.
 
 ## 6. 하지 않은 것
 
-- `terraform plan`, `terraform apply`: AWS 계정 대상 실행 없음. 계정과 S3 state 버킷이 정해진 뒤 B 환경에서 plan을 돌리고 A가 검토한다.
+- `terraform apply`: 실행하지 않았다. 네트워크만 본 `plan`은 3-1에 있다. 통합 plan은 S3 state 버킷이 생긴 뒤 B 환경에서 돌리고 A가 검토한다.
 - S3 state 버킷 생성: `bootstrap/` 범위라 만들지 않았다. backend 설정은 B 공통 파일 범위다.
-- 실제 계정의 AZ 확인, 변수 검증 규칙의 실제 평가.
 - tflint, checkov 정적 분석 (도구 미설치).
 - 보안그룹(ALB, 노드)과 VPC Flow Logs: Auto Mode가 만드는 규칙을 확인한 뒤 정한다.
