@@ -42,6 +42,12 @@ spec:
             configMapKeyRef:
               name: foglio-config
               key: APP_ENV
+        # Game 공개 POST/DELETE의 Origin 검사 기준(PR #31). UPD-022 9장 합의값을 ConfigMap으로 받는다.
+        - name: PUBLIC_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: foglio-config
+              key: PUBLIC_BASE_URL
         - name: WEB_INTERNAL_URL
           value: http://foglio-web.foglio.svc.cluster.local:8000
         - name: AI_INTERNAL_URL
