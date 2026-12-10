@@ -58,7 +58,7 @@
 - 인라인 정책 `ses-send-otp`: `ses:SendEmail`, Resource는 `var.ses_identity_arns`, 조건은 `ses:FromAddress = var.ses_from_address`.
 - **SES 발신 주소가 미확정이라 두 변수 기본값은 비어 있다.** 이 경우 Web Role은 만들어지지만 SES 정책은 만들어지지 않는다(`count = 0`). 출력 `web_ses_permission_configured = false`로 미구성 상태가 드러난다. 다른 IAM 코드는 이 값과 상관없이 plan할 수 있다.
 - 변수 검증: identity ARN은 이 계정 서울 리전 형식이어야 하고, 두 변수는 함께 지정하거나 함께 비워야 한다.
-- **미완료:** 실제 발신 identity가 없어서 Web SES 권한은 구성되지 않았다. Sandbox에서 수신자 identity도 IAM Resource에 넣어야 하는지는 SES 접근 제어 문서에 나와 있지 않아 확인하지 못했다. 그래서 `ses_identity_arns`를 목록으로 두어 필요하면 수신자 ARN을 더할 수 있게 했다. 실제 발송으로 검증해야 한다.
+- **미완료:** 실제 발신 identity가 없어서 Web SES 권한은 구성되지 않았다. Sandbox에서 수신자 identity도 IAM Resource에 넣어야 하는지는 SES 접근 제어 문서에 나와 있지 않아 확인하지 못했다. 실제 발송으로 검증해야 한다. (2026-12-11 SEC-06 갱신: 수신자 ARN은 IAM Resource에 넣지 않는다. identity는 발신 주소나 그 도메인만 허용하도록 검증을 강화했다. Sandbox 테스트 수신자는 SES에서 따로 인증한다. `FGL-13-B-03-05-security.md` 참고)
 
 ### 2.6 변수와 출력
 
