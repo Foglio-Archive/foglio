@@ -35,7 +35,8 @@ export async function streamKino(request: KinoRequest, signal: AbortSignal, onEv
     }
     const body = await response.json().catch(() => null);
     const message = typeof body?.error?.message === "string" ? body.error.message : response.status === 401 ? "로그인 후 키노를 이용해 줘." : "답변을 시작하지 못했어. 잠시 후 다시 시도해 줘.";
-    throw new KinoStreamError(message, response.status !== 401 && response.status !== 403 && response.status !== 422);
+    // 로그인, 온보딩, 요청 형식 문제는 다시 눌러도 같은 결과라 재시도 버튼을 숨긴다.
+    throw new KinoStreamError(message, ![401, 403, 409, 415, 422].includes(response.status));
   }
   if (!response.body || !response.headers.get("Content-Type")?.includes("text/event-stream")) {
     await response.body?.cancel();
