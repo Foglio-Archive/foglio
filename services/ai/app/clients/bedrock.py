@@ -43,18 +43,30 @@ def client() -> Any:
         return _client
 
 
-def converse(messages: list[dict], system: list[dict], tool_config: dict) -> dict:
+def converse(
+    messages: list[dict],
+    system: list[dict],
+    tool_config: dict | None = None,
+    *,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> dict:
+    """One Converse call on the shared client. Each feature passes its own inference
+    settings (Kino 0.5/1024, taste 0.3/1024, quiz 0.2/2048); the client is never reconfigured
+    per request. Without tool_config no tools are offered (taste, quiz)."""
+    request = {
+        "modelId": settings.bedrock_model_id,
+        "messages": messages,
+        "system": system,
+        "inferenceConfig": {
+            "maxTokens": max_tokens or settings.kino_max_tokens,
+            "temperature": settings.kino_temperature if temperature is None else temperature,
+        },
+    }
+    if tool_config is not None:
+        request["toolConfig"] = tool_config
     try:
-        return client().converse(
-            modelId=settings.bedrock_model_id,
-            messages=messages,
-            system=system,
-            toolConfig=tool_config,
-            inferenceConfig={
-                "maxTokens": settings.kino_max_tokens,
-                "temperature": settings.kino_temperature,
-            },
-        )
+        return client().converse(**request)
     except ClientError as exc:  # e.g. AccessDeniedException, ThrottlingException
         raise BedrockError(str(exc.response.get("Error", {}).get("Code", "ClientError"))) from None
     except BotoCoreError as exc:  # connection, read timeout, credentials
