@@ -279,7 +279,7 @@ def test_malformed_queries_are_422(user, body):  # W-08
 def test_only_the_listed_methods_exist(user):  # W-08, W-10
     assert call(user, "GET", QUERY).status_code == 405
     assert call(user, "DELETE", CONTEXT).status_code == 405
-    assert call(user, "POST", "/internal/quiz/facts").status_code == 404  # FGL-10, not here
+    assert call(user, "POST", "/internal/quiz/facts").status_code == 405  # GET only (FGL-10)
 
 
 def test_public_api_is_unchanged(user, fake_tmdb):  # W-12, W-13

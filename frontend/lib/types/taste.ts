@@ -1,4 +1,4 @@
-import type { Page, PersonSummary } from "./movie";
+import type { MovieSummary, Page, PersonSummary } from "./movie";
 
 export type ArtistRole = "all" | "director" | "actor";
 export type ArtistSort = "recent" | "name" | "watched_count";
@@ -18,3 +18,7 @@ export type TasteReport = {
   monthly: { month: string; count: number }[];
   top_artists: (PersonSummary & { watched_count: number })[];
 };
+
+// FGL-10 취향 분석 계약(docs/contracts/FGL-10-taste.md 3장). 추천은 MovieSummary에 이유 한 줄을 더한 0~3편이다.
+export type TasteRecommendation = MovieSummary & { reason: string };
+export type TasteAnalysis = { report_revision: string; summary: string; recommendations: TasteRecommendation[] };

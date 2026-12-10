@@ -94,8 +94,9 @@ def converse(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> dict:
-    """One Converse call on the shared client. Each feature picks its model (model_for) and may
-    pass its own settings (Kino 0.5/1024 by default); without tool_config no tools are offered."""
+    """One Converse call on the shared client. Each feature picks its model (model_for) and passes
+    its own settings (Kino 0.5/1024, taste 0.3/1024, quiz 0.2/2048); the client is never
+    reconfigured per request. Without tool_config no tools are offered (taste, quiz)."""
     model_id = model_for(feature)
     request = {"modelId": model_id, "messages": messages, "system": system}
     request |= inference(
