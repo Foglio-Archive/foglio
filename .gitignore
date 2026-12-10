@@ -36,6 +36,9 @@ venv/
 !*.tfvars.example
 crash.log
 .terraform.lock.hcl.bak
+backend.hcl
+tfplan
+*.tfplan
 
 # OS / editors
 .DS_Store
