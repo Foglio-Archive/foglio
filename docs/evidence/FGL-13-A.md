@@ -111,7 +111,7 @@ terraform validate
 Success! The configuration is valid.
 ```
 
-파일 분리 뒤에는 네트워크 파일 3개를 임시 디렉터리에 복사하고, 공통 변수 5개와 AWS provider만 담은 임시 파일을 같이 두고 다시 확인했다(임시 파일은 커밋하지 않음).
+파일 분리 뒤에는 네트워크 파일 3개를 임시 디렉터리에 복사했다. 공통 변수 5개와 AWS provider만 담은 임시 파일을 같이 두고 다시 확인했다(임시 파일은 커밋하지 않음).
 
 ```bash
 terraform fmt -check network.tf network_variables.tf network_outputs.tf
