@@ -23,6 +23,8 @@ terraform apply tfplan          # Plan 검토와 승인 후
 
 ## 버킷 생성 후: Bootstrap State를 S3로 이전
 
+먼저 로컬 `terraform.tfstate`를 저장소 밖(예: `~/.foglio-tfstate-backup/`)에 복사해 둔다.
+
 ```powershell
 Remove-Item backend_override.tf
 terraform init -migrate-state -backend-config="bucket=$(terraform output -state 'terraform.tfstate' -raw state_bucket_name)"
