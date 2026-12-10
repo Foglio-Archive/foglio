@@ -92,10 +92,16 @@ class FakeWeb:
         self._check("validate", session)
         return self.users[session]
 
-    def context(self, session, request_id, deadline):
-        self.calls.append(("context", session, None))
+    def context(self, session, request_id, deadline, year=None):
+        self.calls.append(("context", session, {"year": year}))
         self._check("context", session)
-        return self.contexts[session]
+        found = self.contexts[session]
+        # A list: one context per call (e.g. the revision changes between two reads).
+        return (
+            found.pop(0)
+            if isinstance(found, list) and len(found) > 1
+            else (found[0] if isinstance(found, list) else found)
+        )
 
     def query(self, session, request_id, deadline, body):
         self.calls.append(("query", session, body))
@@ -164,9 +170,11 @@ class FakeModel:
     def __init__(self) -> None:
         self.script: list = []
         self.calls: list[tuple] = []
+        self.options: list[dict] = []  # per call: temperature, max_tokens
 
-    def __call__(self, messages, system, tool_config):
+    def __call__(self, messages, system, tool_config=None, **options):
         self.calls.append(copy.deepcopy((messages, system, tool_config)))
+        self.options.append(options)
         step = self.script.pop(0) if self.script else final({"intent": "greeting"})
         if callable(step) and not isinstance(step, dict):
             step = step(messages)

@@ -98,8 +98,11 @@ class WebClient:
     def query(self, session: str, request_id: str, deadline: float, body: dict) -> dict:
         return self._call("POST", "/internal/movies/query", session, request_id, deadline, body)
 
-    def context(self, session: str, request_id: str, deadline: float) -> dict:
-        return self._call("GET", "/internal/report/context", session, request_id, deadline)
+    def context(
+        self, session: str, request_id: str, deadline: float, year: int | None = None
+    ) -> dict:
+        path = "/internal/report/context" + (f"?year={int(year)}" if year is not None else "")
+        return self._call("GET", path, session, request_id, deadline)
 
 
 web = WebClient(
