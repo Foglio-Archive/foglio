@@ -4,6 +4,7 @@
 .eyebrow { color:var(--color-accent); font-size:17px; line-height:20px; font-weight:700; margin-bottom:6px; }
 .heading { font-size:36px; line-height:43px; font-weight:700; }
 .description { color:var(--color-ink-muted); font-size:19px; line-height:23px; margin-top:5px; }
+.partial { color:var(--color-ink-muted); font-size:15px; line-height:20px; margin:-8px 0 12px; }
 .actions { position:absolute; top:59px; right:51px; display:flex; align-items:center; gap:28px; }
 .more { color:var(--color-accent); font-size:20px; font-weight:700; white-space:nowrap; }
 .popular { border:0; height:662.32px; min-height:0; margin-bottom:0; }
@@ -31,7 +32,7 @@
 .carouselItem[data-index="2"][data-expanded="false"] { width:247.852px; }
 .collapsed { display:block; width:100%; cursor:pointer; }
 .carouselPoster { width:100%; height:453.516px; border-radius:8.438px; }
-.carouselTitle { margin-top:11.6px; font-size:26.367px; line-height:31px; font-weight:700; white-space:nowrap; }
+.carouselTitle { margin-top:11.6px; font-size:26.367px; line-height:31px; font-weight:700; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .carouselItem[data-index="3"] .carouselTitle { font-size:22.148px; }
 .expanded { display:flex; height:453.516px; border-radius:8.438px; background:var(--color-home-card); box-shadow:inset 0 0 0 1.055px var(--color-accent); overflow:hidden; }
 .expandedPoster { width:290.039px; height:453.516px; border-radius:6.328px; }
@@ -54,8 +55,8 @@
 .movieCard { width:210px; flex-shrink:0; scroll-snap-align:start; }
 .movieLink { display:block; }
 .poster { width:100%; height:294px; border-radius:7px; }
-.movieTitle { margin-top:13px; font-size:22px; line-height:26px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.caption { margin-top:5px; font-size:16px; line-height:20px; color:var(--color-ink-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.movieTitle { margin-top:13px; font-size:22px; line-height:26px; font-weight:700; overflow:hidden; text-overflow:ellipsis; }
+.caption { margin-top:5px; font-size:16px; line-height:20px; color:var(--color-ink-muted); overflow:hidden; text-overflow:ellipsis; }
 .ott .row { gap:23.203px; max-width:1166.484px; }
 .ott .movieCard { width:274.219px; }
 .ott .poster { height:383.906px; border-radius:9.141px; }

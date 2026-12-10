@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     # Extra BEGIN IMMEDIATE attempts after busy_timeout (5 s) runs out, then 503 DB_BUSY.
     db_busy_retries: int = 2
 
+    # Service tokens for /internal (03 §11.1); empty = that caller is refused. Same variable
+    # names as the callers' settings so one value is injected on both sides.
+    ai_web_internal_token: SecretStr = SecretStr("")
+    game_web_internal_token: SecretStr = SecretStr("")
+
     @property
     def is_local(self) -> bool:
         return self.app_env in LOCAL_ENVS

@@ -1,5 +1,5 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { ReportView } from "@/components/taste/ReportView";
 
 export default function ReportPage() {
-  return <PagePlaceholder wf="WF-13" title="취향 리포트" />;
+  return <ReportView />;
 }

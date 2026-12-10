@@ -80,7 +80,7 @@ export const MOCK_SUBSCRIPTIONS: ProviderCode[] = ["netflix", "disney_plus", "wa
 export type MockState = "normal" | "loading" | "empty" | "error";
 
 function page(section: HomeSectionId, items: SectionItem[]): SectionPage {
-  return { section, state: items.length ? "normal" : "empty", items, page: 1, page_size: 20, total: items.length, total_pages: 1, has_next: false };
+  return { section, state: items.length ? "normal" : "empty", items, page: 1, page_size: 20, total: items.length, total_pages: 1, truncated: false, has_next: false };
 }
 
 function rotate<T>(list: T[], by: number): T[] {

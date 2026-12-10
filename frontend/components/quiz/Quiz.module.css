@@ -1,0 +1,86 @@
+/* WF-08 세 화면의 공통 폭과 세로 기준선을 유지한다. */
+.quiz { width: 100%; max-width: 886px; margin: 0 auto; padding: 37px 0 100px; position: relative; }
+.intro { margin-bottom: 86px; }
+.intro h1 { font-size: 48.516px; font-weight: 700; line-height: 58px; margin: 0; }
+.intro p { font-size: 22.148px; line-height: 26px; color: var(--color-ink-muted); margin: 7px 0 0; }
+.card { min-height: 626px; border: 1px solid var(--color-line); border-radius: 15px; background: var(--color-surface); padding: 58px 47px 39px; display: flex; flex-direction: column; }
+.startTitle { font-size: 44px; font-weight: 700; line-height: 53px; margin: 0; }
+.description { font-size: 24px; line-height: 29px; color: var(--color-ink-muted); margin-top: 12px; }
+.setup { display: grid; gap: 24px; margin-top: 41px; }
+.mode, .genre { width: 100%; min-height: 76px; text-align: left; border: 1px solid var(--color-line); border-radius: 8px; padding: 16px 15px; font-size: 20px; font-weight: 700; background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+.chosen { background: var(--color-accent); color: var(--color-surface); border-color: var(--color-accent); }
+.genreChosen { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.genre:disabled { opacity: 0.6; cursor: not-allowed; }
+.genre option { background: var(--color-surface); color: var(--color-ink); }
+.actions { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 32px; }
+.primary { width: 264px; height: 58px; font-size: 20px; }
+.progress { position: absolute; top: 168px; left: 48px; right: 48px; height: 15px; border-radius: 8px; background: var(--color-accent-soft); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--color-accent); border-radius: inherit; }
+.question { font-size: 33.75px; font-weight: 700; line-height: 40.5px; overflow-wrap: anywhere; margin: 0; }
+.choices { border: 0; padding: 0; margin: 38px 0 0; display: grid; gap: 19px; min-width: 0; }
+.choice { position: relative; display: flex; align-items: center; gap: 12px; min-height: 69px; border: 1px solid var(--color-line); border-radius: 8px; padding: 17px 15px; cursor: pointer; font-size: 20px; font-weight: 700; line-height: 25px; overflow-wrap: anywhere; }
+.choice > span { min-width: 0; flex: 1; }
+.choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.choice:has(input:focus-visible), .mode:focus-visible, .genre:focus-visible, .reviews summary:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; }
+.choice:hover:not(:has(input:disabled)):not(.chosen) { background: var(--color-accent-soft); }
+.choices:disabled .choice { cursor: default; }
+.choices:disabled .choice:not(.chosen):not(.correct) { color: var(--color-ink-muted); }
+.correct { border: 2px solid var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); padding: 16px 14px; }
+.answerLabel { font-size: 15px; flex-shrink: 0; }
+.feedback { margin-top: 24px; padding: 20px 0 0; border-top: 1px solid var(--color-line); line-height: 1.6; overflow-wrap: anywhere; }
+.feedback strong { color: var(--color-accent); font-size: 20px; }
+.feedback p { margin-top: 8px; }
+.result { padding-top: 19px; }
+.score { font-size: 88px; line-height: 107px; font-weight: 700; text-align: center; margin: 0; color: var(--color-accent); }
+.title { text-align: center; font-size: 28px; line-height: 34px; margin-top: 12px; font-weight: 700; }
+.reviews { margin-top: 27px; }
+.reviews summary { display: flex; justify-content: space-between; gap: 20px; cursor: pointer; font-size: 26px; line-height: 31px; padding: 13px 0; list-style: none; }
+.reviews summary::-webkit-details-marker { display: none; }
+.reviewStatus { font-size: 26px; font-weight: 700; padding-right: 70px; flex-shrink: 0; }
+.incorrect { color: var(--color-accent); }
+.explanation { padding: 8px 0 22px; line-height: 1.65; overflow-wrap: anywhere; }
+.explanation h3 { font-size: 19px; font-weight: 700; margin-bottom: 12px; }
+.explanation p + p { margin-top: 6px; }
+.reviewHint { font-size: 14px; color: var(--color-ink-muted); margin-top: 12px; }
+.result .actions { padding-top: 10px; }
+.error { margin-top: 24px; padding: 16px; border: 1px solid var(--color-accent); border-radius: 8px; color: var(--color-accent); line-height: 1.6; }
+.error button { margin-top: 12px; }
+.notice { color: var(--color-ink-muted); margin-top: 16px; line-height: 1.6; }
+.catalogError { color: var(--color-ink-muted); font-size: 14px; }
+.loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 24px; min-height: 500px; }
+.loading h2 { font-size: 30px; font-weight: 700; }
+.loading p { font-size: 18px; line-height: 1.7; color: var(--color-ink-muted); }
+.loader { width: 48px; height: 48px; border: 4px solid var(--color-accent-soft); border-top-color: var(--color-accent); border-radius: 50%; animation: turn 1s linear infinite; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 이 화면의 고정 버튼은 원본 크기를 맞추고 모바일 제출 영역을 피한다. */
+:global(main):has(.quiz) ~ :global(button[aria-label="키노 AI 열기"]) { width: 80px; height: 80px; right: 27px; bottom: 27px; font-size: 36px; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loader { animation: none; } }
+/* 좁은 화면에서는 내용 높이를 열어 긴 문제와 해설을 끝까지 읽게 한다. */
+@media (max-width: 640px) {
+  :global(main):has(.quiz) ~ :global(button[aria-label="키노 AI 열기"]) { width: 48px; height: 48px; right: 16px; bottom: 16px; font-size: 20px; }
+  .quiz { padding-top: 24px; padding-bottom: 112px; }
+  .intro { margin-bottom: 54px; }
+  .intro h1 { font-size: 32px; line-height: 40px; }
+  .intro p { font-size: 16px; line-height: 24px; max-width: 32ch; }
+  .card { min-height: 540px; padding: 28px 20px 24px; }
+  .startTitle { font-size: 28px; line-height: 36px; }
+  .description { font-size: 17px; line-height: 26px; }
+  .setup { margin-top: 30px; gap: 16px; }
+  .mode, .genre { min-height: 60px; font-size: 17px; }
+  .progress { top: 116px; left: 21px; right: 21px; height: 10px; }
+  .question { font-size: 24px; line-height: 34px; }
+  .choices { margin-top: 28px; gap: 14px; }
+  .choice { min-height: 62px; font-size: 17px; line-height: 25px; padding: 14px 12px; }
+  .correct { padding: 13px 11px; }
+  .answerLabel { font-size: 12px; }
+  .primary { width: 100%; font-size: 18px; min-height: 54px; }
+  .score { font-size: 66px; line-height: 84px; }
+  .title { font-size: 24px; margin-top: 6px; }
+  .reviews { margin-top: 24px; }
+  .reviews summary { font-size: 20px; line-height: 28px; }
+  .reviewStatus { font-size: 17px; padding-right: 0; }
+  .loading { min-height: 440px; }
+  .loading h2 { font-size: 24px; }
+  .loading p { font-size: 16px; }
+}
