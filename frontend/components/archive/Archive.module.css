@@ -10,6 +10,8 @@
 .menu a:hover { background: var(--color-accent-soft); }
 .menu a[aria-current="page"] { background: var(--color-sidebar-active); }
 .menu img { width: 24px; height: 24px; }
+.menuIcon { flex-shrink: 0; width: 24px; height: 24px; background: var(--color-ink); mask-position: center; mask-size: contain; mask-repeat: no-repeat; }
+.menu a[aria-current="page"] .menuIcon { background: var(--color-accent); }
 .archive { min-width: 0; padding: 16px 0 48px; }
 .archiveHeader h1 { width: fit-content; font-size: 30px; line-height: 1.2; font-weight: 700; }
 .archiveHeader p { width: fit-content; margin-top: 15px; color: var(--color-ink-muted); }
@@ -104,6 +106,7 @@
   .menu { display: flex; flex-direction: column; gap: 10.546875px; margin-top: 47.9375px; padding-left: 21.09375px; }
   .menu a { gap: 17.93px; width: 271.0546875px; height: 73.828125px; padding: 0 27.421875px; border-radius: 25.3125px; font-size: 24.2578125px; line-height: 29px; white-space: nowrap; }
   .menu img { width: 30.5859375px; height: 30.5859375px; }
+  .menuIcon { width: 30.5859375px; height: 30.5859375px; }
   .archive { padding-top: 63.2578125px; }
   .archiveHeader { position: relative; max-width: 1089.46px; padding-left: 46.40625px; }
   .archiveHeader h1 { font-size: 51.6796875px; line-height: 62px; }

@@ -1,5 +1,6 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { WatchlistView } from "@/components/archive/WatchlistView";
 
+// WF-15. 목록, 정렬, OTT 범위는 브라우저에서 /api/me/watchlist로 불러온다.
 export default function WatchlistPage() {
-  return <PagePlaceholder wf="WF-15" title="보고 싶은 목록" />;
+  return <WatchlistView />;
 }

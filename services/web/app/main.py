@@ -3,10 +3,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.artists import router as artists_router
 from app.api.auth import router as auth_router
 from app.api.catalog import router as catalog_router
 from app.api.health import router as health_router
 from app.api.home import router as home_router
+from app.api.internal import router as internal_router
 from app.api.me import router as me_router
 from app.api.movies import router as movies_router
 from app.api.people import router as people_router
@@ -33,5 +35,7 @@ for router in (
     people_router,
     home_router,
     records_router,
+    artists_router,
 ):
     app.include_router(router, prefix="/api")
+app.include_router(internal_router)  # /internal/*: service-to-service only, never via the ALB
