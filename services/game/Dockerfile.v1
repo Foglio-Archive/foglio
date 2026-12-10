@@ -1,0 +1,12 @@
+# FGL-12 비교용 최초 이미지(v1). 정상 실행되는 단순한 형태로, 개선 이미지(Dockerfile)와 소스, requirements.txt, 플랫폼이 같다.
+# 차이는 빌드 방식만: 단일 단계, 전체 python 이미지, 시스템 pip에 직접 설치.
+FROM python:3.12
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN useradd --system --uid 10001 --no-create-home app
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+COPY app ./app
+USER app
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
