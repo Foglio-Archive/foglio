@@ -5,15 +5,19 @@ The caller is identified by its own header and secret; each caller may use only 
 The user is always the one of the forwarded foglio_session cookie, never a body field."""
 
 import hmac
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, Query, Request
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.models import Genre
 from app.schemas import internal as dto
 from app.services import internal
 from app.services.auth import DbSession, OnboardedUser, _active_session
+from app.services.movies import invalid_query
+from app.services.quiz_facts import quiz_facts as build_quiz_facts
 
 # caller -> (header, settings field holding its secret)
 CALLERS = {
@@ -68,6 +72,23 @@ def movie_query(
     if body.action == "detail":
         return internal.detail(db, user, body.movie_id)
     return internal.providers(db, user, body.movie_id)
+
+
+@router.get("/quiz/facts", dependencies=allow("game"))
+def quiz_facts(
+    db: DbSession,
+    mode: Literal["all", "genre"],
+    genre_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
+    count: Annotated[int, Query(ge=1, le=10)] = 5,
+) -> dto.QuizFacts:
+    """Facts for Game's quiz (no user, no cookie): Game token only."""
+    if (mode == "genre") != (genre_id is not None):
+        raise invalid_query("genre_id", "genre 모드에서만 genre_id를 지정합니다.")
+    names = {gid: name for gid, name in db.execute(select(Genre.id, Genre.name_ko))}
+    if genre_id is not None and genre_id not in names:
+        raise invalid_query("genre_id", "알 수 없는 장르입니다.")
+    db.close()  # nothing more to read: no connection is held during the TMDB lookups
+    return dto.QuizFacts(facts=build_quiz_facts(names, genre_id, count))
 
 
 @router.get("/report/context", dependencies=allow("ai"))

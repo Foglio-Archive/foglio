@@ -3,6 +3,7 @@
 import copy
 import itertools
 import json
+import threading
 import time
 
 import pytest
@@ -73,9 +74,12 @@ class FakeWeb:
         # "action", "action:page" or "action:movie_id" -> error raised for that call
         self.fail: dict[str, WebError] = {}
         self.delay: dict[str, float] = {}  # action -> seconds the call blocks
+        self.gates: dict[str, threading.Event] = {}  # action -> call blocks until set
 
     def _check(self, kind: str, session: str, key: str | None = None) -> None:
         time.sleep(self.delay.get(kind, 0))
+        if kind in self.gates:
+            self.gates[kind].wait(10)
         if kind in self.fail:
             raise self.fail[kind]
         if key and key in self.fail:
@@ -88,10 +92,16 @@ class FakeWeb:
         self._check("validate", session)
         return self.users[session]
 
-    def context(self, session, request_id, deadline):
-        self.calls.append(("context", session, None))
+    def context(self, session, request_id, deadline, year=None):
+        self.calls.append(("context", session, {"year": year}))
         self._check("context", session)
-        return self.contexts[session]
+        found = self.contexts[session]
+        # A list: one context per call (e.g. the revision changes between two reads).
+        return (
+            found.pop(0)
+            if isinstance(found, list) and len(found) > 1
+            else (found[0] if isinstance(found, list) else found)
+        )
 
     def query(self, session, request_id, deadline, body):
         self.calls.append(("query", session, body))
@@ -160,9 +170,11 @@ class FakeModel:
     def __init__(self) -> None:
         self.script: list = []
         self.calls: list[tuple] = []
+        self.options: list[dict] = []  # per call: temperature, max_tokens
 
-    def __call__(self, messages, system, tool_config):
+    def __call__(self, messages, system, tool_config=None, **options):
         self.calls.append(copy.deepcopy((messages, system, tool_config)))
+        self.options.append(options)
         step = self.script.pop(0) if self.script else final({"intent": "greeting"})
         if callable(step) and not isinstance(step, dict):
             step = step(messages)
@@ -171,11 +183,30 @@ class FakeModel:
         return step
 
 
+@pytest.fixture
+def events():
+    """threading.Event factory for gates that block fake model/Web calls. Every gate is opened
+    at teardown, before the limiter fixture waits for the workers, so a failing test still
+    lets its worker thread end (no thread or slot leaks into the next test)."""
+    made: list[threading.Event] = []
+
+    def new() -> threading.Event:
+        made.append(threading.Event())
+        return made[-1]
+
+    yield new
+    for event in made:
+        event.set()
+
+
 @pytest.fixture(autouse=True)
 def limiter(monkeypatch):
     fresh = ChatLimiter(10, 1, 4)
     monkeypatch.setattr(chat_api, "limiter", fresh)
-    return fresh
+    yield fresh
+    # Every worker this test started must end (and return its slot) before the next test:
+    # nothing may run on into another test's fakes, settings or limiter.
+    wait_for(lambda: fresh.sizes()[1:] == (0, 0), 10)
 
 
 @pytest.fixture
