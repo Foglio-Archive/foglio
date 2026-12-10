@@ -222,11 +222,15 @@ export default async function verifyFgl08(sourcePage) {
     await page.goto(base + "/mypage/report");
     await reportReady();
     check(await page.getByText("러닝타임 미상 1편 제외", { exact: true }).count() === 1, "러닝타임 누락은 관람 수와 알려진 수의 차이");
+    // FGL-10 취향 분석 계약대로 응답을 흉내 내고, 기간을 바꾸면 이전 분석 결과가 사라지는지 본다.
+    const analysisSummary = "지금까지 3편을 기록했고, 가장 많이 본 장르는 드라마예요.";
+    await page.route("**/api/ai/taste", (route) => route.fulfill({ json: { report_revision: route.request().postDataJSON().report_revision, summary: analysisSummary, recommendations: [] } }));
     await page.getByRole("button", { name: "AI 분석 시작", exact: true }).click();
-    await page.getByText("AI 취향 분석은 준비 중이에요.", { exact: true }).waitFor();
+    await page.getByText(analysisSummary, { exact: true }).waitFor();
     await page.getByLabel("리포트 기간").selectOption("2024");
     await reportReady();
-    check(await page.getByText("AI 취향 분석은 준비 중이에요.", { exact: true }).count() === 0, "불투명 revision 변경 시 기존 분석 안내 상태 초기화");
+    check(await page.getByText(analysisSummary, { exact: true }).count() === 0, "불투명 revision 변경 시 기존 분석 결과 초기화");
+    await page.unroute("**/api/ai/taste");
     await capture("14-report-runtime-revision");
     await page.unroute("**/api/me/report*");
 

@@ -1,7 +1,5 @@
 """C-01..C-15: request validation, tool calling loop, budgets, final JSON, deadline."""
 
-import time
-
 import pytest
 
 from app.core.config import settings
@@ -17,6 +15,7 @@ from tests.conftest import (
     final,
     text_of,
     uses,
+    wait_for,
 )
 
 
@@ -216,18 +215,21 @@ def test_one_repair_turn_inside_the_budget(client, model):  # C-14
     ]
 
 
-def test_global_deadline(client, model, web, monkeypatch):  # C-15
+def test_global_deadline(events, client, model, web, limiter, monkeypatch):  # C-15
     monkeypatch.setattr(settings, "kino_deadline_seconds", 0.3)
     monkeypatch.setattr(orchestrator, "MIN_CALL_SECONDS", 0.0)
+    gate = events()
 
     def slow(_):
-        time.sleep(0.4)
+        gate.wait(10)  # the model answers only after the deadline has passed
         return uses(("search_movies", {"q": "x"}))
 
     model.script = [slow, final({"intent": "greeting"})]
     _, events = ask(client, "찾아줘")
     assert events[-1] == ("error", {"code": "AI_UNAVAILABLE", "message": orchestrator.TIMEOUT[1],
                                     "retryable": True})  # fmt: skip
+    gate.set()
+    wait_for(lambda: limiter.sizes()[1:] == (0, 0))
     assert len(model.calls) == 1 and web.queries() == []
 
 

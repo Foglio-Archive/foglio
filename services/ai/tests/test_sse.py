@@ -130,7 +130,7 @@ def test_utf8_and_event_format(client, model, web):  # S-05
     assert "\n" in text_of(events) and "「인터스텔라」" in text_of(events)  # multi-line text
 
 
-def test_heartbeat_while_the_model_is_slow(client, model, monkeypatch):  # S-06, S-07
+def test_heartbeat_while_the_model_is_slow(events, client, model, monkeypatch):  # S-06, S-07
     monkeypatch.setattr(settings, "kino_heartbeat_seconds", 0.05)
 
     def slow(_):
@@ -158,10 +158,10 @@ def start_job(web, limiter, user="user-a"):
 
 
 def test_disconnect_cancels_and_keeps_the_slot_until_the_call_ends(
-    web, model, limiter, monkeypatch
+    events, web, model, limiter, monkeypatch
 ):  # S-08, S-09, L-06, L-07, L-09
     monkeypatch.setattr(settings, "kino_heartbeat_seconds", 0.02)
-    entered, gate = threading.Event(), threading.Event()
+    entered, gate = events(), events()
 
     def blocking(_):
         entered.set()
