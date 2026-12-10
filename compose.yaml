@@ -36,8 +36,13 @@ services:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/foglio.db}
       TMDB_API_TOKEN: ${TMDB_API_TOKEN:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
       OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-}
       MAIL_PROVIDER: ${MAIL_PROVIDER:-}
+      SES_REGION: ${SES_REGION:-ap-northeast-2}
+      SES_FROM_EMAIL: ${SES_FROM_EMAIL:-}
+      MOCK_MAIL_DIR: ${MOCK_MAIL_DIR:-}
+      TRUST_FORWARDED_FOR: ${TRUST_FORWARDED_FOR:-false}
     volumes:
       - web-data:/data
     healthcheck: *py-healthcheck

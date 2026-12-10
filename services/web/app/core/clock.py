@@ -1,0 +1,23 @@
+"""Single time source so tests can move the clock (OTP 5 min, proof 10 min, session 24 h)."""
+
+from datetime import UTC, datetime
+
+DB_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def to_db(dt: datetime) -> str:
+    """Fixed-width UTC text: lexicographic order == time order in SQL comparisons."""
+    return dt.astimezone(UTC).strftime(DB_FORMAT)
+
+
+def from_db(value: str) -> datetime:
+    return datetime.strptime(value, DB_FORMAT).replace(tzinfo=UTC)
+
+
+def to_api(db_value: str) -> str:
+    """API timestamps are second precision: 2026-12-10T00:00:00Z."""
+    return db_value[:19] + "Z"
