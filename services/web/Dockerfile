@@ -16,4 +16,5 @@ COPY migrations ./migrations
 COPY app ./app
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Storage check -> alembic upgrade head -> seed check; uvicorn starts only if all pass.
+CMD ["sh", "-c", "python -m app.prestart && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
