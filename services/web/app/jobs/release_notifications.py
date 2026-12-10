@@ -7,18 +7,28 @@ One run, for a target KST date fixed at its start:
   upsert (reasons OR-merged, created_at / read_at kept) -> checkpoint only if nothing failed.
 
 Window: [last success date, target] (the last success day is re-checked so a same-day
-registration made after that run still counts; UNIQUE(user_id, movie_id) makes it idempotent),
-or only the target day on the first run (no backfill of past releases).
+registration made after that run still counts; UNIQUE(user_id, movie_id) makes it idempotent).
+Before any run has finished, the window starts at the first target ever tried, kept in the
+"<JOB>:pending_start" row, so a later day or a restart still covers the unfinished days (no
+backfill of releases before that first day).
 
 Lookups per phase are capped (NOTIFICATION_MAX_LOOKUPS). A run past the cap is partial, and
 what it resolved is kept as progress rows in batch_state ("<JOB>:person:<id>" = filmography
-fully handled, "<JOB>:movie:<id>" = no KR release in the window; last_success_date = target),
-so the next run starts on the rest, also after a restart. The checkpoint moves only when a
-run finishes everything left, and the same transaction deletes those rows.
+fully handled for its current favorites, "<JOB>:movie:<id>" = no KR release in the window;
+last_success_date = target), so the next run starts on the rest, also after a restart. A
+person row carries a fingerprint of who favorites the person since when: a new, removed or
+re-registered favorite no longer matches it, and the person is looked up again. The
+checkpoint moves only when a run finishes everything left, and the same transaction deletes
+those rows and pending_start.
+
+Stop requests are checked right before every write transaction starts (pending_start,
+progress, a movie's notifications, the checkpoint): after a request none starts, and a
+transaction that already began commits or rolls back as one unit.
 
 Run by hand (same lease / checkpoint rules): python -m app.jobs.release_notifications [DATE]
 """
 
+import hashlib
 import json
 import logging
 import sys
@@ -52,6 +62,7 @@ JOB = "release_notifications"
 CHUNK = 20  # lookups between lease renewals / stop checks
 CREDITED = {"actor", "director"}  # other crew roles do not trigger artist notifications
 PROGRESS = f"{JOB}:"  # prefix of the per-target progress rows (see module docstring)
+PENDING_START = f"{PROGRESS}pending_start"  # window start until the first run finishes
 # Lifespan waits this long for a run to stop before giving up on closing the TMDB client.
 # The run checks the stop flag before every lookup, so it ends after the calls in flight
 # (one attempt <= tmdb_timeout_seconds, 5 s). Docker's default stop grace is 10 s.
@@ -148,8 +159,8 @@ def check_lease(db: Session, token: str) -> None:
         raise LeaseLost()
 
 
-def _progress(db: Session, kind: str, target: str) -> set[int]:
-    """Ids already resolved for this target by earlier (partial) runs."""
+def _progress(db: Session, kind: str, target: str) -> set[str]:
+    """Keys ("<id>" or "<id>:<fingerprint>") resolved for this target by earlier runs."""
     prefix = f"{PROGRESS}{kind}:"
     rows = db.scalars(
         select(BatchState.job_name).where(
@@ -157,13 +168,21 @@ def _progress(db: Session, kind: str, target: str) -> set[int]:
             BatchState.last_success_date >= target,
         )
     )
-    return {int(name.removeprefix(prefix)) for name in rows}
+    return {name.removeprefix(prefix) for name in rows}
 
 
-def mark_progress(db: Session, token: str, kind: str, ids: Iterable[int], target: str) -> None:
-    """Record ids as resolved for target, only while we hold the lease (one transaction)."""
-    names = [f"{PROGRESS}{kind}:{i}" for i in sorted(ids)]
-    if not names:
+def mark_progress(
+    db: Session,
+    token: str,
+    kind: str,
+    keys: Iterable,
+    target: str,
+    stop: Callable[[], bool] = lambda: False,
+) -> None:
+    """Record keys as resolved for target, only while we hold the lease (one transaction)
+    and no stop was requested before it starts."""
+    names = [f"{PROGRESS}{kind}:{k}" for k in sorted(keys)]
+    if not names or stop():
         return
     begin_immediate(db)
     try:
@@ -194,6 +213,34 @@ def mark_progress(db: Session, token: str, kind: str, ids: Iterable[int], target
         raise
 
 
+def _first_start(db: Session, token: str, target: str) -> str:
+    """Window start while no run has finished: the earliest target tried so far, stored so
+    it survives other days and restarts. Moving it earlier (an older target given by hand)
+    drops the progress made for the later start, which no longer covers the window."""
+    begin_immediate(db)
+    try:
+        check_lease(db, token)
+        now = clock.to_db(clock.now())
+        row = db.get(BatchState, PENDING_START, populate_existing=True)
+        if row is None:
+            start = target
+            db.add(BatchState(job_name=PENDING_START, last_success_date=start, updated_at=now))
+        elif target < (start := row.last_success_date):
+            start = target
+            db.execute(
+                delete(BatchState).where(
+                    BatchState.job_name.startswith(PROGRESS, autoescape=True),
+                    BatchState.job_name != PENDING_START,
+                )
+            )
+            row.last_success_date, row.updated_at = start, now
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    return start
+
+
 # --- one run --------------------------------------------------------------------------------
 
 
@@ -209,20 +256,31 @@ def _kst_day(db_time: str) -> str:
     return clock.kst_date(clock.from_db(db_time))
 
 
-def _relations(db: Session) -> tuple[dict[int, set[str]], dict[int, set[str]]]:
-    """Current watchlist users per movie and favorite users per person (one read)."""
+def _relations(
+    db: Session,
+) -> tuple[dict[int, set[str]], dict[int, set[str]], dict[int, str]]:
+    """Current watchlist users per movie, favorite users per person and a fingerprint of
+    each person's favorites (user ids with their added_at), from one read."""
     watch: dict[int, set[str]] = defaultdict(set)
     fans: dict[int, set[str]] = defaultdict(set)
+    marks: dict[int, list[str]] = defaultdict(list)
     for uid, mid in db.execute(
         select(UserMovieRecord.user_id, UserMovieRecord.movie_id).where(
             UserMovieRecord.status == "bookmarked"
         )
     ):
         watch[mid].add(uid)
-    for uid, pid in db.execute(select(FavoriteArtist.user_id, FavoriteArtist.person_id)):
+    for uid, pid, at in db.execute(
+        select(FavoriteArtist.user_id, FavoriteArtist.person_id, FavoriteArtist.added_at)
+    ):
         fans[pid].add(uid)
+        marks[pid].append(f"{uid}|{at}")
     db.rollback()  # no read transaction stays open during TMDB calls
-    return watch, fans
+    prints = {
+        pid: hashlib.sha256("\n".join(sorted(m)).encode()).hexdigest()[:16]
+        for pid, m in marks.items()
+    }
+    return watch, fans, prints
 
 
 def _credited_movies(person_id: int) -> set[int]:
@@ -388,9 +446,10 @@ def _process(
     """Everything left for [start, target]. True only if every remaining target was resolved
     in this run (earlier partial runs of the same target recorded theirs as progress)."""
     complete = True
-    watch, fans = _relations(db)
-    done_persons = _progress(db, "person", target)
-    done_movies = _progress(db, "movie", target)  # confirmed: no KR release in the window
+    watch, fans, prints = _relations(db)
+    done = _progress(db, "person", target)  # only valid for the same favorites
+    done_persons = {pid for pid in fans if f"{pid}:{prints[pid]}" in done}
+    done_movies = {int(m) for m in _progress(db, "movie", target)}  # no KR release in window
     db.rollback()
 
     todo_persons = fans.keys() - done_persons
@@ -431,7 +490,7 @@ def _process(
         unreleased = [
             m for m, d in found.items() if not isinstance(d, TmdbError) and not in_window(d)
         ]
-        mark_progress(db, token, "movie", unreleased, target)
+        mark_progress(db, token, "movie", unreleased, target, stop)
 
     dates = _lookup(db, token, movies, _kr_date, stop, keep_unreleased)
     if dates is None:
@@ -481,8 +540,12 @@ def _process(
         stats["merged"] += merged
 
     if not complete:  # persons whose every credited movie is resolved are not fetched again
-        finished = [p for p, m in credits.items() if not isinstance(m, TmdbError) and m <= resolved]
-        mark_progress(db, token, "person", finished, target)
+        finished = [
+            f"{p}:{prints[p]}"
+            for p, m in credits.items()
+            if not isinstance(m, TmdbError) and m <= resolved
+        ]
+        mark_progress(db, token, "person", finished, target, stop)
     return complete
 
 
@@ -497,10 +560,13 @@ def run(target: str | None = None, stop: Callable[[], bool] = lambda: False) -> 
         if last is not None and last >= target:
             release_lease(db, token)
             return Result("already_done", target)
-        start = target if last is None else last
-        result = Result("incomplete", target, (start, target))
+        result = Result("incomplete", target)
+        complete = False
         try:
-            complete = _process(db, token, start, target, result.stats, stop)
+            if not stop():  # a request before the start writes nothing, not even the window
+                start = last if last is not None else _first_start(db, token, target)
+                result.window = (start, target)
+                complete = _process(db, token, start, target, result.stats, stop)
         except LeaseLost:
             db.rollback()
             result.status = "lease_lost"
@@ -510,7 +576,7 @@ def run(target: str | None = None, stop: Callable[[], bool] = lambda: False) -> 
             db.rollback()
             release_lease(db, token)
             raise
-        if not complete:
+        if not complete or stop():  # a request after the last write: the day stays open
             release_lease(db, token)
         elif release_lease(db, token, target):
             result.status = "done"

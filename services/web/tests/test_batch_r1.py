@@ -44,8 +44,10 @@ def cap(monkeypatch):
 
 
 def progress_rows(jdb) -> list[str]:
+    """Person / movie progress rows (R2: the pending_start window row is not progress)."""
     with jdb.Session() as db:
-        return sorted(db.scalars(select(BatchState.job_name).where(BatchState.job_name != job.JOB)))
+        names = db.scalars(select(BatchState.job_name).where(BatchState.job_name != job.JOB))
+        return sorted(n for n in names if n != job.PENDING_START)
 
 
 def run_until_done(jdb, limit: int = 10, target=None) -> list:
