@@ -4,7 +4,8 @@ metadata:
   name: foglio-monitoring
   namespace: argocd
 spec:
-  project: default
+  # B의 AppProject foglio: 허용 저장소, 대상 namespace, 클러스터 범위 자원 종류를 제한한다.
+  project: foglio
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
@@ -24,7 +25,7 @@ spec:
     - repoURL: https://github.com/Foglio-Archive/foglio.git
       targetRevision: main
       path: deploy/monitoring
-  # grafana-admin Secret은 A가 monitoring에 미리 생성하고 수동 Sync한다.
+  # grafana-admin Secret은 B가 monitoring에 미리 만든다. 최초 Sync는 B가 diff 검토 뒤 하고, 이후 수동 Sync는 A도 할 수 있다.
   syncPolicy:
     syncOptions:
       - CreateNamespace=true

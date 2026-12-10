@@ -125,12 +125,12 @@ shellcheck는 설치되어 있지 않아 실행하지 않았다.
 
 ## 5. Argo CD를 통한 설치
 
-A의 EKS 권한은 클러스터 조회와 `foglio`, `monitoring` 네임스페이스 편집으로 제한된다. 차트가 요구하는 CRD, ClusterRole, webhook은 클러스터 범위 권한이 필요하므로 B 또는 Argo CD 관리자가 설치를 맡는다.
+A의 EKS 권한은 클러스터 조회(Secret 제외)와 `monitoring`, `argocd` port-forward뿐이다(PR #41 `a-operator-rbac.yaml`). 차트가 요구하는 CRD, ClusterRole, webhook은 클러스터 범위 권한이 필요하므로 B의 Argo CD가 설치한다. A는 Argo CD 계정으로 `foglio/foglio-monitoring` Application의 조회, Sync, 로그만 할 수 있다.
 
-1. B 또는 관리자가 클러스터 관리자 권한으로 Argo CD를 설치하고, `monitoring` 네임스페이스를 준비한다. `default` 프로젝트와 대상 클러스터 권한에서 차트의 클러스터 범위 리소스 생성을 허용해야 한다.
-2. A가 Sync 전에 `kubectl`로 `monitoring`에 `grafana-admin` Secret을 만든다. 키는 `admin-user`, `admin-password`이며 비밀값과 Secret manifest는 Git에 넣지 않는다.
-3. 변경 사항이 `main`에 병합된 뒤 B 또는 관리자가 `deploy/monitoring/argocd-application.yaml`을 Argo CD에 등록하고 수동 Sync한다. `spec.sources`는 차트 `94.6.0`, `main`의 기존 values, 대시보드 경로를 함께 사용한다. 자동 Sync는 설정하지 않는다.
-4. A가 Grafana를 port-forward로 열고 필수 지표 대시보드와 전후 비교 화면을 캡처한다. 실제 수집 상태와 패널 값은 설치 후 확인한다.
+1. B 또는 관리자가 클러스터 관리자 권한으로 Argo CD를 설치하고, `monitoring` 네임스페이스를 준비한다. Application은 B의 AppProject `foglio`에 속하며, 이 프로젝트가 차트의 클러스터 범위 리소스 종류(CRD, ClusterRole, webhook 등)를 허용한다.
+2. B가 Sync 전에 `monitoring`에 `grafana-admin` Secret을 만든다. 키는 `admin-user`, `admin-password`이며 비밀값과 Secret manifest는 Git에 넣지 않는다. A에게는 Secret 권한이 없다.
+3. 변경 사항이 `main`에 병합된 뒤 B가 `deploy/monitoring/argocd-application.yaml`을 Argo CD에 등록하고 diff를 검토한 뒤 최초 수동 Sync를 한다. 이후 `main`의 변경은 A도 수동 Sync할 수 있다. `spec.sources`는 차트 `94.6.0`, `main`의 기존 values, 대시보드 경로를 함께 사용한다. 자동 Sync는 설정하지 않는다.
+4. A가 `monitoring` namespace의 Grafana Service를 port-forward로 열고 필수 지표 대시보드와 전후 비교 화면을 캡처한다. 실제 수집 상태와 패널 값은 설치 후 확인한다.
 
 `CreateNamespace=true`는 대상 네임스페이스 생성을 허용하지만, Secret을 먼저 만들려면 네임스페이스가 Sync 전에 있어야 한다. `ServerSideApply=true`는 큰 CRD가 클라이언트 적용 annotation 크기 제한에 걸리는 문제를 피하기 위한 설정이다.
 
