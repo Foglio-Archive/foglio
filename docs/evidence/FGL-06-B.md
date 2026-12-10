@@ -552,3 +552,17 @@ ready {"status":"ok","database":"ok","migration":"ok"} 200
 - 일반 목록 후보 범위 25페이지(500편)와 그 `total` 규칙: 팀 확인 후 Notion 03에 반영해야 한다.
 - 대기 시간 초과(30초) 시 503: 실제 TMDB 지연 상황에서는 재현하지 않았다. 테스트로만 확인했다.
 - PR 생성, main 병합, FGL-07-B: 하지 않았다.
+
+### 14.8 커밋 SHA와 push 결과
+
+```
+$ git log --oneline -1
+51eecb8 fix(home): harden pagination and concurrent cache loading (FGL-06)
+$ git push
+   52f4b57..51eecb8  feat/FGL-06-home -> feat/FGL-06-home
+```
+
+- 커밋 전 확인:
+  - `git diff --cached --check`: 통과.
+  - 스테이징된 7개 파일 중 DB, `.env`, 로그, 쿠키 파일은 없다. 토큰 형태 문자열 0건.
+- 일반 push다. PR 생성, main 병합, 강제 push, 브랜치 삭제는 하지 않았다. 이 기록은 다음 문서 커밋으로 추가했다.
