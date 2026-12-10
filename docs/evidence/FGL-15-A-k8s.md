@@ -101,7 +101,7 @@ AWS 공식 IngressClassParams 참조에서 `targetType: ip`, `inboundCIDRs`를 �
 
 Game에는 `APP_ENV`, `PUBLIC_BASE_URL`, `WEB_INTERNAL_URL`, `AI_INTERNAL_URL`, `GAME_INTERNAL_AUTH_HEADER`, 두 토큰을 전달한다. `PUBLIC_BASE_URL`은 Game 공개 요청의 Origin 검사(PR #31) 기준이다. 값은 팀 합의대로 `http://localhost:3000`이다. URL은 `http://foglio-web.foglio.svc.cluster.local:8000`, `http://foglio-ai.foglio.svc.cluster.local:8000`이다. 헤더 이름은 `X-Foglio-Game-Token`을 사용한다.
 
-B는 Web 및 AI의 대응 토큰과 헤더를 같은 값으로 맞추고 두 Service를 루트 Kustomization에 추가해야 한다. ConfigMap과 Secret은 필수 참조여서 없거나 키가 빠지면 해당 컨테이너를 시작할 수 없다. B 소유인 StorageClass, PVC, ServiceAccount, overlay 및 Argo CD는 포함하지 않았다.
+B는 Web 및 AI의 대응 토큰과 헤더를 같은 값으로 맞추고 두 Service를 루트 Kustomization에 추가해야 한다. ConfigMap과 Secret은 필수 참조여서 없거나 키가 빠지면 해당 컨테이너를 시작할 수 없다. B 소유인 StorageClass, PVC, ServiceAccount와 overlay는 포함하지 않았다. 2026-12-11 기준 Frontend와 Game의 Argo CD Application 선언은 A가 추가하며 설치와 권한 설정은 B가 담당한다.
 
 ## 7. 오프라인 검증 명령과 실제 출력
 
@@ -193,9 +193,80 @@ exit code: 0
 - 실제 ECR 저장소와 linux/amd64 이미지 digest를 확정해야 한다. 두 이미지의 `REPLACE_ECR`, `sha256:REPLACE`를 교체해야 한다.
   - 기반 인프라의 ECR 저장소는 태그 변경이 불가능한(`IMMUTABLE`) 설정이다. 같은 태그로 다른 이미지를 다시 올리면 push가 실패하므로 `eks-v2`, `eks-v3`처럼 빌드마다 고유 태그를 쓴다.
   - Deployment에는 태그가 아니라 ECR이 돌려준 digest를 적는다. `aws ecr describe-images --repository-name foglio-frontend --image-ids imageTag=eks-v3 --query 'imageDetails[0].imageDigest'`로 확인한 값을 사용한다.
-- 클러스터 범위 객체(`Namespace`, `IngressClass`, `IngressClassParams`)는 A의 EKS 권한(클러스터 조회, `foglio`와 `monitoring` namespace 편집)으로 만들 수 없다. 이 세 파일은 클러스터 관리자 권한이 있는 B 또는 Argo CD가 먼저 적용하고, A는 `foglio` namespace 안의 Deployment, Service, Ingress를 적용한다.
+- 2026-12-11 기준 배포 계약은 PR #41의 AppProject `foglio`와 RBAC를 따른다. A의 EKS 접근 정책은 `AmazonEKSViewPolicy`이며 A에게 리소스 apply나 Secret 조회 및 변경 권한은 없다. 모든 배포는 AppProject `foglio` 소속 Application을 통해 진행한다.
+- A는 Frontend와 Game의 Application을 저장소에 선언한다. B가 Application을 등록하고 diff를 검토한 뒤 최초 Sync를 수행한다. 이때 `CreateNamespace=true`로 준비하는 `Namespace`와 Frontend Application이 소유하는 `IngressClass`, `IngressClassParams`도 함께 확인한다. `deploy/k8s/base/namespace.yaml`과 루트 Kustomization의 참조는 유지한다.
+- A의 Argo CD 권한은 `foglio/foglio-frontend`, `foglio/foglio-game`, `foglio/foglio-monitoring` Application의 조회, 수동 Sync, 로그 조회와 프로젝트 `foglio` 조회로 제한된다. 이후 이미지 변경은 `eks-v2 -> eks-v3`처럼 새 태그에 대응하는 digest를 Deployment에 반영하고 PR 병합 후 `main`에서 수동 Sync한다. 자동 Sync는 설정하지 않으며 수동 Sync 결과를 강사 미션 증적으로 남긴다.
 - 두 팀 공인 IP와 접근 허용 범위를 확정하고 `REPLACE_TEAM_CIDRS`를 두 CIDR 항목으로 교체해야 한다. IP 값은 저장소에 커밋하지 않고 팀 노션으로만 주고받으며, 적용 직전에 로컬 사본에서 교체한다.
 - Service별 ALB healthcheck annotation의 Auto Mode 적용과 CRD 스키마는 미확인이다. 공식 참조와 배포 대상의 지원 버전을 대조해야 한다.
 - ConfigMap과 Secret의 이름, 키, Game/Web/AI 토큰 및 헤더 일치를 B가 확인해야 한다.
 - HTTP로 발급된 ALB 주소에서 로그인 쿠키가 동작하는지 별도 확인이 필요하다. 이번 작업에서는 Web의 쿠키 정책이나 공개 URL 값을 변경하지 않았다.
 - Game 교체 시 세션 소실과 Recreate 중단을 팀이 수용해야 한다. startup 최대 150초, 종료 유예 60초, Game 생성 요청 최대 90초의 관계에 따른 종료 중 요청 실패 가능성도 실제 배포 검증에 포함해야 한다.
+
+## 9. Argo CD Application 선언과 로컬 검증
+
+2026-12-11 기준 다음 두 파일을 추가했다. 두 Application 모두 프로젝트는 `foglio`, 목적지는 `https://kubernetes.default.svc`의 `foglio` namespace다. 소스 저장소는 `https://github.com/Foglio-Archive/foglio.git`, 대상 리비전은 `main`이며 `CreateNamespace=true`만 설정하고 자동 Sync는 설정하지 않았다.
+
+| 파일 | 소스 경로와 소유 리소스 |
+| --- | --- |
+| `deploy/argocd/foglio-frontend.yaml` | `spec.sources`로 `deploy/k8s/base/frontend`와 `deploy/k8s/base/ingress`를 함께 관리한다. Deployment, Service, Ingress, IngressClass, IngressClassParams를 소유한다 |
+| `deploy/argocd/foglio-game.yaml` | `spec.source.path`는 `deploy/k8s/base/game`이다. Game Deployment와 Service를 소유한다 |
+
+`deploy/argocd/.gitkeep`은 유지했다. `deploy/k8s/base/namespace.yaml` 파일과 루트 Kustomization의 참조도 유지 여부를 단언문으로 확인했다.
+
+다음 명령으로 두 YAML을 `yaml.safe_load`로 파싱하고 Application 식별 정보, 프로젝트, 목적지, 소스, 수동 Sync 설정을 검증했다.
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import yaml
+
+# 배포 전에 Application 선언과 합의한 계약을 대조한다.
+repo = "https://github.com/Foglio-Archive/foglio.git"
+for name, paths in {
+    "frontend": ["deploy/k8s/base/frontend", "deploy/k8s/base/ingress"],
+    "game": ["deploy/k8s/base/game"],
+}.items():
+    path = Path(f"deploy/argocd/foglio-{name}.yaml")
+    app = yaml.safe_load(path.read_text())
+    assert app["apiVersion"] == "argoproj.io/v1alpha1" and app["kind"] == "Application"
+    assert app["metadata"] == {"name": f"foglio-{name}", "namespace": "argocd"}
+    spec = app["spec"]
+    assert spec["project"] == "foglio"
+    assert spec["destination"] == {"server": "https://kubernetes.default.svc", "namespace": "foglio"}
+    sources = spec["sources"] if name == "frontend" else [spec["source"]]
+    assert sources == [{"repoURL": repo, "targetRevision": "main", "path": p} for p in paths]
+    assert ("source" not in spec) if name == "frontend" else ("sources" not in spec)
+    assert spec["syncPolicy"] == {"syncOptions": ["CreateNamespace=true"]}
+    print(f"PASS: {path}; project, destination, sources, manual Sync, CreateNamespace=true")
+assert Path("deploy/k8s/base/namespace.yaml").is_file()
+assert "namespace.yaml" in yaml.safe_load(Path("deploy/k8s/base/kustomization.yaml").read_text())["resources"]
+print("PASS: namespace.yaml and root Kustomization reference retained")
+PY
+```
+
+실제 출력과 종료 코드는 다음과 같다.
+
+```text
+PASS: deploy/argocd/foglio-frontend.yaml; project, destination, sources, manual Sync, CreateNamespace=true
+PASS: deploy/argocd/foglio-game.yaml; project, destination, sources, manual Sync, CreateNamespace=true
+PASS: namespace.yaml and root Kustomization reference retained
+exit code: 0
+```
+
+다음 렌더 명령도 각각 실행했다.
+
+```bash
+kubectl kustomize deploy/k8s/base/frontend
+kubectl kustomize deploy/k8s/base/game
+kubectl kustomize deploy/k8s/base/ingress
+```
+
+렌더된 YAML을 파싱한 결과와 각 명령의 실제 종료 코드는 다음과 같다.
+
+| 명령 | 렌더 결과 | 종료 코드 |
+| --- | --- | --- |
+| `kubectl kustomize deploy/k8s/base/frontend` | `Service/foglio-frontend`, `Deployment/foglio-frontend` | 0 |
+| `kubectl kustomize deploy/k8s/base/game` | `Service/foglio-game`, `Deployment/foglio-game` | 0 |
+| `kubectl kustomize deploy/k8s/base/ingress` | `IngressClassParams/foglio-alb`, `Ingress/foglio`, `IngressClass/foglio-alb` | 0 |
+
+이번 검증은 로컬 YAML 파싱과 렌더만 수행했다. 클러스터 연결, 리소스 적용, Argo CD Sync, CRD 스키마 검증과 실제 RBAC 검증은 수행하지 않았다. 이미지와 CIDR 자리표시자 교체, ConfigMap과 Secret 준비, B의 최초 diff 검토 및 Sync는 배포 전 남은 작업이다. CIDR을 로컬 사본에서만 바꾸는 기존 절차와 `main` 기반 배포를 연결할 방법은 B와 확정해야 한다. Application 선언만으로 배포 완료를 뜻하지 않는다.
