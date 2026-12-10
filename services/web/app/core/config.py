@@ -1,6 +1,6 @@
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Only these environments may use the mock mailer, a generated OTP secret or non-Secure cookies.
@@ -42,13 +42,14 @@ class Settings(BaseSettings):
     db_busy_retries: int = 2
 
     # Release notifications (FGL-11), in-process daily batch: docs/evidence/FGL-11-B.md.
+    # Compose passes the same names to the Web container (compose.yaml). Bad values stop startup.
     notification_scheduler_enabled: bool = True
-    notification_run_hour_kst: int = 9  # 03 §10 suggestion: once a day at 09:00 KST
-    notification_check_seconds: int = 300  # how often the scheduler checks whether a run is due
-    notification_retry_seconds: int = 1800  # wait after a failed or partial run
-    notification_lease_seconds: int = 600  # renewed between lookup chunks while the run is alive
-    notification_max_lookups: int = 3000  # TMDB lookups per phase; past it the run is partial
-    notification_workers: int = 4  # concurrent batch lookups (below tmdb_max_concurrency)
+    notification_run_hour_kst: int = Field(9, ge=0, le=23)  # 03 §10: once a day at 09:00 KST
+    notification_check_seconds: int = Field(300, ge=1)  # how often the scheduler checks
+    notification_retry_seconds: int = Field(1800, ge=1)  # wait after a failed or partial run
+    notification_lease_seconds: int = Field(600, ge=60)  # renewed before every lookup chunk
+    notification_max_lookups: int = Field(3000, ge=1)  # TMDB lookups per phase per run
+    notification_workers: int = Field(4, ge=1)  # concurrent lookups, <= tmdb_max_concurrency
     # Service tokens for /internal (03 §11.1); empty = that caller is refused. Same variable
     # names as the callers' settings so one value is injected on both sides.
     ai_web_internal_token: SecretStr = SecretStr("")
@@ -69,6 +70,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _guard_non_local(self) -> "Settings":
+        if self.notification_workers > self.tmdb_max_concurrency:
+            raise ValueError("notification_workers must not exceed tmdb_max_concurrency")
         if self.mail_provider not in ("", "ses", "mock"):
             raise ValueError("MAIL_PROVIDER must be 'ses' or 'mock'")
         if self.is_local:
