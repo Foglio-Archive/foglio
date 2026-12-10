@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from app.clients import bedrock
 from app.clients.web import WebClient, WebError
@@ -57,6 +57,10 @@ TEXT = {
     "none": "조건에 맞는 영화를 찾지 못했어. 장르나 조건을 바꿔서 다시 물어봐 줘.",
     "none_my_ott": "구독 중인 OTT에서 조건에 맞는 영화를 찾지 못했어. 다른 OTT까지 넓혀 볼까?",
     "none_other_ott": "구독하지 않은 다른 OTT에서 조건에 맞는 영화를 찾지 못했어.",
+    "none_provider": "요청한 OTT에서 구독으로 볼 수 있는 영화를 찾지 못했어. "
+    "다른 OTT까지 넓혀 볼까?",
+    "unverified_provider": "쿠팡플레이는 아직 제공 정보를 확인할 수 없어서 추천하지 못해. "
+    "다른 OTT나 내 OTT 기준으로 찾아 줄까?",
     "none_mood": "요청한 분위기에 맞다고 확인할 만한 영화를 찾지 못했어. 분위기를 조금 넓히거나 "
     "장르를 함께 말해 주면 다시 찾아 볼게.",
 }
@@ -98,10 +102,25 @@ MOOD_CONFLICTS = {"calm": {27, 28}, "lyrical": {27, 28}, "warm": {27}, "light": 
 # rated prison, mafia and Holocaust dramas "calm, high").
 SOFT_MOODS = {"calm", "lyrical", "warm", "gentle"}
 RELEVANT = ("high", "medium")
-# The model sets these flags too eagerly (R2 live: only_my_ott=true for "비 오는 날 잔잔한
-# 영화"); they hold only when a user message in this conversation asked for it.
+# The model sets OTT conditions too eagerly (R2 live: only_my_ott=true for "비 오는 날 잔잔한
+# 영화") and carries them between turns; settle() keeps one only when the user asked for it.
 _MY_OTT = re.compile(r"내\s*(OTT|오티티|구독|서비스|플랫폼)|구독\s*(중|하는|한)", re.I)
 _OTHER_OTT = re.compile(r"다른\s*(OTT|오티티|서비스|플랫폼)|구독\s*(안|하지)", re.I)
+OTT_NAMES = {"netflix": r"넷플릭스|넷플|netflix", "disney_plus": r"디즈니|disney",
+             "wavve": r"웨이브|wavve", "watcha": r"왓챠|watcha", "tving": r"티빙|tving",
+             "apple_tv": r"애플|apple", "prime_video": r"프라임|아마존|prime"}  # fmt: skip
+_UNMAPPED_OTT = re.compile(r"쿠팡|coupang", re.I)  # no verified TMDB mapping (FGL-05)
+_ANY_OTT = re.compile(
+    "|".join([r"OTT|오티티|구독|상관\s*없|플랫폼", _UNMAPPED_OTT.pattern, *OTT_NAMES.values()]),
+    re.I,
+)
+# ponytail: words that show a mood was said in this message, only for moods that can contradict
+# a genre; a word list, so a paraphrase of the mood is treated as not said.
+MOOD_WORDS = {"calm": r"잔잔|차분|조용|편안|비\s*오는", "lyrical": r"서정|감성",
+              "warm": r"따뜻|위로|힐링", "light": r"가볍|유쾌|웃기|웃긴|코믹",
+              "gentle": r"무섭지\s*않|안\s*무서|자극\s*없|순한",
+              "romantic": r"설레|로맨|데이트"}  # fmt: skip
+_NOT = re.compile(r"말고|빼고|제외|없이")  # "넷플릭스 말고": a named OTT that is not wanted
 
 
 def _known(values, allowed) -> list:
@@ -152,6 +171,7 @@ class Answer(BaseModel):
     exclude_previous: bool = False  # "not the ones you just showed"
     only_my_ott: bool = False
     only_other_ott: bool = False  # only OTTs the user does not subscribe to
+    provider_codes: list[str] = []  # OTTs the user named ("넷플릭스에서"): every card needs one
     include_watched: bool = False
 
     @field_validator("selected_movies", mode="before")
@@ -179,13 +199,41 @@ class Answer(BaseModel):
     def _answer_moods(cls, value):
         return _known(value, MOODS)[:3]
 
-    @model_validator(mode="after")
-    def _genre_wins(self) -> "Answer":
-        """An explicitly asked genre beats a mood it contradicts: the model carried "calm" from
-        an earlier turn into "이번에는 액션 영화" (R2 live), and "잔잔한 액션" is read as action."""
-        asked = set(self.genre_ids)
-        self.moods = [m for m in self.moods if not MOOD_CONFLICTS.get(m, set()) & asked]
-        return self
+    @field_validator("provider_codes", mode="before")
+    @classmethod
+    def _codes(cls, value):
+        return _known(value, OTT_NAMES)
+
+
+def settle(answer: Answer, history: list[dict]) -> Answer:
+    """The answer's conditions checked against what the user said (R3). The model's flags are
+    a reading of the conversation, not facts: a condition stays when this message says it, or
+    when an earlier message did and this one says nothing about OTTs (a follow-up such as
+    "조금 더 잔잔한 걸로"). A newly named OTT or "OTT 상관없이" replaces earlier ones."""
+    said = [m["content"] for m in history if m["role"] == "user"]
+    latest = said[-1] if said else ""
+    earlier = "\n".join(said[:-1]) if not _ANY_OTT.search(latest) else ""
+
+    def asked(pattern) -> bool:
+        return bool(re.search(pattern, latest, re.I) or re.search(pattern, earlier, re.I))
+
+    genres = set(answer.genre_ids)
+    # A mood that contradicts an asked genre stays only when this message says it ("잔잔한
+    # 액션"); otherwise it was carried over (R2 live: "calm" kept for "이번에는 액션 영화").
+    moods = [m for m in answer.moods if not MOOD_CONFLICTS.get(m, set()) & genres
+             or re.search(MOOD_WORDS[m], latest, re.I)]  # fmt: skip
+    only_mine = answer.only_my_ott and asked(_MY_OTT.pattern)
+    return answer.model_copy(update={
+        "moods": moods,
+        "only_my_ott": only_mine,
+        "only_other_ott": answer.only_other_ott and not only_mine and asked(_OTHER_OTT.pattern),
+        # The model's codes the user named, plus OTTs this message names that it left out.
+        "provider_codes": list(dict.fromkeys(
+            [c for c in answer.provider_codes if asked(OTT_NAMES[c])]
+            + ([] if _NOT.search(latest)
+               else [c for c, p in OTT_NAMES.items() if re.search(p, latest, re.I)])
+        )),
+    })  # fmt: skip
 
 
 @dataclass
@@ -500,14 +548,16 @@ def recommend(
     liked = ctx["preferences"]["genre_ids"]
     wanted = answer.genre_ids
     strict = is_strict(answer)
-    asked = "\n".join(m["content"] for m in history if m["role"] == "user")
-    only_mine = answer.only_my_ott and bool(_MY_OTT.search(asked))
-    only_other = answer.only_other_ott and not only_mine and bool(_OTHER_OTT.search(asked))
+    named = set(answer.provider_codes)  # settle(): only OTTs the user named
+    latest = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+    if _UNMAPPED_OTT.search(latest) and not named:
+        return Outcome(TEXT["unverified_provider"], None)  # never shown as another OTT's title
     picks, dropped = screen(ledger, answer, history)
     chat.discarded += sum(dropped.values())
 
     items, unverified, checked = [], 0, 0
-    limits = {"my_ott": 0 if only_other else MY_OTT, "other_ott": 0 if only_mine else OTHER_OTT}
+    limits = {"my_ott": 0 if answer.only_other_ott else MY_OTT,
+              "other_ott": 0 if answer.only_my_ott else OTHER_OTT}  # fmt: skip
     if not subscribed:
         limits = {"general": GENERAL}
     for pick, movie, quote, moods in picks:
@@ -517,12 +567,17 @@ def recommend(
         checked += 1
         # Only catalog-mapped KR providers (code set): unmapped ones are unverified.
         offers = [p for p in body["providers"] if p["code"]]
-        flatrate = [p for p in offers if "flatrate" in p["types"]]
-        if not subscribed:
+        flatrate = [p for p in offers if "flatrate" in p["types"]
+                    and (not named or p["code"] in named)]  # fmt: skip
+        if not subscribed and not named:
             category, suffix = "general", ""
         elif body["providers_status"] == "unavailable":
             unverified += 1  # unknown is not "none": never put into an OTT group
             continue
+        elif not flatrate:
+            continue  # rent/buy only, not in Korea, or not on the OTT the user named
+        elif not subscribed:
+            category, suffix = "general", f" {flatrate[0]['name']}에서 구독으로 볼 수 있어."
         elif mine := [p for p in flatrate if p["subscribed"]]:
             category, suffix = "my_ott", f" 구독 중인 {mine[0]['name']}에서 볼 수 있어."
         elif flatrate:
@@ -542,7 +597,9 @@ def recommend(
     if not items:
         if unverified and unverified == checked:
             raise ChatFailure(*WEB_DOWN)  # no OTT could be checked: unknown, not "none"
-        if subscribed and only_mine:
+        if named:
+            text = TEXT["none_provider"]
+        elif subscribed and answer.only_my_ott:
             text = TEXT["none_my_ott"]
         elif subscribed and limits["my_ott"] == 0:
             text = TEXT["none_other_ott"]
@@ -684,6 +741,8 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
                          {"role": "user", "content": [{"text": note}]}]  # fmt: skip
             final = tool_loop(chat, ledger, messages, system)
             answer = parse_answer(final) if final is not None else None
+        if answer and answer.intent == "recommend":
+            answer = settle(answer, history)
         if (
             answer
             and answer.intent == "recommend"
@@ -699,7 +758,9 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
             again = tool_loop(chat, ledger, messages, system)
             retry = parse_answer(again) if again is not None else None
             if retry and retry.intent == "recommend":
-                answer = retry  # otherwise the first answer stands (and ends in "none")
+                # Only the picks are taken from the second answer: the conditions the user's
+                # request set (moods, genres, OTT ...) are the first answer's (R3).
+                answer = answer.model_copy(update={"selected_movies": retry.selected_movies})
         candidates = len(ledger.candidates) + len(ledger.watched)
         lookup_intent = answer is None or answer.intent in LOOKUP_INTENTS
         if ledger.failed and not ledger.found and lookup_intent:

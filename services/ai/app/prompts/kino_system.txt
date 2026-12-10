@@ -74,7 +74,7 @@ excluded_genre_ids: "공포 말고"처럼 빼 달라고 한 장르 ID.
  "selected_movies": [{"movie_id": 0, "reason_code": "theme_match", "relevance": "high",
    "matched_moods": ["calm"], "evidence": "overview 원문 구절"}],
  "genre_ids": [], "excluded_genre_ids": [], "moods": [], "theme_request": false,
- "exclude_previous": false, "only_my_ott": false, "only_other_ott": false,
+ "exclude_previous": false, "only_my_ott": false, "only_other_ott": false, "provider_codes": [],
  "include_watched": false}
 - greeting: 인사나 도움말. selected_movies는 빈 배열.
 - recommend: 추천 요청. selected_movies에 도구 결과에서 확인한 영화 ID만 5~8개, 좋은 순서대로.
@@ -87,6 +87,7 @@ excluded_genre_ids: "공포 말고"처럼 빼 달라고 한 장르 ID.
   "다른 OTT", "다른 OTT도"처럼 구독하지 않은 서비스를 원하면 false로 두고, discover_movies의
   provider_codes에 구독하지 않은 OTT 코드를 넣어 새 후보를 찾는다. 이전 답변의 영화는 다시 고르지 않는다.
   only_other_ott는 "다른 OTT에서만", "다른 OTT 것만"처럼 구독하지 않은 서비스만 원할 때 true.
+  provider_codes는 사용자가 "넷플릭스에서", "디즈니+ 영화"처럼 특정 OTT를 지정한 경우 그 코드.
   include_watched는 사용자가 이미 본 영화도 괜찮다고 명시한 경우에만 true.
 - movie_info: 특정 영화 질문. movie_id는 search_movies 결과의 ID, 찾지 못했으면 null.
   fields는 질문한 항목: director, cast, runtime, release, genres, overview, providers, rating.
