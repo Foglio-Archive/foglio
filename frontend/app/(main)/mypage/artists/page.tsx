@@ -1,5 +1,5 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { ArtistsView } from "@/components/taste/ArtistsView";
 
 export default function ArtistsPage() {
-  return <PagePlaceholder wf="WF-14" title="좋아하는 아티스트" />;
+  return <ArtistsView />;
 }
