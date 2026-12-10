@@ -16,8 +16,8 @@ export function searchMovies(query: SearchQuery): Promise<SearchPage> {
 }
 
 // 상세와 유사 작품은 각각 재시도할 수 있게 별도 요청으로 둔다.
-export function getMovieDetail(id: number): Promise<MovieDetail> {
-  return apiRequest(`/api/movies/${id}`);
+export function getMovieDetail(id: number, signal?: AbortSignal): Promise<MovieDetail> {
+  return apiRequest(`/api/movies/${id}`, { signal });
 }
 
 export function getSimilar(id: number): Promise<Page<MovieSummary>> {
