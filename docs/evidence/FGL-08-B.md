@@ -412,7 +412,15 @@ DB 보존 (`foglio_web-data` 볼륨 유지, 삭제·초기화 없음):
 
 ## 15. 커밋 SHA 및 push 결과
 
-- 커밋 결과는 아래에 추가한다.
+| 항목 | 값 |
+|---|---|
+| 구현 커밋 | `e1886bc` `feat(artists): implement favorite artists and taste reports (FGL-08)` |
+| 부모 | `758e171` (`origin/feat/FGL-07-records`) |
+| push | `git push -u origin feat/FGL-08-artists-report` → `* [new branch] feat/FGL-08-artists-report -> feat/FGL-08-artists-report` (일반 push, force 없음) |
+| 커밋 전 점검 | `git diff --cached --check` 통과. DB, `.env`, 로그, 쿠키 파일 미포함. 토큰 형태 문자열 0건 |
+
+- 이 SHA 기록은 별도 증적 커밋으로 추가했다.
+- main push, 병합, PR 생성은 하지 않았다.
 
 ## 16. 롤백 방법과 기존 스키마 호환성
 
