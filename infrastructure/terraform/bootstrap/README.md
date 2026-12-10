@@ -29,7 +29,8 @@ terraform apply tfplan          # Plan 검토와 승인 후
 
 ```powershell
 Remove-Item backend_override.tf
-terraform init -migrate-state -force-copy -backend-config="bucket=foglio-tfstate-871528008257-ap-northeast-2"
+terraform init -migrate-state -backend-config="bucket=foglio-tfstate-871528008257-ap-northeast-2"
+# 복사 여부를 물으면 대상 key에 State가 없는지 확인한 뒤 yes. -force-copy는 기존 State를 묻지 않고 덮어쓸 수 있어 쓰지 않는다.
 terraform state list            # 리소스 6개 + data 1개 확인
 terraform plan -detailed-exitcode   # No changes, exit 0 확인
 Remove-Item terraform.tfstate   # 이전과 plan 확인 뒤 작업 디렉터리의 로컬 사본만 삭제 (저장소 밖 백업은 유지)
