@@ -92,10 +92,12 @@ node --check tests/fgl08.e2e.mjs
 git diff --check
 ```
 
-다음 명령으로 로컬 서버를 시작했다. 서버 준비는 완료됐으나 standalone 출력 설정에 관한 `next start` 경고가 있었다.
+브라우저 회귀 검증은 개발 환경 서버를 띄운 뒤 fixture 시나리오만 실행했다. `APP_ENV=development`에서는 주소에 `?taste_mock=1`이 붙은 요청만 로그인 확인을 건너뛴다. 리포트와 분석 API 응답은 Playwright가 가로채 넣는다. 실제 백엔드는 띄우지 않았다.
 
 ```bash
-APP_ENV=development PORT=3100 WEB_INTERNAL_URL=http://127.0.0.1:9 npm run start
+cd frontend
+APP_ENV=development npx next start -p 3107
+TASTE_TEST_BASE_URL=http://localhost:3107 node tests/fgl08.e2e.mjs --taste-revision
 ```
 
-E2E는 기존에 설치된 Playwright 모듈을 `PLAYWRIGHT_MODULE` 환경변수로 지정하고 `TASTE_TEST_BASE_URL=http://localhost:3100 node tests/fgl08.e2e.mjs --taste-revision`으로 실행을 요청했다. 샌드박스에서 Chrome 실행이 `SIGABRT`, `kill EPERM`으로 실패했고 샌드박스 외부 실행 승인 요청도 `approval request failed`로 거부돼 브라우저 검증 결과는 없다. fixture 경로는 백엔드 없이 실행하도록 구성했지만 이번 실행에서는 통과를 확인하지 못했다. 실계정과 백엔드가 필요한 기존 전체 E2E와 실제 서비스 통합 검증도 실행하지 않았다.
+결과: Chrome headless에서 4개 시나리오, 검사 28개가 모두 통과했다. 시나리오마다 재조회 중 로딩 해제, 재조회 후 안내 유지, revision별 패널 수명, 불일치 결과 폐기, 재시도 요청 revision, 새 분석 시작 때 안내 제거, 재시도 완료를 확인했고 페이지 오류는 0건이다. 실계정과 백엔드가 필요한 기존 전체 E2E와 실제 Bedrock 연동은 이번에 다시 실행하지 않았다.
