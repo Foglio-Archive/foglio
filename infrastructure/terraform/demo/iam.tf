@@ -5,6 +5,8 @@
 
 locals {
   k8s_namespace = "foglio"
+  # Trust 조건용. 클러스터 리소스를 참조하면 Role -> 클러스터 순서가 꼬이므로 이름으로 조립한다.
+  eks_cluster_arn = "arn:aws:eks:${var.aws_region}:${var.aws_account_id}:cluster/${var.cluster_name}"
 
   bedrock_profile_id = "global.amazon.nova-2-lite-v1:0"
   bedrock_model_id   = "amazon.nova-2-lite-v1:0"
@@ -83,7 +85,9 @@ resource "aws_iam_role_policy_attachment" "eks_node" {
 }
 
 # ---------------------------------------------------------------------------
-# Pod Identity Trust: pods.eks.amazonaws.com가 지정 namespace/ServiceAccount 세션으로만 맡는다.
+# Pod Identity Trust: pods.eks.amazonaws.com가 foglio-eks 클러스터의 지정
+# namespace/ServiceAccount 세션으로만 맡는다. 조건은 Pod Identity 세션 태그를 쓰므로
+# association의 disable_session_tags는 false(기본)로 둬야 한다.
 # ---------------------------------------------------------------------------
 data "aws_iam_policy_document" "pod_trust" {
   for_each = toset(["foglio-ai", "foglio-web"])
@@ -95,6 +99,12 @@ data "aws_iam_policy_document" "pod_trust" {
     principals {
       type        = "Service"
       identifiers = ["pods.eks.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks-cluster-arn"
+      values   = [local.eks_cluster_arn]
     }
 
     condition {
