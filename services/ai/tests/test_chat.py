@@ -1,7 +1,5 @@
 """C-01..C-15: request validation, tool calling loop, budgets, final JSON, deadline."""
 
-import threading
-
 import pytest
 
 from app.core.config import settings
@@ -217,10 +215,10 @@ def test_one_repair_turn_inside_the_budget(client, model):  # C-14
     ]
 
 
-def test_global_deadline(client, model, web, limiter, monkeypatch):  # C-15
+def test_global_deadline(events, client, model, web, limiter, monkeypatch):  # C-15
     monkeypatch.setattr(settings, "kino_deadline_seconds", 0.3)
     monkeypatch.setattr(orchestrator, "MIN_CALL_SECONDS", 0.0)
-    gate = threading.Event()
+    gate = events()
 
     def slow(_):
         gate.wait(10)  # the model answers only after the deadline has passed

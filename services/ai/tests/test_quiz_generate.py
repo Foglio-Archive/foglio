@@ -26,7 +26,9 @@ def fact(n: int, category: str, movie_id: int, title: str, answer: str, wrong: l
     ]
     return {
         "fact_id": f"fact-{n:03d}", "movie_id": movie_id, "movie_title": title,
+        "release_year": 2014,
         "title_clue": f"{wrong[0]}와 무관한 단서 {n}" if category == "title" else None,
+        "credit_clue": "검증 감독 연출" if category == "release_year" else None,
         "genre_ids": [878], "category": category, "correct_candidate_id": "cand-01",
         "candidates": cands, "explanation": f"해설 {n}",
     }  # fmt: skip
@@ -193,9 +195,9 @@ def test_bedrock_failure(game, model):
     assert (res.status_code, res.json()["error"]["code"]) == (503, "AI_UNAVAILABLE")
 
 
-def test_deadline_and_slot(game, model, limiter, monkeypatch):
+def test_deadline_and_slot(events, game, model, limiter, monkeypatch):
     monkeypatch.setattr(settings, "quiz_deadline_seconds", 3.3)  # just enough to start a call
-    gate = threading.Event()
+    gate = events()
 
     def slow(_):
         gate.wait(10)
@@ -209,10 +211,10 @@ def test_deadline_and_slot(game, model, limiter, monkeypatch):
     wait_for(lambda: limiter.sizes()[2] == 0)
 
 
-def test_shares_the_service_limit_with_chat(game, client, model, monkeypatch):
+def test_shares_the_service_limit_with_chat(events, game, client, model, monkeypatch):
     one = ChatLimiter(10, 1, 1)
     monkeypatch.setattr(chat_api, "limiter", one)
-    gate, entered = threading.Event(), threading.Event()
+    gate, entered = events(), events()
 
     def slow(_):
         entered.set()
@@ -246,3 +248,31 @@ def test_echoed_texts_are_never_trusted(game, model):
     res = post(game)
     assert res.status_code == 200
     assert res.json() == {"questions": [expected(f) for f in FACTS[:5]]}
+
+
+WEB_FACT_KEYS = {
+    "fact_id",
+    "movie_id",
+    "movie_title",
+    "release_year",
+    "title_clue",
+    "credit_clue",
+    "genre_ids",
+    "category",
+    "correct_candidate_id",
+    "candidates",
+    "explanation",
+}  # fmt: skip  (Web tests/test_quiz_facts.py FACT_KEYS, Game Fact)
+
+
+def test_fact_contract_matches_web_and_game(game, model):  # T-11
+    assert set(quiz.Fact.model_fields) == WEB_FACT_KEYS
+    missing = [dict(f) for f in FACTS]
+    del missing[0]["release_year"]
+    res = post(game, {"facts": missing, "count": 5})
+    assert (res.status_code, res.json()["error"]["code"]) == (422, "VALIDATION_ERROR")
+    model.script = [generated(valid())]
+    assert post(game).status_code == 200
+    sent = json.loads(model.calls[0][0][0]["content"][0]["text"])["facts"]
+    assert {f["fact_id"]: (f["release_year"], f["credit_clue"]) for f in sent}["fact-003"] == (
+        2014, "검증 감독 연출")  # fmt: skip

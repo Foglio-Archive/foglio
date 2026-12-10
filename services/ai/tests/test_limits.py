@@ -14,8 +14,8 @@ class Clock:
         return self.t
 
 
-def test_one_chat_per_user_at_a_time(client, model, web):  # L-01
-    entered, gate = threading.Event(), threading.Event()
+def test_one_chat_per_user_at_a_time(events, client, model, web):  # L-01
+    entered, gate = events(), events()
 
     def blocking(_):
         entered.set()
@@ -84,7 +84,7 @@ def test_slot_is_returned_after_a_failure(client, model, limiter):  # L-05
     wait_for(lambda: limiter.sizes()[1:] == (0, 0))
 
 
-def test_a_late_worker_releases_only_its_own_limiter(client, model, monkeypatch):  # CI #72
+def test_a_late_worker_releases_only_its_own_limiter(events, client, model, monkeypatch):  # CI #72
     """A worker that outlives its request (deadline) must return its slot to the limiter it
     was taken from, even if chat_api.limiter has been replaced meanwhile (as the per-test
     fixture does), and only once."""
@@ -94,7 +94,7 @@ def test_a_late_worker_releases_only_its_own_limiter(client, model, monkeypatch)
 
     monkeypatch.setattr(settings, "kino_deadline_seconds", 0.3)
     monkeypatch.setattr(orchestrator, "MIN_CALL_SECONDS", 0.0)
-    entered, gate = threading.Event(), threading.Event()
+    entered, gate = events(), events()
 
     def blocking(_):
         entered.set()

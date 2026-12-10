@@ -183,6 +183,22 @@ class FakeModel:
         return step
 
 
+@pytest.fixture
+def events():
+    """threading.Event factory for gates that block fake model/Web calls. Every gate is opened
+    at teardown, before the limiter fixture waits for the workers, so a failing test still
+    lets its worker thread end (no thread or slot leaks into the next test)."""
+    made: list[threading.Event] = []
+
+    def new() -> threading.Event:
+        made.append(threading.Event())
+        return made[-1]
+
+    yield new
+    for event in made:
+        event.set()
+
+
 @pytest.fixture(autouse=True)
 def limiter(monkeypatch):
     fresh = ChatLimiter(10, 1, 4)

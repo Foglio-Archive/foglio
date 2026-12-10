@@ -3,7 +3,6 @@
 Short test deadlines stand in for the real 90 s. Slow model/Web calls block on an Event the
 test opens after its checks, so no assertion depends on a fixed sleep."""
 
-import threading
 import time
 
 from app.clients import bedrock
@@ -47,9 +46,9 @@ def test_normal_answer_keeps_the_event_order(client, model, monkeypatch):
     assert text_of(events) == TEXT["greeting"]
 
 
-def test_model_call_past_the_deadline(client, model, web, limiter, monkeypatch):
+def test_model_call_past_the_deadline(events, client, model, web, limiter, monkeypatch):
     short_deadline(monkeypatch)
-    gate = threading.Event()
+    gate = events()
     model.script = [blocking(gate, uses(("search_movies", {"q": "x"})))]
     res, events, elapsed = timed_ask(client)
     # The response came back while the worker is still blocked inside the "Bedrock" call.
@@ -62,9 +61,9 @@ def test_model_call_past_the_deadline(client, model, web, limiter, monkeypatch):
     assert len(model.calls) == 1 and web.queries() == []  # no tool or model call afterwards
 
 
-def test_web_call_past_the_deadline(client, model, web, limiter, monkeypatch):
+def test_web_call_past_the_deadline(events, client, model, web, limiter, monkeypatch):
     short_deadline(monkeypatch)
-    web.gates["discover"] = gate = threading.Event()
+    web.gates["discover"] = gate = events()
     model.script = [uses(("discover_movies", {})), final({"intent": "greeting"})]
     _, events, elapsed = timed_ask(client)
     assert events[-1] == TIMEOUT_EVENT and elapsed < 3
@@ -74,9 +73,9 @@ def test_web_call_past_the_deadline(client, model, web, limiter, monkeypatch):
     assert len(model.calls) == 1  # the model is not called again after the deadline
 
 
-def test_context_lookup_past_the_deadline(client, model, web, limiter, monkeypatch):
+def test_context_lookup_past_the_deadline(events, client, model, web, limiter, monkeypatch):
     short_deadline(monkeypatch)
-    web.gates["context"] = gate = threading.Event()
+    web.gates["context"] = gate = events()
     _, events, elapsed = timed_ask(client)
     assert events[-1] == TIMEOUT_EVENT and elapsed < 3
     gate.set()
@@ -84,9 +83,9 @@ def test_context_lookup_past_the_deadline(client, model, web, limiter, monkeypat
     assert model.calls == []
 
 
-def test_heartbeat_wait_never_passes_the_deadline(client, model, limiter, monkeypatch):
+def test_heartbeat_wait_never_passes_the_deadline(events, client, model, limiter, monkeypatch):
     short_deadline(monkeypatch, seconds=0.3, heartbeat=10.0)  # one heartbeat > the whole budget
-    gate = threading.Event()
+    gate = events()
     model.script = [blocking(gate, final({"intent": "greeting"}))]
     res, events, elapsed = timed_ask(client)
     assert events[-1] == TIMEOUT_EVENT and elapsed < 3
@@ -95,9 +94,9 @@ def test_heartbeat_wait_never_passes_the_deadline(client, model, limiter, monkey
     wait_for(lambda: limiter.sizes()[1:] == (0, 0))
 
 
-def test_late_result_is_discarded(client, model, limiter, monkeypatch):
+def test_late_result_is_discarded(events, client, model, limiter, monkeypatch):
     short_deadline(monkeypatch)
-    gate = threading.Event()
+    gate = events()
     model.script = [blocking(gate, final({"intent": "greeting"}))]
     res, events, _ = timed_ask(client, "안녕")
     gate.set()  # the result is produced only after the stream already ended
@@ -106,9 +105,9 @@ def test_late_result_is_discarded(client, model, limiter, monkeypatch):
     wait_for(lambda: limiter.sizes()[1:] == (0, 0))
 
 
-def test_other_users_are_not_affected(client, model, web, limiter, monkeypatch):
+def test_other_users_are_not_affected(events, client, model, web, limiter, monkeypatch):
     short_deadline(monkeypatch, seconds=0.3)
-    entered, gate = threading.Event(), threading.Event()
+    entered, gate = events(), events()
     model.script = [blocking(gate, final({"intent": "greeting"}), entered)]
     _, events, _ = timed_ask(client)
     assert events[-1] == TIMEOUT_EVENT and entered.is_set()

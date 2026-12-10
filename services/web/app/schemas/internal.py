@@ -114,7 +114,9 @@ class QuizFact(BaseModel):
     fact_id: str
     movie_id: int
     movie_title: str
-    title_clue: str | None
+    release_year: int  # TMDB release_date year: names the film in director/actor/genre questions
+    title_clue: str | None  # title questions: "<director> 감독이 연출한 <year>년 개봉 영화"
+    credit_clue: str | None  # release_year questions: "<director> 감독 연출" or "<actor> 출연"
     genre_ids: list[int]
     category: QuizCategory
     correct_candidate_id: str

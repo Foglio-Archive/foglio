@@ -70,25 +70,32 @@
 
 - 쿠키나 사용자 ID를 받지 않고 개인 기록을 읽지 않는다. `mode=genre`일 때만 `genre_id`(카탈로그 장르) 필수, `count` 1~10(기본 5).
 - 응답은 Game의 `Facts` 계약 그대로다: `{"facts": [Fact]}`. 사실 수는 `count` 이상 최대 10개(유형별 최대 2개)다.
-- `Fact`: `fact_id`, `movie_id`, `movie_title`, `title_clue`(title만, 나머지 null), `genre_ids`, `category`(director·actor·release_year·genre·title), `correct_candidate_id`, `candidates`(4개, `cand-01`~`cand-04`), `explanation`.
-- 영화 후보: TMDB discover(인기순, 투표 100 이상, 성인 제외, 장르 모드는 해당 장르), Web `recommendable()`(R5) 통과작. 1페이지와 무작위 1페이지(최대 5페이지) 중 최대 14편만 상세·크레딧 조회(30분 캐시).
+- `Fact`: `fact_id`, `movie_id`, `movie_title`, `release_year`(TMDB `release_date` 연도, 필수), `title_clue`(title만, 나머지 null), `credit_clue`(release_year만, 나머지 null), `genre_ids`, `category`(director·actor·release_year·genre·title), `correct_candidate_id`, `candidates`(4개, `cand-01`~`cand-04`), `explanation`. Web·AI·Game 세 서비스가 같은 필드 집합을 쓴다 (FGL-10-B-R1에서 `release_year`, `credit_clue` 추가).
+- 영화 후보: TMDB discover(인기순, 투표 100 이상, 성인 제외, 장르 모드는 해당 장르), Web `recommendable()`(R5) 통과작. 1페이지와 무작위 1페이지(최대 5페이지) 중 최대 14편만 상세·크레딧 조회(30분 캐시). 상세 조회 결과에 `recommendable()`·성인·장르를 다시 적용한다 (목록과 상세의 캐시 시점이 다를 수 있음).
 - 정답 근거와 제외 조건:
 
 | category | 정답 | 오답과 제외 조건 |
 | --- | --- | --- |
-| director | 크레딧 Director가 한 명뿐일 때 그 사람 | 공동 감독 영화 제외. 오답은 다른 영화의 감독으로, 대상 영화의 감독(ID·이름)이 아님 |
-| actor | 앞 3순위 출연자 중 같은 영화 안 동명이인이 없는 사람 | 오답은 대상 영화의 전체 출연진(ID·이름)에 없음 |
-| release_year | TMDB `release_date`의 연도 (`2014년`) | 다른 연도 3개(±4년). 국내 개봉일은 쓰지 않음 |
+| director | 크레딧 Director ID가 하나뿐이고 이름을 읽을 수 있을 때 그 사람 | 이름 없는·읽을 수 없는 감독도 감독 수에 포함(공동 감독이면 제외), 같은 ID의 중복 크레딧은 한 명. 오답은 다른 영화의 감독으로, 대상 영화 감독의 ID·이름·원어 이름과 다름 |
+| actor | 앞 3순위 출연자 중 같은 영화 안에서 이름·원어 이름이 겹치는 다른 출연자가 없는 사람 | 오답은 대상 영화의 전체 출연진(이름 없는 출연자 포함, 10순위 밖 포함)의 ID·이름·원어 이름에 없음 |
+| release_year | TMDB `release_date`의 연도 (`2014년`) | 다른 연도 3개(±4년). 국내 개봉일은 쓰지 않음. `credit_clue`("{감독} 감독 연출" 또는 "{배우} 출연")로 작품을 특정하며, 단서를 만들 수 없으면 출제하지 않음 |
 | genre | 영화 장르 중 하나 (장르 모드면 요청 장르 외 장르 우선) | 영화의 어떤 장르도 아닌 카탈로그 장르 3개 |
 | title | `title_clue` = "{감독} 감독이 연출한 {연도}년 개봉 영화"에 맞는 제목 | 오답 영화 3편은 그 감독이 연출하지 않음 → 단서에 맞는 보기는 하나 |
 
 - 보기 문자열은 NFC·단일 공백으로 정리하고, 한글·라틴 문자·숫자·기본 구두점으로만 된 이름·제목만 쓴다. 다른 문자 체계의 인물도 공동 감독·출연 판정에는 포함한다.
-- 보기 문자열은 영화 제목(또는 title_clue)에 들어가지 않는다 (Game의 질문 템플릿 검사와 같음).
-- 오류: 잘못된 조합·장르 400 `INVALID_QUERY`, 형식 422. TMDB 장애로 확인하지 못하면 502/503. 정상 데이터로 검증 가능한 사실이 `count`개 미만이면 409 `QUIZ_FACTS_INSUFFICIENT` (사실을 채워 넣지 않음).
+- 보기 문자열은 영화 제목·`title_clue`·`credit_clue`에 들어가지 않는다 (Game의 질문 템플릿 검사와 같음).
+- 크레딧 목록 자체를 읽을 수 없으면(배열 아님, ID 없는 행) 그 목록에 기대는 유형(감독·제목 또는 배우·연도 단서)만 출제하지 않는다.
+- 작품 식별 (FGL-10-B-R1): Game 질문은 director·actor·genre에서 `"{제목}"({release_year})`, release_year에서 `{credit_clue} 영화 "{제목}"`, title에서 `title_clue`로 작품을 가리킨다. Web은 사실마다 TMDB 제목 검색(1페이지, 목록 캐시)으로 같은 제목의 다른 영화를 찾는다.
+  - 같은 제목·같은 연도 영화가 있거나 검색 결과를 확인할 수 없으면 director·actor·genre를 출제하지 않는다.
+  - release_year 단서의 인물이 같은 제목의 다른 영화(최대 3편, 요청당 추가 상세 조회 최대 6회)에 같은 역할로 있으면 그 단서를 쓰지 않는다.
+  - 같은 공개 질문이 될 사실(같은 유형·제목·연도 또는 같은 단서)은 하나만 만든다.
+  - 이 보장은 이 요청이 조회·확인한 TMDB 데이터 범위 안에서의 보장이다.
+- 오류: 잘못된 조합·장르 400 `INVALID_QUERY`, 형식 422. TMDB 장애(상세·제목 검색 포함)로 확인하지 못하면 502/503. 정상 데이터로 검증 가능한 사실이 `count`개 미만이면 409 `QUIZ_FACTS_INSUFFICIENT` (사실을 채워 넣지 않음).
 
 ### 4.5 AI `POST /internal/quiz/generate` (Game 전용, 사용자 없음)
 
 - 본문 `{"facts": [Fact 5~100개], "count": 5}` (Game이 Web 응답을 그대로 전달). 추가 필드·중복 fact_id·후보에 없는 정답 ID는 422.
+- 요청 Fact의 `release_year`·`credit_clue`는 모델 입력에 포함한다 (모델 질문 문장도 작품을 밝히도록). Game은 이 문장을 쓰지 않고 서버 템플릿으로 바꾼다.
 - 응답 `{"questions": [GeneratedQuestion 5개]}`: `fact_id`, `movie_id`, `category`, `text`, `options`(4개 `{candidate_id, text}`), `correct_candidate_id`, `explanation`.
 - 요청당 Bedrock Converse 1회 (temperature 0.2, 최대 2048 토큰, 도구 없음). 모델은 fact 선택, 질문 문장, 보기 순서(candidate_id), 정답 ID만 쓴다. 보기 문자열·movie_id·category·해설은 서버가 해당 fact에서 그대로 채운다.
 - 모델 결과 검증 실패(문항 수, 없는 fact, 중복 fact·영화+유형·질문, 보기 ID 4개 불일치, 정답 불일치, 질문 안 보기 노출, 제시한 movie_id/category 불일치) → 502 `UPSTREAM_ERROR` (재시도·보정 없음, Game이 재생성). Bedrock 장애·기한(60초) → 503 `AI_UNAVAILABLE`.

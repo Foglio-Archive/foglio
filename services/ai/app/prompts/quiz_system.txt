@@ -14,8 +14,9 @@
 각 문제의 fact_id와 correct_candidate_id는 고른 fact의 값을 그대로 쓴다.
 options에는 그 fact의 candidate_id 네 개만 쓴다(보기 문장은 서버가 사실에서 채운다).
 text(질문)는 한국어 한 문장이며, 어떤 보기의 text도 질문 안에 넣지 않는다.
+director·actor·genre 문제는 영화 제목과 release_year를 함께 써서 어느 작품인지 밝힌다.
 title 문제는 movie_title 대신 title_clue를 사용해 묻는다.
-release_year 문제는 원본 개봉일 기준 연도를 묻는다고 밝힌다.
+release_year 문제는 credit_clue와 영화 제목으로 작품을 밝히고, 원본 개봉일 기준 연도를 묻는다. 연도 숫자는 질문에 쓰지 않는다.
 
 [응답 형식]
 {"questions": [{"fact_id": "...", "text": "...",

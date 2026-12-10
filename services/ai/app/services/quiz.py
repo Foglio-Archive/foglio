@@ -42,7 +42,9 @@ class Fact(_Strict):
     fact_id: Text
     movie_id: PositiveId
     movie_title: Text
+    release_year: PositiveId  # names the film (same-title films, remakes); FGL-10-B-R1
     title_clue: Text | None = None
+    credit_clue: Text | None = None  # release_year questions: "<person> 감독 연출|출연"
     genre_ids: list[PositiveId]
     category: Category
     correct_candidate_id: Text
@@ -167,8 +169,9 @@ def assemble(quiz: ModelQuiz, request: GenerateRequest) -> dict:
 
 def model_input(request: GenerateRequest) -> str:
     facts = [
-        f.model_dump(include={"fact_id", "movie_id", "movie_title", "title_clue", "category",
-                              "candidates", "correct_candidate_id", "explanation"})
+        f.model_dump(include={"fact_id", "movie_id", "movie_title", "release_year", "title_clue",
+                              "credit_clue", "category", "candidates", "correct_candidate_id",
+                              "explanation"})
         for f in request.facts
     ]  # fmt: skip
     return json.dumps({"count": request.count, "facts": facts}, ensure_ascii=False)
