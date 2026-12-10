@@ -6,6 +6,7 @@ type Options = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  keepalive?: boolean;
 };
 
 type ErrorBody = {
@@ -19,7 +20,7 @@ function parseRetryAfter(value: string | null): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
-export async function apiRequest<T>(path: string, { method = "GET", body, signal }: Options = {}): Promise<T> {
+export async function apiRequest<T>(path: string, { method = "GET", body, signal, keepalive }: Options = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -30,6 +31,7 @@ export async function apiRequest<T>(path: string, { method = "GET", body, signal
       credentials: "same-origin",
       cache: "no-store",
       signal,
+      keepalive,
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
