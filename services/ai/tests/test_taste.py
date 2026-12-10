@@ -365,3 +365,17 @@ def test_bare_or_broken_recommendation_items(client, setup, model):
     ]
     res = post(client)
     assert res.status_code == 200 and [r["id"] for r in res.json()["recommendations"]] == [1, 2, 3]
+
+
+def test_reasons_differ_only_by_real_data():  # FGL-09-B-R3
+    report = genres((878, "SF", 5), (12, "모험", 3), (18, "드라마", 2))
+    movies = [{"genre_ids": [878, 12], "release_year": 2024},
+              {"genre_ids": [878], "release_year": 2026},
+              {"genre_ids": [878], "release_year": 2021},
+              {"genre_ids": [878], "release_year": None}]  # fmt: skip
+    assert taste.reasons(movies, report) == [
+        "많이 본 SF·모험 장르와 이어지는 작품이에요.",
+        "많이 본 SF 장르와 이어지는 작품이에요.",
+        "많이 본 SF 장르와 이어지는 2021년 작품이에요.",  # same genre again: its own year
+        "많이 본 SF 장르와 이어지는 작품이에요.",  # no year to add: the same sentence stays
+    ]
