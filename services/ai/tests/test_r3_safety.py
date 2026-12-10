@@ -214,3 +214,32 @@ def test_evidence_with_a_changed_verb_ending_keeps_the_overview_text():
     )
     assert grounded("햇살 가득한 유럽의 성으로 떠난다", overview) is None  # mostly invented
     assert grounded("저택으로 간다", overview) is None  # too little of it is real
+
+
+def test_an_empty_mood_answer_gets_one_look_at_more_candidates(client, model, web):
+    # R3 live (GPT-6 Luna): the model chose nothing from one popular page and stopped.
+    web.lists["discover"] = {1: [candidate(1, overview=CHAOS)], 2: [candidate(2, overview=CALM)]}
+    model.script = [DISCOVER, answer(moods=["calm"]),  # nothing fits on page 1
+                    uses(("discover_movies", {"page": 2})),
+                    answer(mood(2, "작은 서점을 지키는"), moods=["calm"])]  # fmt: skip
+    _, events = ask(client, "잔잔한 영화 추천해줘")
+    assert ids(events) == [2] and len(model.calls) == 4
+    note = model.calls[2][0][-1]["content"][0]["text"]
+    assert "더 조회" in note and "맞는 영화만" in note  # look further, never pad
+
+
+def test_picks_with_no_korean_offer_get_one_reselect(client, model, web):
+    on(web, 1, offer("netflix", "넷플릭스", types=("rent",), provider_id=8))  # rent only
+    pool = [candidate(1, overview=CALM), candidate(2, overview=CALM)]
+    web.lists["discover"] = pool
+    model.script = [DISCOVER, answer(mood(1, "작은 서점을 지키는"), moods=["calm"]),
+                    answer(mood(2, "작은 서점을 지키는"), moods=["calm"])]  # fmt: skip
+    _, events = ask(client, "잔잔한 영화 추천해줘")
+    assert ids(events) == [2] and len(model.calls) == 3
+    assert "OTT" in model.calls[2][0][-1]["content"][0]["text"]
+    # once only: a second empty result ends the chat normally
+    model.calls.clear()
+    model.script = [DISCOVER, answer(mood(1, "작은 서점을 지키는"), moods=["calm"]),
+                    answer(mood(1, "작은 서점을 지키는"), moods=["calm"])]  # fmt: skip
+    _, events = ask(client, "잔잔한 영화 추천해줘")
+    assert cards(events) == [] and len(model.calls) == 3

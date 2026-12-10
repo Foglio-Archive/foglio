@@ -277,6 +277,7 @@ def settle(answer: Answer, history: list[dict]) -> Answer:
 class Outcome:
     text: str
     items: list[dict] | None  # None: no movies event
+    no_offer: bool = False  # mood/subject picks existed, none is on a fitting KR subscription OTT
 
 
 @dataclass
@@ -598,6 +599,37 @@ def reselect_note(dropped: Counter) -> str:
     )
 
 
+EXPLORE = (
+    "[서버 안내] 고른 영화가 없다. 관련된 다른 장르나 다음 page를 한 번 더 조회해 보고, "
+    "요청에 맞는 영화만 골라 지정된 JSON 객체 하나만 출력하라. "
+    "그래도 맞는 영화가 없으면 selected_movies를 빈 배열로 둔다."
+)
+NO_OFFER = (
+    "[서버 안내] 고른 영화 중 사용자의 OTT 조건에 맞게 국내 구독형으로 볼 수 있는 작품이 없었다. "
+    "이번 요청에서 조회한 다른 후보를 고르거나, 필요하면 discover_movies의 provider_codes로 조회한 "
+    "뒤 요청에 맞는 영화만 골라 지정된 JSON 객체 하나만 출력하라."
+)
+
+
+def reselect(
+    chat: Chat, ledger: Ledger, messages: list, system: list, answer: Answer, final: str | None,
+    note: str,
+) -> Answer:  # fmt: skip
+    """At most one reselect turn per request, inside the model-call budget. Only the picks are
+    taken from the new answer: the conditions the user's request set (moods, genres, OTT ...)
+    stay the first answer's (R3). Returns the same answer object when nothing changed."""
+    if chat.reselects or chat.model_calls >= settings.kino_max_model_calls:
+        return answer
+    chat.reselects += 1
+    messages += [{"role": "assistant", "content": [{"text": final or "-"}]},
+                 {"role": "user", "content": [{"text": note}]}]  # fmt: skip
+    again = tool_loop(chat, ledger, messages, system)
+    retry = parse_answer(again) if again is not None else None
+    if retry and retry.intent == "recommend":
+        return answer.model_copy(update={"selected_movies": retry.selected_movies})
+    return answer
+
+
 def recommend(
     chat: Chat, ledger: Ledger, ctx: dict, answer: Answer, history: list[dict]
 ) -> Outcome:
@@ -664,7 +696,9 @@ def recommend(
             text = TEXT["none_mood"] if strict and not picks else TEXT["none"]
         if unverified:
             text += " 일부 작품은 OTT 정보를 확인하지 못해 제외했어."
-        return Outcome(text + partial, None)
+        # checked, none unknown: the picks fit the mood but not the OTT condition
+        no_offer = strict and checked > 0 and not unverified
+        return Outcome(text + partial, None, no_offer)
     mine = sum(i["category"] == "my_ott" for i in items)
     other = sum(i["category"] == "other_ott" for i in items)
     if not subscribed:
@@ -803,24 +837,14 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
             answer = parse_answer(final) if final is not None else None
         if answer and answer.intent == "recommend":
             answer = settle(answer, history)
-        if (
-            answer
-            and answer.intent == "recommend"
-            and is_strict(answer)
-            and answer.selected_movies
-            and chat.model_calls < settings.kino_max_model_calls
-            and not (screened := screen(ledger, answer, history))[0]
-        ):
-            chat.reselects += 1  # one reselect turn, inside the same budget
-            note = reselect_note(screened[1])
-            messages += [{"role": "assistant", "content": [{"text": final}]},
-                         {"role": "user", "content": [{"text": note}]}]  # fmt: skip
-            again = tool_loop(chat, ledger, messages, system)
-            retry = parse_answer(again) if again is not None else None
-            if retry and retry.intent == "recommend":
-                # Only the picks are taken from the second answer: the conditions the user's
-                # request set (moods, genres, OTT ...) are the first answer's (R3).
-                answer = answer.model_copy(update={"selected_movies": retry.selected_movies})
+        note = None
+        if answer and answer.intent == "recommend" and is_strict(answer):
+            if not answer.selected_movies:
+                note = EXPLORE  # chose nothing from what it saw (R3 live: GPT-6 Luna)
+            elif not (screened := screen(ledger, answer, history))[0]:
+                note = reselect_note(screened[1])
+        if note:
+            answer = reselect(chat, ledger, messages, system, answer, final, note)
         candidates = len(ledger.candidates) + len(ledger.watched)
         lookup_intent = answer is None or answer.intent in LOOKUP_INTENTS
         if ledger.failed and not ledger.found and lookup_intent:
@@ -830,6 +854,11 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
             outcome = Outcome(TEXT["unclear"], None)
         elif answer.intent == "recommend":
             outcome = recommend(chat, ledger, ctx, answer, history)
+            if outcome.no_offer:  # every pick failed the OTT check (R3 live: GPT-6 Luna)
+                before = answer
+                answer = reselect(chat, ledger, messages, system, answer, final, NO_OFFER)
+                if answer is not before:
+                    outcome = recommend(chat, ledger, ctx, answer, history)
         elif answer.intent == "movie_info":
             outcome = movie_info(chat, ledger, answer)
         elif answer.intent == "upcoming":
