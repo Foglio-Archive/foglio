@@ -3,16 +3,20 @@
 The statistics, the revision and the watched list come from Web (/internal/report/context,
 the same taste_context() as GET /api/me/report); nothing is recomputed here. The revision is
 compared before any work and again right before answering, so an analysis is never paired
-with numbers that changed meanwhile. The model only writes the summary and picks among
-candidates this request fetched; numbers it writes must be input numbers, otherwise the
-server's own sentences are used. Recommendations are Web MovieSummary DTOs with server
-reasons: recommendable (R5), never watched (whole history, also for a yearly report)."""
+with numbers that changed meanwhile. Every sentence is the server's: facts and numbers from
+the report, and at most one interpretation that the statistics support. The server computes
+which interpretations hold (R1); the model only picks one of them by code and genre ids, and
+picks among the candidates this request fetched. Recommendations are Web MovieSummary DTOs
+with server reasons: recommendable (R5), never watched (whole history, also for a yearly
+report)."""
 
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -24,19 +28,25 @@ from app.services.orchestrator import Chat, web_failure
 from app.services.tools import GENRES
 
 log = logging.getLogger("app.taste")
-PROMPT_VERSION = "taste-v1"
+PROMPT_VERSION = "taste-v2"
 SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "taste_system.txt").read_text("utf-8")
 MAX_RECOMMENDATIONS = 3
 MAX_CANDIDATES = 20
 SMALL_SAMPLE = 4  # 1~4 watched: the summary says the sample is small
 MIN_CALL_SECONDS = 3.0
 SMALL_NOTE = "아직 기록이 적어서 취향을 단정하기는 어려워요."
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _JSON = re.compile(r"\{.*\}", re.S)
-# Runtime is not watch time; no personality claims; people are the server's sentence (a model
-# once misspelled a director); formal "~니다" breaks the report's 해요체.
-_BANNED = ("시간", "성격", "MBTI", "감독", "배우", "니다")
-_SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
+
+# Interpretation thresholds (no Notion value; conservative, FGL-10-B-R1 evidence). A genre's
+# report "count" is the number of watched films with that genre (a film counts once per
+# genre), so count / watched_count is the share of films; "percentage" in the report is per
+# genre occurrence and is not used here.
+CONCENTRATION_SHARE = 0.5  # the single top genre is in at least half of the watched films
+CONCENTRATION_MIN = 3  # ... and in at least 3 of them
+DIVERSITY_GENRES = 5  # at least 5 different genres watched
+DIVERSITY_MAX_SHARE = 0.4  # ... and no genre in more than 40% of the films
+FREQUENT_RANK = 3  # "often watched": a genre with at least the 3rd highest count
+FREQUENT_MIN = 2  # ... and in at least 2 films
 
 REPORT_CHANGED = (409, "REPORT_CHANGED", "리포트가 바뀌었어요. 다시 분석해 주세요.")
 NO_HISTORY = (409, "NO_WATCH_HISTORY", "관람 기록이 있어야 분석할 수 있어요.")
@@ -57,10 +67,35 @@ class Pick(BaseModel):
     reason_code: str = "theme_match"
 
 
+Code = Literal[
+    "none", "genre_concentration", "genre_diversity", "preference_overlap",
+    "preference_difference",
+]  # fmt: skip
+
+
+class Interpretation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Code
+    genre_ids: Annotated[list[int], Field(max_length=2)] = []
+
+
 class ModelAnswer(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    summary: str = Field(default="", max_length=1000)
-    recommendations: list[Pick] = []
+    # Validated on its own: an unusable interpretation drops only the interpretation.
+    interpretation: object = None
+    # Read item by item: the model sometimes writes bare ids ("123") instead of objects, and
+    # one bad item must not drop the whole analysis.
+    recommendations: list = []
+
+    def picks(self) -> list[int]:
+        out = []
+        for item in self.recommendations:
+            try:
+                raw = item if isinstance(item, dict) else {"movie_id": item}
+                out.append(Pick.model_validate(raw).movie_id)
+            except ValidationError:
+                continue
+        return out
 
 
 def context(job: Chat, year: int | None) -> dict:
@@ -113,7 +148,11 @@ def model_input(ctx: dict, year: int | None, candidates: list[dict]) -> dict:
         "monthly": [m for m in report["monthly"] if m["count"]],
         "top_artists": [{k: a[k] for k in ("name", "roles", "watched_count")}
                         for a in report["top_artists"]],  # fmt: skip
-        "preferred_genres": [names[g] for g in ctx["preferences"]["genre_ids"] if g in names],
+        "preferred_genres": [genre_name(ctx, g) for g in ctx["preferences"]["genre_ids"]],
+        # The only interpretations the statistics support; the model picks one (or none).
+        "interpretations": [{"code": code, "genre_ids": list(ids)}
+                            for code, options in interpretations(ctx).items()
+                            for ids in sorted(options)] + [{"code": "none", "genre_ids": []}],
         "candidates": [{
             "movie_id": c["movie"]["id"], "title": c["movie"]["title"],
             "year": c["movie"]["release_year"],
@@ -123,22 +162,62 @@ def model_input(ctx: dict, year: int | None, candidates: list[dict]) -> dict:
     }  # fmt: skip
 
 
-def verified_interpretation(text: str, ctx: dict) -> str | None:
-    """The model's interpretive sentences when they make no factual claim the server cannot
-    check: no digits (every number is written by the server), no genre the user's report
-    or preferences do not have, no watch-time or personality wording. Else None."""
-    text = " ".join(text.split())
-    if not 5 <= len(text) <= 200 or _NUMBER.search(text) or any(b in text for b in _BANNED):
-        return None
-    if len(_SENTENCE_END.findall(text)) > 2:
-        return None
-    if not text.endswith((".", "!", "?")):
-        text += "."  # the model sometimes drops the final period
-    known = {g["name"] for g in ctx["report"]["genres"]}
-    known |= {GENRES[g] for g in ctx["preferences"]["genre_ids"] if g in GENRES}
-    if any(name in text for name in set(GENRES.values()) - known):
-        return None
-    return text
+def genre_name(ctx: dict, genre_id: int) -> str | None:
+    names = {g["id"]: g["name"] for g in ctx["report"]["genres"]}
+    return names.get(genre_id) or GENRES.get(genre_id)
+
+
+def interpretations(ctx: dict) -> dict[str, set[tuple[int, ...]]]:
+    """Which interpretations the report supports, with the genre ids each may name. Nothing
+    for 1~4 watched films (the small-sample note is all that is said)."""
+    report, prefs = ctx["report"], ctx["preferences"]["genre_ids"]
+    watched = report["watched_count"]
+    counts = {g["id"]: g["count"] for g in report["genres"]}
+    if watched <= SMALL_SAMPLE or not counts:
+        return {}
+    ranked = sorted(counts.values(), reverse=True)
+    top = ranked[0]
+    leaders = [g for g, n in counts.items() if n == top]
+    third = ranked[min(FREQUENT_RANK, len(ranked)) - 1]
+    frequent = {g for g, n in counts.items() if n >= third and n >= FREQUENT_MIN}
+    out: dict[str, set[tuple[int, ...]]] = {}
+    if len(leaders) == 1 and top >= max(
+        CONCENTRATION_MIN, math.ceil(watched * CONCENTRATION_SHARE)
+    ):
+        out["genre_concentration"] = {(leaders[0],)}
+    if len(counts) >= DIVERSITY_GENRES and top <= watched * DIVERSITY_MAX_SHARE:
+        out["genre_diversity"] = {()}
+    if overlap := {(g,) for g in prefs if g in frequent}:
+        out["preference_overlap"] = overlap
+    elif prefs and len(leaders) == 1 and leaders[0] not in prefs:
+        # Set as preferred, yet the single top genre is another one: "watched more of Y".
+        out["preference_difference"] = {(g,) for g in prefs if genre_name(ctx, g)}
+    return out
+
+
+def interpretation_text(answer: ModelAnswer, ctx: dict) -> tuple[str, str | None]:
+    """(code, sentence) for the model's pick when the report supports it, else ("none", None).
+    The model's own words are never used."""
+    try:
+        picked = Interpretation.model_validate(answer.interpretation or {"code": "none"})
+    except ValidationError:
+        return "invalid", None
+    allowed = interpretations(ctx)
+    key = tuple(picked.genre_ids)
+    if picked.code == "none" or key not in allowed.get(picked.code, set()):
+        return ("none" if picked.code == "none" else "rejected"), None
+    if picked.code == "genre_concentration":
+        return picked.code, f"특히 {genre_name(ctx, key[0])} 장르 작품을 자주 보는 편이에요."
+    if picked.code == "genre_diversity":
+        return picked.code, "한 장르에 치우치지 않고 여러 장르를 고르게 보는 편이에요."
+    if picked.code == "preference_overlap":
+        name = genre_name(ctx, key[0])
+        return picked.code, f"설정한 선호 장르인 {name} 작품을 실제로도 자주 보는 편이에요."
+    top = max(ctx["report"]["genres"], key=lambda g: g["count"])
+    return picked.code, (
+        f"설정한 선호 장르는 {genre_name(ctx, key[0])}이지만, "
+        f"실제 기록에서는 {top['name']} 장르를 더 많이 봤어요."
+    )
 
 
 def template_summary(ctx: dict, year: int | None) -> str:
@@ -153,8 +232,12 @@ def template_summary(ctx: dict, year: int | None) -> str:
     else:
         lines = [f"{period} {report['watched_count']}편의 관람 기록이 있어요."]
     if report["top_artists"]:
-        a = report["top_artists"][0]
-        lines.append(f"가장 자주 만난 영화인은 {a['name']}({a['watched_count']}편)이에요.")
+        most = report["top_artists"][0]["watched_count"]
+        tied = [a["name"] for a in report["top_artists"] if a["watched_count"] == most]
+        if len(tied) == 1:
+            lines.append(f"가장 자주 만난 영화인은 {tied[0]}({most}편)이에요.")
+        else:  # a tie: no single "most" person
+            lines.append(f"가장 자주 만난 영화인은 {', '.join(tied)}(각 {most}편)이에요.")
     if report["watched_count"] <= SMALL_SAMPLE:
         lines.append(SMALL_NOTE)
     return " ".join(lines)
@@ -210,15 +293,14 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
         if answer is None:
             raise ApiError(*BAD_OUTPUT)
 
-        # Facts and numbers: server sentences from the report. The model adds only an
-        # interpretation that makes no claim the server cannot check.
-        interpretation = verified_interpretation(answer.summary, ctx)
-        source = "model" if interpretation else "template"
+        # Facts and numbers: server sentences from the report; then at most one
+        # interpretation the report supports, also a server sentence.
+        source, interpretation = interpretation_text(answer, ctx)
         summary = " ".join(filter(None, [template_summary(ctx, year), interpretation]))
         by_id = {c["movie"]["id"]: c["movie"] for c in candidates}
         chosen = []
-        for pick in answer.recommendations:
-            movie = by_id.get(pick.movie_id)  # only titles this request fetched and checked
+        for movie_id in answer.picks():
+            movie = by_id.get(movie_id)  # only titles this request fetched and checked
             if movie is None or movie["id"] in {m["id"] for m in chosen}:
                 job.discarded += 1
                 continue
@@ -242,7 +324,7 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
         log.info(
             "taste request_id=%s model=%s prompt=%s outcome=%s model_calls=%d web_queries=%d "
             "input_tokens=%d output_tokens=%d candidates=%d discarded=%d recommendations=%d "
-            "summary=%s seconds=%.2f",
+            "interpretation=%s seconds=%.2f",
             job.request_id, settings.bedrock_model_id, PROMPT_VERSION, outcome, job.model_calls,
             job.tool_calls, job.input_tokens, job.output_tokens, len(candidates), job.discarded,
             picked, source, time.monotonic() - started,

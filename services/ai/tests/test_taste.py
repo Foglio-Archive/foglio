@@ -1,7 +1,6 @@
 """FGL-10-B: POST /api/ai/taste (revision-aware analysis, verified recommendations)."""
 
 import json
-import threading
 
 import pytest
 
@@ -38,12 +37,25 @@ def ctx(revision=REV, watched=6, watched_ids=(155, 27205), year=None) -> dict:
     }  # fmt: skip
 
 
-INTERPRETATION = "우주와 미래를 다룬 SF를 즐겨 보고, 여운이 남는 드라마도 꾸준히 찾는 편이에요."
-
-
-def answer(summary=INTERPRETATION, picks=(1, 2, 3)):
+def answer(code="genre_concentration", genre_ids=(878,), picks=(1, 2, 3), **extra):
     recs = [{"movie_id": m, "reason_code": "genre_match"} for m in picks]
-    return final({"summary": summary, "recommendations": recs})
+    interpretation = {"code": code, "genre_ids": list(genre_ids)} if code else None
+    return final({"interpretation": interpretation, "recommendations": recs, **extra})
+
+
+def genres(*rows, watched=6) -> dict:
+    """A report with the given (id, name, count) genres (count = films with that genre)."""
+    base = ctx()
+    total = sum(n for _, _, n in rows)
+    base["report"] |= {
+        "watched_count": watched, "genre_count": len(rows), "genre_occurrences": total,
+        "genres": [{"id": g, "name": name, "count": n, "percentage": round(n * 100 / total, 2)}
+                   for g, name, n in rows],
+    }  # fmt: skip
+    return base
+
+
+CONCENTRATION = "특히 SF 장르 작품을 자주 보는 편이에요."
 
 
 @pytest.fixture
@@ -64,8 +76,8 @@ def test_analysis(client, setup, model):
     assert res.status_code == 200 and res.headers["Cache-Control"] == "no-store"
     body = res.json()
     assert body["report_revision"] == REV
-    # Numbers come from the server's template; the model adds a digit-free interpretation.
-    assert body["summary"] == f"{taste.template_summary(ctx(), None)} {INTERPRETATION}"
+    # Every sentence is the server's: report facts, then the one interpretation it allows.
+    assert body["summary"] == f"{taste.template_summary(ctx(), None)} {CONCENTRATION}"
     assert [r["id"] for r in body["recommendations"]] == [1, 2, 3]
     first = body["recommendations"][0]
     assert first == {**candidate(1, genres=(878,))["movie"],
@@ -75,6 +87,11 @@ def test_analysis(client, setup, model):
     sent = json.loads(model.calls[0][0][0]["content"][0]["text"])
     assert sent["watched_count"] == 6 and sent["small_sample"] is False
     assert [c["movie_id"] for c in sent["candidates"]] == [1, 2, 3, 4]
+    assert sent["interpretations"] == [
+        {"code": "genre_concentration", "genre_ids": [878]},
+        {"code": "preference_overlap", "genre_ids": [878]},
+        {"code": "none", "genre_ids": []},
+    ]
     contexts = [c for c in setup.calls if c[0] == "context"]
     assert len(contexts) == 2  # before and right before answering
 
@@ -109,32 +126,107 @@ def test_yearly_report_excludes_the_whole_history(client, setup, model):
     assert sent["period"] == "2026년" and 1 not in [c["movie_id"] for c in sent["candidates"]]
 
 
-def test_small_sample_is_always_said(client, setup, model):
+def test_small_sample_is_always_said(client, setup, model):  # P-06
     setup.contexts[SESSION] = ctx(watched=3)
-    model.script = [answer(summary="우주 이야기를 좋아하는 편으로 보여요.")]
+    model.script = [answer()]  # concentration is not allowed for 1~4 films
     body = post(client).json()
+    assert body["summary"] == taste.template_summary(ctx(watched=3), None)
     assert taste.SMALL_NOTE in body["summary"] and "3편" in body["summary"]
-    assert json.loads(model.calls[0][0][0]["content"][0]["text"])["small_sample"] is True
+    sent = json.loads(model.calls[0][0][0]["content"][0]["text"])
+    assert sent["small_sample"] is True and sent["interpretations"] == [
+        {"code": "none", "genre_ids": []}
+    ]
+
+
+def interpreted(client, setup, model, report, pick, prefs=(878, 12)):
+    report["preferences"]["genre_ids"] = list(prefs)
+    setup.contexts[SESSION] = report
+    model.script = [answer(*pick)]
+    body = post(client).json()
+    base = taste.template_summary(report, None)
+    assert body["summary"].startswith(base)
+    return body["summary"][len(base) :].strip()
+
+
+def test_concentration_on_the_real_top_genre(client, setup, model):  # P-01
+    report = genres((80, "범죄", 5), (28, "액션", 1), watched=6)
+    said = interpreted(client, setup, model, report, ("genre_concentration", (80,)), prefs=())
+    assert said == "특히 범죄 장르 작품을 자주 보는 편이에요."
 
 
 @pytest.mark.parametrize(
-    "summary",
-    ["SF를 7회나 봤어요. 정말 많이 봤어요.", "총 13시간 33분 동안 영화를 봤어요.",
-     "SF 비율이 55%예요.", "러닝타임 812분은 실제 시청 시간이에요.", "", "짧음",
-     "로맨스 영화를 특히 좋아하는 편이에요.", "관람 시간이 꽤 긴 편이에요.",
-     "SF를 25%나 봤어요.", "크리스트퍼 놀란 감독의 작품을 좋아해요.",
-     "SF를 즐겨 보는 것으로 보입니다.", "SF를 좋아해요. 드라마도 봐요. 스릴러도 봐요."],
-    ids=["wrong-count", "computed-hours", "wrong-percent", "watch-time", "empty", "short",
-         "genre-not-in-report", "time-wording", "real-number-wrong-pair", "people",
-         "formal-ending", "three-sentences"],
+    "rows,pick",
+    [(((80, "범죄", 5), (28, "액션", 1)), ("genre_concentration", (28,))),
+     (((80, "범죄", 3), (28, "액션", 3), (18, "드라마", 1)), ("genre_concentration", (80,))),
+     (((80, "범죄", 2), (28, "액션", 1)), ("genre_concentration", (80,)))],
+    ids=["not-the-top", "tied-top", "below-half"],
 )  # fmt: skip
-def test_unverified_numbers_fall_back_to_the_template(client, setup, model, summary):
-    model.script = [answer(summary=summary)]
+def test_concentration_needs_a_clear_single_top(client, setup, model, rows, pick):  # P-02, P-03
+    said = interpreted(client, setup, model, genres(*rows, watched=6), pick, prefs=())
+    assert said == ""
+
+
+def test_diversity_needs_many_genres_and_no_leader(client, setup, model):  # P-04
+    spread = genres((80, "범죄", 2), (28, "액션", 2), (18, "드라마", 2), (35, "코미디", 2),
+                    (27, "공포", 2), watched=6)  # fmt: skip
+    said = interpreted(client, setup, model, spread, ("genre_diversity", ()), prefs=())
+    assert said == "한 장르에 치우치지 않고 여러 장르를 고르게 보는 편이에요."
+    narrow = genres((80, "범죄", 5), (28, "액션", 2), (18, "드라마", 1), (35, "코미디", 1),
+                    (27, "공포", 1), watched=6)  # fmt: skip
+    assert interpreted(client, setup, model, narrow, ("genre_diversity", ()), prefs=()) == ""
+    few = genres((80, "범죄", 2), (28, "액션", 2), (18, "드라마", 2), watched=6)
+    assert interpreted(client, setup, model, few, ("genre_diversity", ()), prefs=()) == ""
+
+
+def test_preferences_are_not_watch_counts(client, setup, model):  # P-05
+    report = genres((80, "범죄", 5), (28, "액션", 2), (10749, "로맨스", 1), watched=6)
+    overlap = interpreted(client, setup, model, report, ("preference_overlap", (10749,)),
+                          prefs=(10749,))  # fmt: skip
+    assert overlap == ""  # set as preferred, yet watched once: not "often watched"
+    said = interpreted(client, setup, model, genres((80, "범죄", 5), (28, "액션", 2),
+                                                    (10749, "로맨스", 1), watched=6),
+                       ("preference_difference", (10749,)), prefs=(10749,))  # fmt: skip
+    assert said == "설정한 선호 장르는 로맨스이지만, 실제 기록에서는 범죄 장르를 더 많이 봤어요."
+    said = interpreted(client, setup, model, genres((80, "범죄", 5), (28, "액션", 3), watched=6),
+                       ("preference_overlap", (28,)), prefs=(28,))  # fmt: skip
+    assert said == "설정한 선호 장르인 액션 작품을 실제로도 자주 보는 편이에요."
+    said = interpreted(client, setup, model, genres((80, "범죄", 5), (28, "액션", 3), watched=6),
+                       ("preference_difference", (28,)), prefs=(28,))  # fmt: skip
+    assert said == ""  # 액션 is often watched: no "difference"
+
+
+@pytest.mark.parametrize(
+    "interpretation",
+    [{"code": "genre_concentration", "genre_ids": [99999]},
+     {"code": "genre_concentration", "genre_ids": [18]},
+     {"code": "personality", "genre_ids": []},
+     {"code": "genre_concentration", "genre_ids": [878], "text": "자유 문장"},
+     {"code": "genre_concentration", "genre_ids": [878, 18, 53]},
+     "SF를 즐겨 보는 성격이에요.", 5, None],
+    ids=["unknown-genre", "not-allowed-genre", "unknown-code", "extra-text", "too-many-ids",
+         "free-text", "number", "missing"],
+)  # fmt: skip
+def test_unusable_interpretations_are_dropped(client, setup, model, interpretation):  # P-07..P-11
+    model.script = [final({"interpretation": interpretation, "summary": "모델 원문 RAW-TEXT",
+                           "recommendations": [{"movie_id": 1}, {"movie_id": 2}]})]  # fmt: skip
+    res = post(client)
+    body = res.json()
+    assert res.status_code == 200
+    assert body["summary"] == taste.template_summary(ctx(), None)  # P-10
+    assert "RAW-TEXT" not in res.text and "자유 문장" not in res.text  # P-09
+    assert [r["id"] for r in body["recommendations"]] == [1, 2]  # P-11
+
+
+def test_numbers_and_people_are_the_reports(client, setup, model):  # P-12
+    report = ctx()
+    report["report"]["top_artists"].append(
+        {"id": 526, "name": "드니 빌뇌브", "original_name": None, "profile_path": None,
+         "roles": ["director"], "watched_count": 2})  # fmt: skip
+    setup.contexts[SESSION] = report
     body = post(client).json()
-    assert body["summary"] == taste.template_summary(ctx(), None)
-    assert body["summary"] == (
+    assert body["summary"].startswith(
         "지금까지 6편을 기록했고, 가장 많이 본 장르는 SF(5회), 드라마(3회)예요. "
-        "가장 자주 만난 영화인은 크리스토퍼 놀란(2편)이에요."
+        "가장 자주 만난 영화인은 크리스토퍼 놀란, 드니 빌뇌브(각 2편)이에요."
     )
 
 
@@ -180,7 +272,7 @@ def test_partial_candidate_outage(client, setup, model):
     assert res.status_code == 200 and [r["id"] for r in res.json()["recommendations"]] == [1, 2, 3]
 
 
-@pytest.mark.parametrize("text", ["분석했어요", "{broken", '{"summary": 3}'])
+@pytest.mark.parametrize("text", ["분석했어요", "{broken", '{"recommendations": "x"}'])
 def test_unusable_model_output(client, setup, model, text):
     model.script = [final(text)]
     res = post(client)
@@ -241,9 +333,11 @@ def test_shares_the_per_user_limit_with_chat(client, setup, model, limiter):
     assert int(res.headers["Retry-After"]) >= 1
 
 
-def test_deadline_keeps_the_slot_until_the_call_ends(client, setup, model, limiter, monkeypatch):
+def test_deadline_keeps_the_slot_until_the_call_ends(
+    events, client, setup, model, limiter, monkeypatch
+):
     monkeypatch.setattr(settings, "kino_deadline_seconds", 3.3)
-    gate = threading.Event()
+    gate = events()
 
     def slow(_):
         gate.wait(10)
@@ -258,6 +352,16 @@ def test_deadline_keeps_the_slot_until_the_call_ends(client, setup, model, limit
     assert len([c for c in setup.calls if c[0] == "context"]) == 1  # no read after the deadline
 
 
-def test_interpretation_gets_a_final_period(client, setup, model):
-    model.script = [answer(summary="드라마와 스릴러를 주로 보는 편이에요")]
-    assert post(client).json()["summary"].endswith("주로 보는 편이에요.")
+def test_bare_or_broken_recommendation_items(client, setup, model):
+    # Seen live: the model wrote ["1", "2"] instead of objects. Valid ids still count; a bad
+    # item is skipped, not the whole analysis.
+    model.script = [
+        final(
+            {
+                "interpretation": {"code": "none", "genre_ids": []},
+                "recommendations": ["1", 2, {"movie_id": "3"}, {"x": 1}, "a"],
+            }
+        )
+    ]
+    res = post(client)
+    assert res.status_code == 200 and [r["id"] for r in res.json()["recommendations"]] == [1, 2, 3]
