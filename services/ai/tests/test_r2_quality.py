@@ -303,7 +303,7 @@ def test_p07_twenty_candidates_over_several_calls(client, model, web):
     web.lists["discover"] = {p: [candidate(p * 20 + i) for i in range(20)] for p in (1, 2, 3)}
     model.script = [uses(("discover_movies", {"page": p})) for p in (1, 2, 3)]
     model.script.append(answer(*[{"movie_id": m} for m in (20, 35, 40, 45, 60)]))
-    _, events = ask(client, "드라마 추천해 줘")
+    _, events = ask(client, "영화 추천해 줘")  # genre-neutral: this is about the cap
 
     def view(call):
         return model.calls[call][0][-1]["content"][0]["toolResult"]["content"][0]["json"]

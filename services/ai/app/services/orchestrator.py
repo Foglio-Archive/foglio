@@ -120,7 +120,18 @@ MOOD_WORDS = {"calm": r"잔잔|차분|조용|편안|비\s*오는", "lyrical": r"
               "warm": r"따뜻|위로|힐링", "light": r"가볍|유쾌|웃기|웃긴|코믹",
               "gentle": r"무섭지\s*않|안\s*무서|자극\s*없|순한",
               "romantic": r"설레|로맨|데이트"}  # fmt: skip
-_NOT = re.compile(r"말고|빼고|제외|없이")  # "넷플릭스 말고": a named OTT that is not wanted
+# ponytail: genre words for a genre the user names (R3 live: Nova Pro left genre_ids empty for
+# "감동적인 SF 영화" and a drama became a card). Ambiguous words need "영화" after them.
+GENRE_NAMES = {28: r"액션", 12: r"모험", 16: r"애니", 35: r"코미디", 80: r"범죄", 99: r"다큐",
+               18: r"드라마", 10751: r"가족\s*영화", 14: r"판타지", 36: r"역사\s*영화|사극",
+               27: r"공포|호러", 10402: r"음악\s*영화|뮤지컬", 9648: r"미스터리|추리",
+               10749: r"로맨스|멜로", 878: r"SF|에스에프|공상\s*과학", 53: r"스릴러",
+               10752: r"전쟁\s*영화", 37: r"서부극|웨스턴"}  # fmt: skip
+_NEGATION = r"[^\n]{0,8}?(말고|빼고|제외|없는|없이|아닌)"  # right after the named word
+_ANY_GENRE = re.compile(r"장르\s*(는|은)?\s*(아무거나|상관\s*없|무관)")
+_RESET = re.compile(
+    r"(아까|이전|앞|지금까지)\s*(의\s*)?조건\s*(은|는|을|를)?\s*(빼|없|무시|초기화)"
+)
 
 
 def _known(values, allowed) -> list:
@@ -212,26 +223,44 @@ def settle(answer: Answer, history: list[dict]) -> Answer:
     "조금 더 잔잔한 걸로"). A newly named OTT or "OTT 상관없이" replaces earlier ones."""
     said = [m["content"] for m in history if m["role"] == "user"]
     latest = said[-1] if said else ""
-    earlier = "\n".join(said[:-1]) if not _ANY_OTT.search(latest) else ""
+    reset = bool(_RESET.search(latest))  # "아까 조건은 빼고": nothing carries over
+    earlier = "\n".join(said[:-1]) if not (reset or _ANY_OTT.search(latest)) else ""
+
+    def named(pattern) -> bool:
+        return bool(re.search(pattern, latest, re.I))
+
+    def negated(pattern) -> bool:
+        return bool(re.search(f"({pattern}){_NEGATION}", latest, re.I))
 
     def asked(pattern) -> bool:
-        return bool(re.search(pattern, latest, re.I) or re.search(pattern, earlier, re.I))
+        return (named(pattern) and not negated(pattern)) or bool(re.search(pattern, earlier, re.I))
 
-    genres = set(answer.genre_ids)
+    # Genres: one named in this message replaces the model's ("이번에는 액션으로"), a negated
+    # one is excluded ("공포 영화 빼고"); otherwise the model's stay (a follow-up).
+    said_genres = [g for g, p in GENRE_NAMES.items() if named(p) and not negated(p)]
+    excluded = answer.excluded_genre_ids + [g for g, p in GENRE_NAMES.items() if negated(p)]
+    if _ANY_GENRE.search(latest):
+        genres = []
+    elif said_genres or reset:
+        genres = said_genres
+    else:
+        genres = answer.genre_ids
     # A mood that contradicts an asked genre stays only when this message says it ("잔잔한
     # 액션"); otherwise it was carried over (R2 live: "calm" kept for "이번에는 액션 영화").
-    moods = [m for m in answer.moods if not MOOD_CONFLICTS.get(m, set()) & genres
-             or re.search(MOOD_WORDS[m], latest, re.I)]  # fmt: skip
+    moods = [m for m in answer.moods
+             if (not MOOD_CONFLICTS.get(m, set()) & set(genres) and not (reset and m in MOOD_WORDS))
+             or (m in MOOD_WORDS and named(MOOD_WORDS[m]))]  # fmt: skip
     only_mine = answer.only_my_ott and asked(_MY_OTT.pattern)
     return answer.model_copy(update={
+        "genre_ids": genres,
+        "excluded_genre_ids": list(dict.fromkeys(g for g in excluded if g not in genres)),
         "moods": moods,
         "only_my_ott": only_mine,
         "only_other_ott": answer.only_other_ott and not only_mine and asked(_OTHER_OTT.pattern),
         # The model's codes the user named, plus OTTs this message names that it left out.
         "provider_codes": list(dict.fromkeys(
             [c for c in answer.provider_codes if asked(OTT_NAMES[c])]
-            + ([] if _NOT.search(latest)
-               else [c for c, p in OTT_NAMES.items() if re.search(p, latest, re.I)])
+            + [c for c, p in OTT_NAMES.items() if named(p) and not negated(p)]
         )),
     })  # fmt: skip
 

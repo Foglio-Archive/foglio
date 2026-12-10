@@ -113,3 +113,55 @@ def test_coupang_play_is_not_claimed(client, model, web):
     reply = answer({"movie_id": 1}, {"movie_id": 2})
     events = run(client, model, web, reply, pool, "쿠팡플레이에서 볼 영화 추천해 줘")
     assert cards(events) == [] and text_of(events) == TEXT["unverified_provider"]
+
+
+def test_a_genre_named_in_the_message_is_required(client, model, web):  # T-12
+    pool = [candidate(1, genres=(18, 35)), candidate(2, genres=(878, 18))]
+    reply = answer({"movie_id": 1}, {"movie_id": 2})  # the model left genre_ids empty
+    assert ids(run(client, model, web, reply, pool, "감동적인 SF 영화")) == [2]
+    # "이번에는 액션으로" replaces the genre the model carried over
+    pool = [candidate(3, genres=(16,)), candidate(4, genres=(28,))]
+    reply = answer({"movie_id": 3}, {"movie_id": 4}, genre_ids=[16])
+    events = run(
+        client, model, web, reply, pool, "애니메이션 추천해 줘", "…", "이번에는 액션으로 바꿔줘"
+    )
+    assert ids(events) == [4]
+
+
+def test_a_negated_genre_is_excluded(client, model, web):  # Q-04
+    pool = [candidate(1, genres=(27,)), candidate(2, genres=(35,))]
+    reply = answer({"movie_id": 1}, {"movie_id": 2})
+    assert ids(run(client, model, web, reply, pool, "공포 영화 빼고 추천해줘")) == [2]
+    # "넷플릭스 말고 액션" negates the OTT, not the genre
+    pool = [candidate(3, genres=(28,)), candidate(4, genres=(35,))]
+    on(web, 3, DISNEY)
+    on(web, 4, DISNEY)
+    reply = answer({"movie_id": 3}, {"movie_id": 4})
+    assert ids(run(client, model, web, reply, pool, "넷플릭스 말고 다른 데서 액션 영화")) == [3]
+
+
+def test_any_genre_clears_genres(client, model, web):  # R3-04
+    pool = [candidate(1, genres=(16,)), candidate(2, genres=(35,))]
+    reply = answer({"movie_id": 1}, {"movie_id": 2}, genre_ids=[16])
+    events = run(
+        client, model, web, reply, pool, "애니메이션 추천해 줘", "…", "장르는 아무거나 괜찮아"
+    )
+    assert ids(events) == [1, 2]
+
+
+def test_a_scary_free_horror_request_keeps_both_conditions(client, model, web):  # R3-02
+    pool = [candidate(1, genres=(27,), overview=CALM), candidate(2, genres=(35,), overview=CALM)]
+    reply = answer(mood(1, "작은 서점을 지키는", moods=("gentle",)),
+                   mood(2, "작은 서점을 지키는", moods=("gentle",)), moods=["gentle"])  # fmt: skip
+    events = run(client, model, web, reply, pool, "너무 무섭지 않은 공포 영화")
+    assert ids(events) == [1] and MOOD_NOTE in text_of(events)
+
+
+def test_reset_drops_earlier_conditions(client, model, web):  # R3-04
+    on(web, 1, DISNEY)
+    pool = [candidate(1), candidate(2)]
+    stale = answer({"movie_id": 1}, {"movie_id": 2}, only_my_ott=True)
+    events = run(
+        client, model, web, stale, pool, "내 OTT에서 볼 영화", "…", "아까 조건은 빼고 추천해 줘"
+    )
+    assert ids(events) == [1, 2]
