@@ -7,5 +7,7 @@ terraform {
     region       = "ap-northeast-2"
     encrypt      = true
     use_lockfile = true
+
+    allowed_account_ids = ["871528008257"]
   }
 }

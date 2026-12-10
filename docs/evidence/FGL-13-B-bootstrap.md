@@ -175,7 +175,7 @@ demo는 apply하지 않았다(이번 승인 범위가 아님). 그래서 원격�
 ### 5.10 임시 로컬 State 정리
 
 - 이전과 검증이 끝난 뒤 작업 디렉터리의 `bootstrap/terraform.tfstate`와 적용이 끝난 `tfplan`을 삭제했다.
-- 백업은 `%USERPROFILE%\.foglio-tfstate-backup\bootstrap-20261211T011708\terraform.tfstate`에만 남겼다. 권한은 SYSTEM, Administrators, 본인 사용자뿐이고 저장소 밖이다. 원격 State에 버전 관리가 켜져 있으므로 검수가 끝나면 이 백업을 삭제한다.
+- 백업은 `%USERPROFILE%\.foglio-tfstate-backup\bootstrap-20261211T011708\terraform.tfstate`에만 남겼다. 권한은 SYSTEM, Administrators, 본인 사용자뿐이고 저장소 밖이다. 원격 State에 버전 관리가 켜져 있지만, 이 백업은 IAM, ECR, EKS까지 포함한 최초 전체 인프라 통합 Plan 검증이 끝날 때까지 삭제하지 않는다(R6).
 - `git status --ignored` 결과 State, Plan, override 파일이 추적되지 않는 것을 확인했다.
 
 ## 6. PR #35 호환성
@@ -207,6 +207,35 @@ demo는 apply하지 않았다(이번 승인 범위가 아님). 그래서 원격�
 - AZ는 `ap-northeast-2a`, `ap-northeast-2b`가 자동 선택됐고, 출력값은 공통 2개와 네트워크 7개다.
 - Apply는 하지 않았다. 원격 객체는 여전히 `foglio/bootstrap/terraform.tfstate` 하나뿐이다.
 
+### 6.2 코드 검수 보완 (R1~R6)
+
+GitHub 코드 검수에서 제안된 항목이다. R2와 R3은 이번 보완 지시에 포함되지 않아 처리 대상이 아니다.
+
+| 항목 | 처리 | 결과 |
+|---|---|---|
+| R1 S3 backend 계정 제한 | `bootstrap/backend.tf`, `demo/backend.tf`의 `backend "s3"`에 `allowed_account_ids = ["871528008257"]` 추가. provider의 `allowed_account_ids`, backend의 bucket/key/region/encrypt/use_lockfile은 유지 | `init -reconfigure -backend-config="bucket=..."` 성공. `.terraform/terraform.tfstate`에 `allowed_account_ids: ['871528008257']` 반영. State 이전이나 신규 생성 없음 |
+| R2, R3 | 이번 지시에 포함되지 않음 | 처리 안 함 |
+| R4 README State 이전 명령 | `terraform output -state ...`로 버킷명을 조회하던 명령을 실제로 성공한 `terraform init -migrate-state -force-copy -backend-config="bucket=foglio-tfstate-871528008257-ap-northeast-2"`로 교체 | 최초 1회 절차(완료)와 이전 후 재초기화 절차(`init -reconfigure`)를 분리해 문서화. 이번 작업에서 `-migrate-state`는 다시 실행하지 않음 |
+| R5 통합 검증 | main 병합 `025645e`, 증적 `6e7fe34`, demo Plan 15/0/0은 승인되어 완료 처리. R1 후 회귀 검증 실행 | 아래 표 |
+| R6 State 백업 보관 | 로컬 Bootstrap State 백업은 IAM/ECR/EKS를 포함한 최초 전체 인프라 통합 Plan 검증이 끝날 때까지 삭제하지 않음 | `bootstrap/README.md`의 "로컬 State 백업 보관 기준"과 이 문서 5.10에 명시 |
+
+R1 이후 회귀 검증 (2026-12-11):
+
+| 명령 | 결과 |
+|---|---|
+| `terraform fmt -check -recursive` | 통과 |
+| bootstrap `init -reconfigure -backend-config=bucket=...` | 성공 |
+| bootstrap `validate` | Success |
+| bootstrap `plan -detailed-exitcode` | No changes, exit 0 |
+| demo `init -reconfigure -backend-config=bucket=...` | 성공 |
+| demo `validate` | Success |
+| demo `plan -detailed-exitcode` (Plan 파일 저장 안 함) | `Plan: 15 to add, 0 to change, 0 to destroy`, exit 2 |
+| 원격 State | 객체는 `foglio/bootstrap/terraform.tfstate` 1개, 버전 1개, LastModified `2026-12-10T16:17:14Z`(이전 시점 그대로). `state list` 7개 |
+| 기존 리소스 | 버킷은 State 버킷 1개뿐. VPC는 기존 2개(`172.31/16`, `192.168/16`), EKS 없음, ECR은 `hello-web`뿐. 변화 없음 |
+
+- 다른 계정 자격 증명으로 실패하는지는 다른 계정 자격 증명이 없어 실제로 시험하지 못했다.
+- apply, destroy, State 재이전, key 변경은 하지 않았다. A의 네트워크 파일은 수정하지 않았다.
+
 ## 7. 비용과 보안
 
 - **비용:** S3 State는 KB 단위라 저장과 요청 비용이 월 $0.01 미만이다. 버전이 쌓여도 영향은 무시할 수준이다.
@@ -218,9 +247,9 @@ demo는 apply하지 않았다(이번 승인 범위가 아님). 그래서 원격�
 
 ## 8. 미완료 항목
 
-- PR 생성: push와 PR은 사용자 확인 후 진행한다.
+- PR 병합: 팀원 검토 후 진행한다.
 - demo 첫 apply와 통합 Plan: #35 병합, IAM/ECR/EKS 코드 작성 후 진행한다(다음 단계).
-- 로컬 State 백업 삭제: 검수 후 진행한다.
+- 로컬 State 백업 삭제: 최초 전체 인프라 통합 Plan 검증 후 진행한다(R6).
 
 ## 9. 다음 단계 인수인계
 

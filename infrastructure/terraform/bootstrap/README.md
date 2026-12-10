@@ -21,25 +21,45 @@ terraform plan -out=tfplan
 terraform apply tfplan          # Plan 검토와 승인 후
 ```
 
-## 버킷 생성 후: Bootstrap State를 S3로 이전
+## 버킷 생성 후: Bootstrap State를 S3로 이전 (최초 1회, 2026-12-11 완료)
 
-먼저 로컬 `terraform.tfstate`를 저장소 밖(예: `~/.foglio-tfstate-backup/`)에 복사해 둔다.
+이미 이전을 마친 환경에서는 이 절차를 다시 실행하지 않는다. 아래 "재초기화"를 따른다.
+
+먼저 로컬 `terraform.tfstate`를 저장소 밖(예: `~/.foglio-tfstate-backup/bootstrap-<시각>/`)에 복사해 둔다.
 
 ```powershell
 Remove-Item backend_override.tf
-terraform init -migrate-state -backend-config="bucket=$(terraform output -state 'terraform.tfstate' -raw state_bucket_name)"
-terraform plan                  # No changes 확인
-Remove-Item terraform.tfstate, terraform.tfstate.backup   # 이전과 plan 확인 뒤 로컬 사본 삭제
+terraform init -migrate-state -force-copy -backend-config="bucket=foglio-tfstate-871528008257-ap-northeast-2"
+terraform state list            # 리소스 6개 + data 1개 확인
+terraform plan -detailed-exitcode   # No changes, exit 0 확인
+Remove-Item terraform.tfstate   # 이전과 plan 확인 뒤 작업 디렉터리의 로컬 사본만 삭제 (저장소 밖 백업은 유지)
 ```
+
+## 재초기화 (S3 이전이 끝난 환경, 새 PC나 .terraform 삭제 후)
+
+State는 이미 `foglio/bootstrap/terraform.tfstate`에 있다. 이전 없이 backend만 다시 연결한다.
+
+```powershell
+cd infrastructure/terraform/bootstrap
+terraform init -reconfigure -backend-config="bucket=foglio-tfstate-871528008257-ap-northeast-2"
+terraform plan -detailed-exitcode   # No changes, exit 0
+```
+
+`-migrate-state`나 `backend_override.tf`를 쓰지 않는다. 로컬 State가 원격 State를 덮어쓸 수 있다.
+
+## 로컬 State 백업 보관 기준
+
+저장소 밖 백업(`~/.foglio-tfstate-backup/bootstrap-20261211T011708/`)은 IAM, ECR, EKS까지 포함한 최초 전체 인프라 통합 Plan 검증이 끝날 때까지 삭제하지 않는다. 삭제할 때는 원격 State 버전 기록과 `terraform plan` No changes를 먼저 확인한다.
 
 ## demo backend 초기화
 
 ```powershell
 cd ../demo
 terraform init -backend-config="bucket=foglio-tfstate-871528008257-ap-northeast-2"
+# backend 설정이 바뀐 뒤 다시 연결할 때: terraform init -reconfigure -backend-config="bucket=..."
 ```
 
-`backend.hcl`(`bucket = "..."`)로 넘겨도 된다. `backend.hcl`, `tfplan`, `*.tfstate`, `backend_override.tf`는 Git에서 제외된다.
+두 backend 모두 `allowed_account_ids = ["871528008257"]`라 다른 계정 자격 증명으로는 init과 plan이 실패한다. `backend.hcl`(`bucket = "..."`)로 넘겨도 된다. `backend.hcl`, `tfplan`, `*.tfstate`, `backend_override.tf`는 Git에서 제외된다.
 
 ## 보호
 
