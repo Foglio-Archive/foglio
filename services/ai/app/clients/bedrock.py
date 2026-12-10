@@ -54,12 +54,27 @@ def is_openai(model_id: str) -> bool:
     return model_id.startswith("openai.") or ".openai." in model_id
 
 
+def is_nova_v1(model_id: str) -> bool:
+    """Amazon Nova v1 (Pro, Lite, Micro, Premier), not Nova 2."""
+    return "amazon.nova-" in model_id and "amazon.nova-2" not in model_id
+
+
+NOVA_V1_MIN_TOKENS = 2048
+
+
 def inference(model_id: str, temperature: float, max_tokens: int) -> dict:
     """Request fields per model family; a setting a model does not take is never sent.
 
-    Nova: maxTokens + temperature. OpenAI GPT (GPT-6 Luna): maxTokens and the reasoning effort
-    in additionalModelRequestFields (model card: none/low/medium/high/xhigh/max, default
-    medium); temperature is left out for these reasoning models (R3)."""
+    Nova 2: maxTokens + temperature. Nova v1 (Nova Pro): greedy decoding (temperature 0,
+    topK 1) and at least 2048 tokens, as the AWS Nova tool-use troubleshooting guide advises
+    against ModelErrorException (R3 live: 11 in 45 Nova Pro turns at temperature 0.5).
+    OpenAI GPT (GPT-6 Luna): maxTokens and the reasoning effort in additionalModelRequestFields
+    (model card: none/low/medium/high/xhigh/max, default medium); no temperature."""
+    if is_nova_v1(model_id):
+        return {
+            "inferenceConfig": {"maxTokens": max(max_tokens, NOVA_V1_MIN_TOKENS), "temperature": 0},
+            "additionalModelRequestFields": {"inferenceConfig": {"topK": 1}},
+        }
     if is_openai(model_id):
         return {
             "inferenceConfig": {"maxTokens": max_tokens},

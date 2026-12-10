@@ -118,9 +118,11 @@ def test_nova_pro_routing_and_fields(stub, models):  # noqa: F811  T-01, T-03, T
     models(base=NOVA, chat=PRO, taste=PRO, quiz=PRO)
     assert [bedrock.model_for(f) for f in ("chat", "taste", "quiz")] == [PRO] * 3
     assert not bedrock.is_openai(PRO)
-    # Nova Pro: temperature + maxTokens only; no reasoning/effort fields of any kind
+    # Nova Pro (Nova v1): greedy decoding for tool use and room for the JSON (AWS Nova tool
+    # troubleshooting); no reasoning/effort fields of any kind
     expect(stub, {"modelId": PRO, "toolConfig": TOOL_CONFIG,
-                  "inferenceConfig": {"maxTokens": 1024, "temperature": 0.5}})  # fmt: skip
+                  "inferenceConfig": {"maxTokens": 2048, "temperature": 0},
+                  "additionalModelRequestFields": {"inferenceConfig": {"topK": 1}}})  # fmt: skip
     bedrock.converse(MESSAGES, [], TOOL_CONFIG)
     stub.assert_no_pending_responses()
 
@@ -142,3 +144,9 @@ def test_nova_pro_thinking_text_never_breaks_the_json(client, model):  # T-08
     _, events = ask(client, "안녕")
     assert text_of(events).startswith("안녕, 영화 도우미 키노야")
     assert len(model.calls) == 1  # parsed as is: no repair turn
+
+
+def test_tool_schemas_use_only_nova_supported_top_level_fields():
+    for tool in TOOL_CONFIG["tools"]:
+        schema = tool["toolSpec"]["inputSchema"]["json"]
+        assert set(schema) <= {"type", "properties", "required"} and schema["type"] == "object"

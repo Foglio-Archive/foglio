@@ -64,6 +64,9 @@ class MovieInput(_Input):
 def _spec(name: str, description: str, model: type[BaseModel]) -> dict:
     schema = model.model_json_schema()
     schema.pop("title", None)
+    # Nova v1 tool schemas take only type/properties/required at the top level (AWS Nova tool
+    # troubleshooting); extra input is still refused by the server's own model (extra=forbid).
+    schema.pop("additionalProperties", None)
     for prop in schema.get("properties", {}).values():
         prop.pop("title", None)
     return {"toolSpec": {"name": name, "description": description, "inputSchema": {"json": schema}}}
