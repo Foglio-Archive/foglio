@@ -1,13 +1,21 @@
+"use client";
+
+import { useCatalog } from "@/lib/api/useCatalog";
+import { ErrorState, Skeleton } from "@/components/ui/States";
 import Image from "next/image";
 import Link from "next/link";
-import { CURATIONS, DISCOVER_GENRES } from "@/lib/api/mock/discover";
+import { CURATIONS, DISCOVER_GENRES } from "@/lib/design/collections";
 import { DiscoverShell } from "./DiscoverView";
 import styles from "./Discover.module.css";
 
 // 장식이 없는 장르는 홈의 장르 색으로 채우고 이름 띠를 유지한다.
 export function GenreIndex() {
+  const catalog = useCatalog();
+  const genres = catalog.genres.map((genre) => ({ ...DISCOVER_GENRES.find((item) => item.id === genre.id), ...genre }));
   return <DiscoverShell title="장르별 영화 탐색" subtitle="원하는 장르를 선택해 작품 목록을 탐색하세요.">
-    <ul className={styles.genres}>{DISCOVER_GENRES.map((genre) => <li key={genre.id}>
+    {catalog.loading && <Skeleton className="h-48" />}
+    {catalog.failed && <ErrorState message="장르를 불러오지 못했어요." onRetry={catalog.retry} />}
+    <ul className={styles.genres}>{genres.map((genre) => <li key={genre.id}>
       <Link href={`/discover/genres/${genre.id}`} className={styles.genreTile} style={genre.image ? undefined : { background: `linear-gradient(150deg, ${genre.donutColor}, var(--color-ink))` }}>
         {genre.image && <Image src={`/images/discover/${genre.image}`} alt="" fill sizes="(max-width: 1023px) 45vw, 218px" className={styles.artwork} />}
         <span className={styles.genreBand}>{genre.name}</span>

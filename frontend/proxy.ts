@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { GENRES } from "@/lib/design/genres";
 
-// 키노 큐레이션 테마 식별자. `lib/api/mock/discover.ts`의 CURATIONS와 같은 값이다.
+// 키노 큐레이션 테마 식별자. `lib/design/collections.ts`의 CURATIONS와 같은 값이다.
 const THEME_IDS = ["lingering", "space", "visual"];
 
 // 페이지 안에서 notFound()를 부르면 스트리밍이 이미 시작돼 첫 응답의 상태 코드가 200으로 남으므로,

@@ -1,4 +1,4 @@
-import type { SearchQuery, SearchSort } from "@/lib/api/mock/search";
+import type { SearchQuery, SearchSort } from "@/lib/api/movies";
 import { GENRES } from "@/lib/design/genres";
 import { PROVIDERS } from "@/lib/design/providers";
 import type { ProviderCode } from "@/lib/types/auth";
@@ -32,8 +32,8 @@ export function writeQuery(query: SearchQuery, keep: URLSearchParams, defaultSor
   if (query.scope === "my_ott" && query.providerCodes.length) params.set("provider_codes", query.providerCodes.join(","));
   if (query.sort !== defaultSort) params.set("sort", query.sort);
   if (query.page > 1) params.set("page", String(query.page));
-  // 확인용 mock 파라미터는 조건을 바꿔도 유지한다.
-  for (const key of ["mock_state", "mock_subs", "artist"]) {
+  // 홈의 기간 조건을 더보기에서도 유지한다.
+  for (const key of ["period"]) {
     const value = keep.get(key);
     if (value) params.set(key, value);
   }

@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import styles from "@/components/search/Search.module.css";
 
 // 검색과 더보기에서 같은 페이지 경계와 드롭다운 닫기 규칙을 사용한다.
-export function Pagination({ page, totalPages, onPage, classes = styles }: { page: number; totalPages: number; onPage: (page: number) => void; classes?: Record<string, string> }) {
+export function Pagination({ page, totalPages, hasNext, onPage, classes = styles }: { page: number; totalPages: number | null; hasNext: boolean; onPage: (page: number) => void; classes?: Record<string, string> }) {
+  if (totalPages === null) return <nav aria-label="페이지" className={classes.pagination}><button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>이전</button><span>{page}페이지</span><button type="button" disabled={!hasNext} onClick={() => onPage(page + 1)}>다음</button></nav>;
   if (totalPages < 1) return null;
   // 현재 페이지를 가운데에 두고 최대 5개 번호를 보여 준다.
   const start = Math.max(1, Math.min(page - 2, totalPages - 4));
@@ -15,7 +16,7 @@ export function Pagination({ page, totalPages, onPage, classes = styles }: { pag
       {pages.map((value) => (
         <button key={value} type="button" aria-current={value === page ? "page" : undefined} aria-label={`${value}페이지`} onClick={() => onPage(value)} disabled={value === page}>{value}</button>
       ))}
-      <button type="button" aria-label="다음 페이지" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>›</button>
+      <button type="button" aria-label="다음 페이지" disabled={!hasNext} onClick={() => onPage(page + 1)}>›</button>
     </nav>
   );
 }

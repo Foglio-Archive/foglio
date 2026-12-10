@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { SectionPage } from "@/lib/types/movie";
 import type { ReactNode } from "react";
 
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
@@ -6,6 +7,7 @@ import styles from "./Home.module.css";
 
 type Props = {
   id: string;
+  data?: SectionPage | null;
   eyebrow?: string;
   title: string;
   description?: string;
@@ -20,7 +22,12 @@ type Props = {
 };
 
 // 섹션 상태는 따로 유지하고 시안의 제목, 구분선, 본문 간격만 공통으로 맞춘다.
-export function SectionShell({ id, eyebrow, title, description, moreHref, actions, status, emptyMessage = "표시할 영화가 없어요.", emptyAction, onRetry, children, level = 2 }: Props) {
+export function SectionShell({ data, id, eyebrow, title, description, moreHref, actions, status, emptyMessage = "표시할 영화가 없어요.", emptyAction, onRetry, children, level = 2 }: Props) {
+  if (data?.state === "no_preferences" || data?.state === "no_subscriptions") {
+    status = "empty";
+    emptyMessage = data.state === "no_preferences" ? "선호 장르나 아티스트를 등록하면 추천 작품을 볼 수 있어요." : "필터에 사용할 구독 OTT를 등록해 주세요.";
+    emptyAction = <Link href="/mypage/settings">개인 설정하기</Link>;
+  }
   const headingId = `${id}-title`;
   const Heading = level === 1 ? "h1" : "h2";
   const variant = { popular: styles.popular, "my-ott": styles.ott, trending: styles.trending, genres: styles.genreSection, artists: styles.artistSection, curation: styles.curation }[id];
@@ -40,6 +47,7 @@ export function SectionShell({ id, eyebrow, title, description, moreHref, action
       </div>}
       {status === "error" && <ErrorState message="목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." onRetry={onRetry} />}
       {status === "empty" && <EmptyState message={emptyMessage} action={emptyAction} />}
+      {data?.truncated && <p role="status">조회 범위 제한: 일부 작품만 표시돼요.</p>}
       {status === "ready" && children}
     </section>
   );

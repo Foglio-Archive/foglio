@@ -9,8 +9,8 @@ import { MovieFilters } from "@/components/discover/MovieFilters";
 import { MovieCard } from "@/components/discover/MovieCard";
 import { Pagination } from "@/components/discover/CollectionControls";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
-import { mockSubscriptions, searchMovies, type SearchPage, type SearchQuery } from "@/lib/api/mock/search";
-import type { MockState } from "@/lib/api/mock/home";
+import { searchMovies, type SearchPage, type SearchQuery } from "@/lib/api/movies";
+import { useCatalog } from "@/lib/api/useCatalog";
 import styles from "./Search.module.css";
 
 export function SearchView() {
@@ -19,8 +19,8 @@ export function SearchView() {
   const params = useSearchParams();
   const query = readQuery(params);
   const queryKey = writeQuery(query, params);
-  const mockState = (params.get("mock_state") as MockState | null) ?? "normal";
-  const subscriptions = mockSubscriptions(params.get("mock_subs"));
+  const catalog = useCatalog();
+  const { subscriptions } = catalog;
   const [draft, setDraft] = useState(query.q);
   const [result, setResult] = useState<{ key: string; data?: SearchPage; failed?: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,9 +34,9 @@ export function SearchView() {
 
   useEffect(() => {
     let alive = true;
-    searchMovies(query, { mockState, subscriptions })
-      .then((data) => alive && setResult({ key: queryKey, data }))
-      .catch(() => alive && setResult({ key: queryKey, failed: true }));
+    searchMovies(query)
+      .then((data) => alive && setResult({ key: `${queryKey}:${attempt}`, data }))
+      .catch(() => alive && setResult({ key: `${queryKey}:${attempt}`, failed: true }));
     return () => {
       alive = false;
     };
@@ -56,7 +56,7 @@ export function SearchView() {
     update({ q: draft });
   };
 
-  const current = result?.key === queryKey ? result : null;
+  const current = result?.key === `${queryKey}:${attempt}` ? result : null;
   const data = current?.data;
 
   return (
@@ -72,28 +72,30 @@ export function SearchView() {
         <button type="submit" className={styles.searchButton}>검색</button>
       </form>
 
-      <MovieFilters query={query} update={update} subscriptions={subscriptions} />
+      <MovieFilters genres={catalog.genres} providers={catalog.providers} query={query} update={update} subscriptions={subscriptions} />
 
-      {!current ? (
+      {catalog.failed && <ErrorState message="필터 정보를 불러오지 못했어요." onRetry={catalog.retry} />}
+      {data?.truncated && <p role="status">조회 범위 제한: 일부 작품만 표시돼요.</p>}
+      {!current || (query.scope === "my_ott" && catalog.loading) ? (
         <div role="status" aria-label="영화 목록 불러오는 중" className={styles.grid}>
           {Array.from({ length: 10 }, (_, index) => <Skeleton key={index} className={styles.skeleton} />)}
         </div>
       ) : current.failed ? (
         <ErrorState message="영화 목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." onRetry={() => setAttempt((value) => value + 1)} />
-      ) : data?.state === "no_subscriptions" ? (
+      ) : query.scope === "my_ott" && !catalog.failed && subscriptions.length === 0 ? (
         <EmptyState message="등록한 구독 OTT가 없어요. 개인 설정에서 구독 중인 OTT를 고르면 내 OTT로 탐색할 수 있어요." action={<Link href="/mypage/settings" className={styles.link}>구독 OTT 설정하기</Link>} />
       ) : data && data.items.length === 0 ? (
         <>
-          <p className={styles.count}>검색 결과 0편</p>
+          <p className={styles.count}>{data.total === 0 ? "검색 결과 0편" : "이 페이지에 표시할 영화가 없어요."}</p>
           <EmptyState message={query.q ? `"${query.q}"에 맞는 영화가 없어요. 검색어나 필터를 바꿔 보세요.` : "조건에 맞는 영화가 없어요. 필터를 바꿔 보세요."} />
         </>
       ) : data ? (
         <>
-          <p className={styles.count}>{query.q || query.genreIds.length || query.scope === "my_ott" ? "검색 결과" : "인기 영화"} {data.total.toLocaleString("ko-KR")}편</p>
+          <p className={styles.count}>{query.q || query.genreIds.length || query.scope === "my_ott" ? "검색 결과" : "인기 영화"} {data.total === null ? "" : `${data.total.toLocaleString("ko-KR")}편`}</p>
           <ul className={styles.grid}>
             {data.items.map((movie) => <li key={movie.id}><MovieCard movie={movie} /></li>)}
           </ul>
-          <Pagination page={data.page} totalPages={data.total_pages} onPage={(page) => update({ page }, true)} />
+          <Pagination page={data.page} totalPages={data.total_pages} hasNext={data.has_next} onPage={(page) => update({ page }, true)} />
         </>
       ) : null}
     </div>

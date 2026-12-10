@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { CURATIONS } from "@/lib/api/mock/discover";
+import { CURATIONS } from "@/lib/design/collections";
 import { DiscoverView } from "@/components/discover/DiscoverView";
 
 // 홈에서 사용하는 세 테마 식별자만 상세 화면에 연결한다.

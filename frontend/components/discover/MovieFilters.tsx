@@ -5,23 +5,22 @@ import type { ReactNode } from "react";
 import { Dropdown } from "./CollectionControls";
 import { SORTS } from "./collectionQuery";
 import baseStyles from "@/components/search/Search.module.css";
-import { GENRES } from "@/lib/design/genres";
-import { PROVIDERS } from "@/lib/design/providers";
-import type { SearchQuery, SearchSort } from "@/lib/api/mock/search";
+import type { Genre, Provider } from "@/lib/api/catalog";
+import type { SearchQuery, SearchSort } from "@/lib/api/movies";
 import type { ProviderCode } from "@/lib/types/auth";
 
 // 장르와 구독 선택 규칙은 검색과 더보기에서 공유하고 시안에 따른 순서와 크기만 주입한다.
-export function MovieFilters({ query, update, subscriptions, classes = baseStyles, sorts = SORTS, showProviderFilter = true, extra }: {
+export function MovieFilters({ query, update, subscriptions, classes = baseStyles, sorts = SORTS, showProviderFilter = true, genres, providers, extra }: {
   query: SearchQuery; update: (patch: Partial<SearchQuery>) => void; subscriptions: ProviderCode[];
-  classes?: Record<string, string>; sorts?: { value: SearchSort; label: string }[]; showProviderFilter?: boolean; extra?: ReactNode;
+  genres: Genre[]; providers: Provider[]; classes?: Record<string, string>; sorts?: { value: SearchSort; label: string }[]; showProviderFilter?: boolean; extra?: ReactNode;
 }) {
   const styles = classes;
   const providerFilter = (<Dropdown classes={styles} label={query.providerCodes.length ? `OTT ${query.providerCodes.length}` : "OTT"} active={query.providerCodes.length > 0} disabled={query.scope !== "my_ott" || subscriptions.length === 0} disabledHint="내 OTT를 고르면 구독 중인 OTT로 좁힐 수 있어요">
           <fieldset className={styles.options}>
             <legend className="sr-only">구독 OTT 선택</legend>
-            {PROVIDERS.filter((provider) => subscriptions.includes(provider.code)).map((provider) => (
+            {providers.filter((provider) => provider.available_for_filter && subscriptions.some((code) => code === provider.code)).map((provider) => (
               <label key={provider.code} className={styles.option}>
-                <input type="checkbox" checked={query.providerCodes.includes(provider.code)} onChange={() => update({ providerCodes: toggle(query.providerCodes, provider.code) })} />
+                <input type="checkbox" checked={query.providerCodes.some((code) => code === provider.code)} onChange={() => update({ providerCodes: toggle(query.providerCodes, provider.code as ProviderCode) })} />
                 <Image src={`/ott/${provider.code}.png`} alt="" width={24} height={24} className="h-6 w-6 object-contain" />{provider.name}
               </label>
             ))}
@@ -34,7 +33,7 @@ export function MovieFilters({ query, update, subscriptions, classes = baseStyle
         <Dropdown classes={styles} label={query.genreIds.length ? `장르 ${query.genreIds.length}` : "장르"} active={query.genreIds.length > 0}>
           <fieldset className={styles.options}>
             <legend className="sr-only">장르 선택</legend>
-            {GENRES.map((genre) => (
+            {genres.map((genre) => (
               <label key={genre.id} className={styles.option}>
                 <input type="checkbox" checked={query.genreIds.includes(genre.id)} onChange={() => update({ genreIds: toggle(query.genreIds, genre.id) })} />
                 {genre.name}

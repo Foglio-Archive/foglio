@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
-import { ARTISTS, CURATIONS, DISCOVER_GENRES, getDiscoverMovies, SECTIONS, type DiscoverCollection, type DiscoverPage } from "@/lib/api/mock/discover";
-import type { MockState } from "@/lib/api/mock/home";
-import { mockSubscriptions, type SearchQuery } from "@/lib/api/mock/search";
+import { CURATIONS, DISCOVER_GENRES, SECTIONS, type DiscoverCollection, type DiscoverPage } from "@/lib/design/collections";
+import { getDiscoverMovies } from "@/lib/api/discover";
+import { useCatalog } from "@/lib/api/useCatalog";
+import type { SearchQuery } from "@/lib/api/movies";
 import type { SectionItem } from "@/lib/types/movie";
-import { Dropdown, Pagination } from "./CollectionControls";
+import { Pagination } from "./CollectionControls";
 import { readQuery, SORTS, writeQuery } from "./collectionQuery";
 import { MovieCard } from "./MovieCard";
 import { MovieFilters } from "./MovieFilters";
@@ -50,9 +51,8 @@ export function DiscoverView({ collection }: { collection: DiscoverCollection })
   const defaultSort = section?.sort ?? "popular";
   const query = readQuery(params, defaultSort);
   const queryKey = `${pathname}${writeQuery(query, params, defaultSort)}`;
-  const subscriptions = mockSubscriptions(params.get("mock_subs"));
-  const artistId = params.get("artist") ?? "";
-  const mockState = (params.get("mock_state") ?? "normal") as MockState;
+  const catalog = useCatalog();
+  const { subscriptions } = catalog;
   const [result, setResult] = useState<{ key: string; data?: DiscoverPage; failed?: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const current = result?.key === `${queryKey}:${attempt}` ? result : null;
@@ -61,7 +61,7 @@ export function DiscoverView({ collection }: { collection: DiscoverCollection })
   useEffect(() => {
     let alive = true;
     const key = `${queryKey}:${attempt}`;
-    getDiscoverMovies(collection, query, { mockState, subscriptions, artistId })
+    getDiscoverMovies(collection, query, params)
       .then((data) => alive && setResult({ key, data }))
       .catch(() => alive && setResult({ key, failed: true }));
     return () => { alive = false; };
@@ -76,25 +76,19 @@ export function DiscoverView({ collection }: { collection: DiscoverCollection })
     router.push(`${pathname}${writeQuery(next, params, defaultSort)}`, { scroll: keepPage });
   };
   const sorts = SORTS.map((sort) => ({ ...sort, label: sort.value === "popular" && !genre ? "추천순" : sort.value === "release_asc" && "section" in collection && collection.section === "upcoming" ? "개봉일순" : sort.label }));
-  const isArtists = "section" in collection && collection.section === "artists";
   const data = current?.data;
   return <DiscoverShell title={title} subtitle={subtitle} backHref={theme ? "/discover/curation" : genre ? "/discover/genres" : "/"} backLabel={theme ? "키노의 영화 큐레이션" : genre ? "장르별 영화 탐색" : "홈"}>
-    <MovieFilters query={query} update={update} subscriptions={subscriptions} classes={classes} sorts={sorts} showProviderFilter={false} extra={isArtists ? <Dropdown label={ARTISTS.find((artist) => artist.id === artistId)?.name ?? "아티스트"} active={Boolean(artistId)} classes={classes}>
-      <div role="radiogroup" aria-label="아티스트 선택" className={styles.artistOptions}>
-        {[{ id: "", name: "전체 아티스트" }, ...ARTISTS].map((artist) => <label key={artist.id} className={shared.option}><input type="radio" name="artist" checked={artist.id === artistId} onChange={() => {
-          const keep = new URLSearchParams(params);
-          if (artist.id) keep.set("artist", artist.id); else keep.delete("artist");
-          router.push(`${pathname}${writeQuery({ ...query, page: 1 }, keep, defaultSort)}`, { scroll: false });
-        }} />{artist.name}</label>)}
-      </div>
-    </Dropdown> : undefined} />
+    <fieldset disabled={!genre} className="contents" title={genre ? undefined : "홈 섹션은 서버에서 정한 조건과 순서로 표시돼요."}><MovieFilters genres={catalog.genres} providers={catalog.providers} query={query} update={update} subscriptions={subscriptions} classes={classes} sorts={sorts} showProviderFilter={false} /></fieldset>
+    {genre && catalog.failed && <ErrorState message="필터 정보를 불러오지 못했어요." onRetry={catalog.retry} />}
+    {data?.truncated && <p role="status">조회 범위 제한: 일부 작품만 표시돼요.</p>}
     {!current ? <div role="status" aria-label="영화 목록 불러오는 중" className={styles.grid}>{Array.from({ length: 10 }, (_, index) => <Skeleton key={index} className={styles.skeleton} />)}</div>
       : current.failed ? <ErrorState message="영화 목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." onRetry={() => setAttempt((value) => value + 1)} />
-      : data?.state === "no_subscriptions" ? <EmptyState message="등록한 구독 OTT가 없어요. 구독 중인 OTT를 설정해 주세요." action={<Link href="/mypage/settings" className={shared.link}>구독 OTT 설정하기</Link>} />
+      : data?.state === "no_preferences" ? <EmptyState message="선호 장르나 아티스트를 등록하면 추천 작품을 볼 수 있어요." action={<Link href="/mypage/settings" className={shared.link}>취향 설정하기</Link>} />
+      : data?.state === "no_subscriptions" || (genre && query.scope === "my_ott" && !catalog.loading && !catalog.failed && !subscriptions.length) ? <EmptyState message="등록한 구독 OTT가 없어요. 구독 중인 OTT를 설정해 주세요." action={<Link href="/mypage/settings" className={shared.link}>구독 OTT 설정하기</Link>} />
       : data ? <>
-        <p className={styles.count}>{section?.count ?? (theme ? "추천 작품" : "전체 작품")} {data.total.toLocaleString("ko-KR")}편</p>
+        <p className={styles.count}>{section?.count ?? (theme ? "추천 작품" : "전체 작품")} {data.total === null ? "" : `${data.total.toLocaleString("ko-KR")}편`}</p>
         {data.items.length ? <ul className={styles.grid}>{data.items.map((movie) => <li key={movie.id}><MovieCard movie={movie} classes={classes} meta={movieMeta(movie, collection)} /></li>)}</ul> : <EmptyState message="조건에 맞는 영화가 없어요. 필터를 바꿔 보세요." />}
-        <Pagination page={data.page} totalPages={data.total_pages} onPage={(page) => update({ page }, true)} classes={classes} />
+        <Pagination page={data.page} totalPages={data.total_pages} hasNext={data.has_next} onPage={(page) => update({ page }, true)} classes={classes} />
       </> : null}
   </DiscoverShell>;
 }
