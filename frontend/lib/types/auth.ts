@@ -10,7 +10,7 @@ export type ProviderCode =
   | "prime_video";
 
 export type User = {
-  id: number;
+  id: string; // UUID 문자열(노션 03 1장, UPD-001)
   email: string;
   nickname: string;
   avatar_id: number;

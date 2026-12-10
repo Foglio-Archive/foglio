@@ -14,8 +14,9 @@ import {
   validatePassword,
   validatePasswordConfirm,
 } from "@/lib/auth/validation";
+import { register, sendOtp, verifyOtp } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
-import { register, sendOtp, verifyOtp } from "@/lib/api/mock/auth";
+import { useCooldown } from "@/lib/auth/useCooldown";
 import styles from "./AuthScreens.module.css";
 
 type Field = "email" | "otp" | "nickname" | "password" | "passwordConfirm" | "form";
@@ -27,8 +28,27 @@ type Challenge = { id: string; email: string; expiresAt: number; resendAt: numbe
 const OTP_ERROR: Record<number, string> = {
   410: "인증번호가 만료됐어요. 인증번호를 다시 요청해 주세요.",
   422: "인증번호가 맞지 않아요.",
-  429: "확인 횟수를 넘었어요. 인증번호를 다시 요청해 주세요.",
+  429: "확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.",
 };
+
+const RETRY_LATER = "잠시 연결이 원활하지 않아요. 입력한 내용은 그대로 두었으니 잠시 뒤 다시 시도해 주세요.";
+
+// 서버 VALIDATION_ERROR의 fields 키(snake_case)를 화면 필드로 옮긴다.
+const SERVER_FIELD: Record<string, Field> = {
+  email: "email",
+  nickname: "nickname",
+  password: "password",
+  password_confirm: "passwordConfirm",
+};
+
+function fieldErrors(error: ApiError): Errors {
+  const mapped: Errors = {};
+  for (const [key, message] of Object.entries(error.fields)) {
+    const field = SERVER_FIELD[key];
+    if (field) mapped[field] = message;
+  }
+  return Object.keys(mapped).length > 0 ? mapped : { form: "입력한 내용을 확인해 주세요." };
+}
 
 function formatSeconds(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -49,6 +69,15 @@ export function RegisterForm() {
   const [now, setNow] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState<"send" | "verify" | "submit" | null>(null);
+  // 429 Retry-After 동안 발송, 확인 버튼을 각각 잠근다.
+  const sendCooldown = useCooldown();
+  const verifyCooldown = useCooldown();
+
+  // 만료되거나 쓸 수 없게 된 인증은 코드와 proof를 지우고 새로 받게 한다.
+  function resetVerification() {
+    setProof(null);
+    setOtp("");
+  }
 
   // 인증 대기 중에만 1초마다 시계를 갱신해 남은 시간과 재전송 가능 여부를 다시 그린다.
   useEffect(() => {
@@ -88,8 +117,16 @@ export function RegisterForm() {
       });
       setNow(sentAt);
       setOtp("");
-    } catch {
-      setErrors((prev) => ({ ...prev, email: "인증번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요." }));
+    } catch (error) {
+      // 발송 실패는 성공 상태로 넘기지 않는다(UPD-001 2장). 429는 Retry-After 동안 버튼을 잠근다.
+      let message = "인증번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+      if (error instanceof ApiError && error.status === 429) {
+        sendCooldown.start(error.retryAfter);
+        message = "인증번호 요청이 너무 많아요. 잠시 뒤 다시 요청해 주세요.";
+      } else if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
+        message = error.fields.email ?? "이메일 형식을 확인해 주세요.";
+      }
+      setErrors((prev) => ({ ...prev, email: message }));
     } finally {
       setBusy(null);
     }
@@ -107,7 +144,10 @@ export function RegisterForm() {
       setProof(result.email_proof);
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
-      setErrors((prev) => ({ ...prev, otp: OTP_ERROR[status] ?? "인증번호를 확인하지 못했어요." }));
+      if (status === 410) resetVerification();
+      if (error instanceof ApiError && status === 429) verifyCooldown.start(error.retryAfter);
+      const fallback = status === 503 || status === 0 ? RETRY_LATER : "인증번호를 확인하지 못했어요.";
+      setErrors((prev) => ({ ...prev, otp: OTP_ERROR[status] ?? fallback }));
     } finally {
       setBusy(null);
     }
@@ -137,8 +177,18 @@ export function RegisterForm() {
       // 가입하면 바로 로그인된 상태가 되고, 초기 설정(WF-03)으로 이어진다.
       router.push("/onboarding");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      // 실패해도 입력값은 지우지 않는다. proof 문제(410, OTP_INVALID)만 인증을 다시 받게 한다.
+      if (!(error instanceof ApiError)) {
+        setErrors({ form: RETRY_LATER });
+      } else if (error.code === "EMAIL_IN_USE") {
         setErrors({ email: "이미 가입된 이메일이에요." });
+      } else if (error.status === 410 || error.code === "OTP_INVALID") {
+        resetVerification();
+        setErrors({ otp: "이메일 인증이 만료됐어요. 인증번호를 다시 요청해 주세요." });
+      } else if (error.code === "VALIDATION_ERROR") {
+        setErrors(fieldErrors(error));
+      } else if (error.status === 503 || error.status === 0) {
+        setErrors({ form: RETRY_LATER });
       } else {
         setErrors({ form: "가입하지 못했어요. 입력한 내용을 확인한 뒤 다시 시도해 주세요." });
       }
@@ -148,7 +198,10 @@ export function RegisterForm() {
     }
   }
 
-  const sendLabel = busy === "send" ? "보내는 중..." : !challenge ? "인증 요청" : resendWait > 0 ? `재전송 ${resendWait}초` : "재전송";
+  // 서버 재전송 대기(60초)와 429 Retry-After 중 더 긴 쪽을 보여 준다.
+  const sendWait = Math.max(resendWait, sendCooldown.remaining);
+  const sendLabel =
+    busy === "send" ? "보내는 중..." : sendWait > 0 ? `재전송 ${sendWait}초` : !challenge ? "인증 요청" : "재전송";
 
   return (
     <form noValidate onSubmit={onSubmit} className={styles.form} aria-busy={busy !== null}>
@@ -164,7 +217,7 @@ export function RegisterForm() {
           <button
             type="button"
             onClick={onSendOtp}
-            disabled={busy !== null || Boolean(proof) || resendWait > 0}
+            disabled={busy !== null || Boolean(proof) || sendWait > 0}
             className="shrink-0 text-sm font-bold text-accent disabled:cursor-not-allowed disabled:text-ink-muted"
           >
             {proof ? "인증 완료" : sendLabel}
@@ -194,7 +247,7 @@ export function RegisterForm() {
               <button
                 type="button"
                 onClick={onVerifyOtp}
-                disabled={busy !== null}
+                disabled={busy !== null || verifyCooldown.remaining > 0}
                 className="shrink-0 text-sm font-bold text-accent disabled:cursor-not-allowed disabled:text-ink-muted"
               >
                 {busy === "verify" ? "확인 중..." : "확인"}
