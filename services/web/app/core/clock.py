@@ -24,6 +24,10 @@ def to_api(db_value: str) -> str:
     return db_value[:19] + "Z"
 
 
+def kst_date(dt: datetime) -> str:
+    """KST calendar date (YYYY-MM-DD) of an instant, the unit for release dates (03 §1)."""
+    return dt.astimezone(KST).date().isoformat()
+
+
 def kst_today() -> str:
-    """Today's KST calendar date (YYYY-MM-DD), the unit for release dates (03 §1)."""
-    return now().astimezone(KST).date().isoformat()
+    return kst_date(now())

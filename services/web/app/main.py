@@ -10,6 +10,7 @@ from app.api.home import router as home_router
 from app.api.me import router as me_router
 from app.api.movies import router as movies_router
 from app.api.people import router as people_router
+from app.api.records import router as records_router
 from app.clients.tmdb import tmdb
 from app.core import errors
 
@@ -31,5 +32,6 @@ for router in (
     movies_router,
     people_router,
     home_router,
+    records_router,
 ):
     app.include_router(router, prefix="/api")
