@@ -175,3 +175,21 @@ def test_proposed_settings_select_clients():
     assert auth.http.header == ai.http.header == "X-Alternate"
     assert auth.http.token == "web"
     assert ai.http.token == "ai"
+
+
+def test_ai_rejected_generation_is_retriable(transport):
+    # AI가 자체 검증에 실패한 생성 결과(502)는 장애가 아니라 재생성 대상이다(FGL-10-B).
+    transport[0]["status"] = 502
+    transport[0]["body"] = {"error": {"code": "UPSTREAM_ERROR"}}
+    ai = AiGenerateClient(InternalHttp("http://ai:8000", "X-Test", "secret", ai=True))
+    with pytest.raises(ValueError):
+        asyncio.run(ai.generate(FakeFacts().data))
+    assert len(transport[1]) == 1
+
+
+def test_web_bad_gateway_stays_unavailable(transport):
+    # Web 사실 조회의 502는 기존처럼 일시 장애(503)로 유지한다.
+    transport[0]["status"] = 502
+    with pytest.raises(ApiError) as error:
+        asyncio.run(web().request("GET", "/internal/quiz/facts"))
+    assert (error.value.status, error.value.code) == (503, "UPSTREAM_UNAVAILABLE")
