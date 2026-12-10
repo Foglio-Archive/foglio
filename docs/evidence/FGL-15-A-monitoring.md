@@ -87,7 +87,7 @@ Grafana 하위 차트는 `values.schema.json`이 있어 기본값 위에 우리 
 grafana schema OK
 ```
 
-템플릿 확인: `prometheusSpec.storageSpec`, `prometheusSpec.podMetadata`가 `templates/prometheus/prometheus.yaml`에서 그대로 `storage`, `podMetadata`로 들어가고, `admin.existingSecret`은 Grafana `_pod.tpl`에서 Secret 이름으로 쓰인다. Service 이름은 helper 규칙상 `kube-prometheus-stack-grafana`, `kube-prometheus-stack-prometheus`다.
+템플릿 확인: `prometheusSpec.storageSpec`, `prometheusSpec.podMetadata`가 `templates/prometheus/prometheus.yaml`에서 그대로 `storage`, `podMetadata`로 들어가고 `admin.existingSecret`은 Grafana `_pod.tpl`에서 Secret 이름으로 쓰인다. Service 이름은 helper 규칙상 `kube-prometheus-stack-grafana`, `kube-prometheus-stack-prometheus`다.
 
 ### 3-3. 대시보드와 ConfigMap
 

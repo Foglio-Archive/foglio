@@ -1,6 +1,6 @@
 # Foglio 모니터링 (Prometheus + Grafana)
 
-MISSION 07 설치 파일이다. `kube-prometheus-stack` Helm 차트로 Prometheus와 Grafana를 `monitoring` namespace에 설치하고, Grafana는 `kubectl port-forward`로만 연다. 외부에 공개하는 Ingress나 LoadBalancer Service는 만들지 않는다.
+MISSION 07 설치 파일이다. `kube-prometheus-stack` Helm 차트로 Prometheus와 Grafana를 `monitoring` namespace에 설치하고 Grafana는 `kubectl port-forward`로만 연다. 외부에 공개하는 Ingress나 LoadBalancer Service는 만들지 않는다.
 
 ## 1. 구성 파일
 
@@ -61,7 +61,7 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 
 - 각자 자기 kubeconfig로 port-forward를 직접 실행해 접속한다 (EKS access entry가 있어야 한다).
 - 관리자가 Grafana `Administration > Users and access > Users`에서 상대방 계정(Viewer 이상)을 만들어 두면 누가 조회했는지 구분된다. 계정 비밀번호도 저장소에 남기지 않는다.
-- 각자 같은 대시보드 화면을 캡처하고, 캡처에 시각과 네임스페이스 선택값이 보이게 한다.
+- 각자 같은 대시보드 화면을 캡처하고 캡처에 시각과 네임스페이스 선택값이 보이게 한다.
 
 ## 4. 패널 설명과 읽는 법
 
@@ -81,7 +81,7 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 
 ## 5. 전후 비교 테스트
 
-같은 시간 범위(예: `Last 30 minutes`)와 같은 네임스페이스로 "전" 캡처를 먼저 남기고, 아래 중 하나 이상을 한 뒤 1~3분 기다려 "후" 캡처를 남긴다. 캡처마다 실행한 시각을 적는다.
+같은 시간 범위(예: `Last 30 minutes`)와 같은 네임스페이스로 "전" 캡처를 먼저 남기고 아래 중 하나 이상을 한 뒤 1~3분 기다려 "후" 캡처를 남긴다. 캡처마다 실행한 시각을 적는다.
 
 ### 5-1. 복제본 변경 (Deployment Replica 패널)
 
@@ -132,7 +132,7 @@ kubectl -n foglio get svc
 kubectl -n foglio run loadgen --rm -it --restart=Never --image=busybox:1.36 -- sh -c 'while true; do wget -q -O /dev/null http://frontend:3000/; done'
 ```
 
-기대: 3번 패널의 대상 파드 CPU와 7-1 request 대비 비율이 오르고, 부하를 멈추면 내려온다. limit 대비 100%에 붙으면 CPU limit이 작다는 신호다.
+기대: 3번 패널의 대상 파드 CPU와 7-1 request 대비 비율이 오르고 부하를 멈추면 내려온다. limit 대비 100%에 붙으면 CPU limit이 작다는 신호다.
 
 ### 5-4. 해석 기록 양식
 
@@ -148,7 +148,7 @@ kubectl -n foglio run loadgen --rm -it --restart=Never --image=busybox:1.36 -- s
 
 ### 6-1. gp3 PVC로 바꾸기 (선택)
 
-이력을 파드 재시작 뒤에도 남겨야 할 때만 쓴다. EKS Auto Mode는 기본 StorageClass를 만들지 않으므로 `ebs.csi.eks.amazonaws.com` provisioner를 쓰는 gp3 StorageClass가 클러스터에 있어야 한다 (`kubectl get storageclass`로 이름 확인). `values.yaml`의 `prometheus.prometheusSpec.storageSpec`을 아래처럼 바꾸고 `install.sh`를 다시 실행한다. EBS 볼륨 비용이 생기고, 제거할 때 PVC를 따로 지워야 한다.
+이력을 파드 재시작 뒤에도 남겨야 할 때만 쓴다. EKS Auto Mode는 기본 StorageClass를 만들지 않으므로 `ebs.csi.eks.amazonaws.com` provisioner를 쓰는 gp3 StorageClass가 클러스터에 있어야 한다 (`kubectl get storageclass`로 이름 확인). `values.yaml`의 `prometheus.prometheusSpec.storageSpec`을 아래처럼 바꾸고 `install.sh`를 다시 실행한다. EBS 볼륨 비용이 생기고 제거할 때 PVC를 따로 지워야 한다.
 
 ```yaml
 storageSpec:
@@ -172,4 +172,4 @@ Prometheus Operator CRD는 남긴다. 함께 지우려면 `DELETE_CRDS=1 ./deplo
 ## 8. 확인할 점
 
 - EKS Auto Mode 노드에서 node-exporter DaemonSet(hostNetwork, 9100 포트)이 정상 기동하는지는 실제 클러스터에서 확인해야 한다. 1, 2번 패널이 비면 `kubectl -n monitoring get ds`와 Prometheus targets부터 본다.
-- 이후 Argo CD Monitoring Application으로 옮길 때는 이 차트 버전과 `values.yaml`, `kustomization.yaml` 경로를 그대로 소스로 쓰고, Helm 직접 설치본은 먼저 제거해 소유자가 둘이 되지 않게 한다.
+- 이후 Argo CD Monitoring Application으로 옮길 때는 이 차트 버전과 `values.yaml`, `kustomization.yaml` 경로를 그대로 소스로 쓰고 Helm 직접 설치본은 먼저 제거해 소유자가 둘이 되지 않게 한다.
