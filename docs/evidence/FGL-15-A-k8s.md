@@ -84,7 +84,7 @@ docker build --platform linux/amd64 \
 
 경로 변경은 없으며 `/internal` 및 `/metrics` 전용 규칙을 만들지 않았다. 도메인과 인증서가 없어 HTTP 80만 지정하고 `certificateARNs`, TLS 및 HTTPS 리스너는 설정하지 않았다.
 
-AWS 공식 IngressClassParams 참조에서 `targetType: ip`, `inboundCIDRs`를 지원함을 확인했다. `inboundCIDRs`는 Ingress의 `alb.ingress.kubernetes.io/inbound-cidrs`보다 우선한다. 이 구현은 클래스 필드를 사용하며 Ingress annotation 방식의 Auto Mode 지원 여부는 미확인으로 남긴다. `REPLACE_TEAM_CIDRS` 한 항목을 두 팀 공인 IP의 `/32` 항목 두 개로 교체해야 한다. 자리표시자는 유효한 CIDR이 아니므로 그대로 배포하면 안 된다.
+AWS 공식 IngressClassParams 참조에서 `targetType: ip`, `inboundCIDRs`를 지원함을 확인했다. `inboundCIDRs`는 Ingress의 `alb.ingress.kubernetes.io/inbound-cidrs`보다 우선한다. 이 구현은 클래스 필드를 사용하며 Ingress annotation 방식의 Auto Mode 지원 여부는 미확인으로 남긴다. 2026-12-11 기준 A의 `/32`를 넣었고 B 항목 `REPLACE_B_CIDR`만 남았다. 자리표시자는 유효한 CIDR이 아니므로 그대로 배포하면 안 된다.
 
 서비스별 `alb.ingress.kubernetes.io/healthcheck-path`에 Frontend `/health/ready`, Game `/api/health/ready`를 지정했다. [AWS ALB 안내](https://docs.aws.amazon.com/eks/latest/userguide/auto-configure-alb.html)와 관련 예제를 확인했지만 Auto Mode의 Service별 해당 annotation 적용은 공식 문서에서 확정하지 못했으므로 미확인이다. 실제 target group에 경로가 반영되는지 배포 담당자가 확인해야 한다. 단일 Ingress 전체에 동일 healthcheck 경로를 설정하면 Frontend와 FastAPI 경로 차이를 표현할 수 없으므로 추가하지 않았다.
 
@@ -158,7 +158,7 @@ for name, port, uid, prefix, strategy in [("frontend", 3000, 1000, "", "RollingU
     assert service["spec"] == {"type": "ClusterIP", "selector": deploy["selector"]["matchLabels"], "ports": [{"name": "http", "port": port, "targetPort": "http", "protocol": "TCP"}]}
 params = objects["IngressClassParams", "foglio-alb"]
 assert params["apiVersion"] == "eks.amazonaws.com/v1"
-assert params["spec"] == {"scheme": "internet-facing", "ipAddressType": "ipv4", "targetType": "ip", "inboundCIDRs": ["REPLACE_TEAM_CIDRS"], "loadBalancerAttributes": [{"key": "idle_timeout.timeout_seconds", "value": "120"}]}
+assert params["spec"] == {"scheme": "internet-facing", "ipAddressType": "ipv4", "targetType": "ip", "inboundCIDRs": ["116.44.51.227/32", "REPLACE_B_CIDR"], "loadBalancerAttributes": [{"key": "idle_timeout.timeout_seconds", "value": "120"}]}
 assert objects["IngressClass", "foglio-alb"]["spec"] == {"controller": "eks.amazonaws.com/alb", "parameters": {"apiGroup": "eks.amazonaws.com", "kind": "IngressClassParams", "name": "foglio-alb", "scope": "Cluster"}}
 ingress = objects["Ingress", "foglio"]
 assert ingress["spec"]["ingressClassName"] == "foglio-alb"
@@ -196,7 +196,7 @@ exit code: 0
 - 2026-12-11 기준 배포 계약은 PR #41의 AppProject `foglio`와 RBAC를 따른다. A의 EKS 접근 정책은 `AmazonEKSViewPolicy`이며 A에게 리소스 apply나 Secret 조회 및 변경 권한은 없다. 모든 배포는 AppProject `foglio` 소속 Application을 통해 진행한다.
 - A는 Frontend와 Game의 Application을 저장소에 선언한다. B가 Application을 등록하고 diff를 검토한 뒤 최초 Sync를 수행한다. 이때 `CreateNamespace=true`로 준비하는 `Namespace`와 Frontend Application이 소유하는 `IngressClass`, `IngressClassParams`도 함께 확인한다. `deploy/k8s/base/namespace.yaml`과 루트 Kustomization의 참조는 유지한다.
 - A의 Argo CD 권한은 `foglio/foglio-frontend`, `foglio/foglio-game`, `foglio/foglio-monitoring` Application의 조회, 수동 Sync, 로그 조회와 프로젝트 `foglio` 조회로 제한된다. 이후 이미지 변경은 `eks-v2 -> eks-v3`처럼 새 태그에 대응하는 digest를 Deployment에 반영하고 PR 병합 후 `main`에서 수동 Sync한다. 자동 Sync는 설정하지 않으며 수동 Sync 결과를 강사 미션 증적으로 남긴다.
-- 두 팀 공인 IP와 접근 허용 범위를 확정하고 `REPLACE_TEAM_CIDRS`를 두 CIDR 항목으로 교체해야 한다. IP 값은 저장소에 커밋하지 않고 팀 노션으로만 주고받으며, 적용 직전에 로컬 사본에서 교체한다.
+- ALB 허용 IP는 2026-12-11 팀 합의로 Git에 둔다. Argo CD가 `main`을 그대로 읽기 때문에 자리표시자가 남으면 Sync가 실패하고, 저장소는 비공개다. A의 /32는 넣었고 B는 `REPLACE_B_CIDR`를 자기 /32로 바꿔야 한다. 접속 장소가 바뀌면 같은 파일을 PR로 고친 뒤 Sync한다.
 - Service별 ALB healthcheck annotation의 Auto Mode 적용과 CRD 스키마는 미확인이다. 공식 참조와 배포 대상의 지원 버전을 대조해야 한다.
 - ConfigMap과 Secret의 이름, 키, Game/Web/AI 토큰 및 헤더 일치를 B가 확인해야 한다.
 - HTTP로 발급된 ALB 주소에서 로그인 쿠키가 동작하는지 별도 확인이 필요하다. 이번 작업에서는 Web의 쿠키 정책이나 공개 URL 값을 변경하지 않았다.

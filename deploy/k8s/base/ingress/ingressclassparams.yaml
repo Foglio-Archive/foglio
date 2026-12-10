@@ -9,8 +9,10 @@ spec:
   scheme: internet-facing
   ipAddressType: ipv4
   targetType: ip
+  # 팀 합의(2026-12-11): 비공개 저장소라 Argo CD가 main에서 읽도록 /32를 직접 둔다.
   inboundCIDRs:
-  - REPLACE_TEAM_CIDRS
+  - 116.44.51.227/32 # A
+  - REPLACE_B_CIDR # B가 자기 /32로 교체
   loadBalancerAttributes:
   - key: idle_timeout.timeout_seconds
     value: '120'
