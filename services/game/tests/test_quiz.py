@@ -60,9 +60,11 @@ class FakeFacts:
                     "fact_id": f"fact-{i}",
                     "movie_id": 1000 + i,
                     "movie_title": f"검증 영화 {i}",
+                    "release_year": 2014,
                     "title_clue": "우주 탐사 중 웜홀을 통과하는 작품"
                     if category == "title"
                     else None,
+                    "credit_clue": "검증 감독 연출" if category == "release_year" else None,
                     "genre_ids": [28, 878],
                     "category": category,
                     "correct_candidate_id": f"correct-{i}",
@@ -515,3 +517,69 @@ def test_deadline_cancels_slow_client(setup, monkeypatch, stage):
     code(client.post(BASE, json={"mode": "all"}), 503, expected)
     assert cancelled == [True]
     assert not game.sessions
+
+
+def test_public_questions_name_the_film_by_title_and_year(setup):
+    # 감독·배우·장르는 제목과 원본 개봉 연도, 개봉 연도는 인물 단서로 작품을 특정한다(T-01~T-04).
+    client, _, _, facts, _, _ = setup
+    session = create(client)
+    texts = {q["category"]: q["text"] for q in session["questions"]}
+    assert texts["director"] == '영화 "검증 영화 0"(2014)의 감독은 누구일까요?'
+    assert texts["actor"] == '영화 "검증 영화 3"(2014)에 출연한 배우는 누구일까요?'
+    assert texts["genre"] == '영화 "검증 영화 4"(2014)에 해당하는 장르는 무엇일까요?'
+    year_question = texts["release_year"]
+    assert (
+        year_question.startswith('검증 감독 연출 영화 "검증 영화 2"')
+        and "2014" not in year_question
+    )
+    assert texts["title"].startswith('"우주 탐사 중 웜홀을 통과하는 작품"')
+
+
+def test_same_title_films_get_different_questions(setup):
+    # 동명 영화·리메이크는 연도로 구분되고 같은 공개 질문은 만들어지지 않는다(T-06, T-07, T-13).
+    client, game, _, facts, generate, _ = setup
+    remake = deepcopy(facts.data.facts[0])
+    remake.fact_id, remake.movie_id, remake.release_year = "fact-remake", 2000, 1984
+    remake.correct_candidate_id = "correct-remake"
+    for j, candidate in enumerate(remake.candidates):
+        candidate.candidate_id = "correct-remake" if j == 0 else f"wrong-remake-{j}"
+    facts.data.facts[0].movie_title = remake.movie_title = "듄"
+    facts.data.facts[3] = remake  # two director questions about two "듄"
+    session = create(client)
+    director = [q["text"] for q in session["questions"] if q["category"] == "director"]
+    assert sorted(director) == [
+        '영화 "듄"(1984)의 감독은 누구일까요?',
+        '영화 "듄"(2014)의 감독은 누구일까요?',
+    ]
+    remake.release_year = 2014  # same title, same year: one public question twice
+    game.sessions.clear()
+    code(client.post(BASE, json={"mode": "all"}), 502, "UPSTREAM_ERROR")
+
+
+@pytest.mark.parametrize("field", ["credit_clue", "title"])
+def test_release_year_clue_is_required_and_never_shows_an_option(setup, field):
+    # 단서가 없거나 단서·제목에 보기가 보이면 출제하지 않는다(T-04, T-10).
+    client, _, _, facts, generate, _ = setup
+    fact = facts.data.facts[2]
+    if field == "credit_clue":
+        fact.credit_clue = None
+        code(client.post(BASE, json={"mode": "all"}), 502, "UPSTREAM_ERROR")
+        assert generate.calls == 0
+    else:
+        fact.credit_clue = f"{fact.candidates[0].text}년생 감독 연출"
+        code(client.post(BASE, json={"mode": "all"}), 502, "UPSTREAM_ERROR")
+        assert generate.calls == 3
+
+
+def test_fact_contract_requires_the_release_year(setup):
+    # Web·AI·Game 내부 Fact 계약: release_year 필수, 정의되지 않은 필드 거부(T-11).
+    _, _, _, facts, _, _ = setup
+    raw = facts.data.model_dump()
+    Facts.model_validate(raw)
+    missing = deepcopy(raw)
+    del missing["facts"][0]["release_year"]
+    extra = deepcopy(raw)
+    extra["facts"][0]["poster"] = "x"
+    for bad in (missing, extra):
+        with pytest.raises(ValueError):
+            Facts.model_validate(bad)

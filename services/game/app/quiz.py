@@ -38,11 +38,13 @@ TITLES = (
     "시네마 마니아",
     "시네마 마스터",
 )
+# 제목만으로는 동명 영화·리메이크를 구분할 수 없어 원본 개봉 연도를 함께 쓴다.
+# 개봉 연도 문제는 연도 대신 Web이 검증한 인물 단서로 작품을 특정한다.
 TEMPLATES = {
-    "director": '영화 "{title}"의 감독은 누구일까요?',
-    "release_year": '영화 "{title}"의 원본 개봉일 기준 개봉 연도는 언제일까요?',
-    "actor": '영화 "{title}"에 출연한 배우는 누구일까요?',
-    "genre": '영화 "{title}"에 해당하는 장르는 무엇일까요?',
+    "director": '영화 "{title}"({year})의 감독은 누구일까요?',
+    "release_year": '{clue} 영화 "{title}"의 원본 개봉일 기준 개봉 연도는 언제일까요?',
+    "actor": '영화 "{title}"({year})에 출연한 배우는 누구일까요?',
+    "genre": '영화 "{title}"({year})에 해당하는 장르는 무엇일까요?',
 }
 
 
@@ -78,6 +80,7 @@ def validate_facts(facts: Facts, selection: CreateSession) -> None:
             or not fact.movie_title.strip()
             or not fact.explanation.strip()
             or (fact.category == "title" and not (fact.title_clue or "").strip())
+            or (fact.category == "release_year" and not (fact.credit_clue or "").strip())
             or (selection.mode == "genre" and selection.genre_id not in fact.genre_ids)
         ):
             raise ApiError(502, "UPSTREAM_ERROR", "영화 사실 후보가 올바르지 않습니다.")
@@ -89,7 +92,9 @@ def public_text(fact: Fact) -> str:
     if fact.category == "title":
         # Web이 검증한 고유 특징을 사용해 여러 영화 제목 중 단일 정답을 식별한다.
         return f'"{fact.title_clue}"에 해당하는 영화의 제목은 무엇일까요?'
-    return TEMPLATES[fact.category].format(title=fact.movie_title)
+    return TEMPLATES[fact.category].format(
+        title=fact.movie_title, year=fact.release_year, clue=fact.credit_clue
+    )
 
 
 def validate_quiz(facts: Facts, generated: GeneratedQuiz) -> list[Question]:

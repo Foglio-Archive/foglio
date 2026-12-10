@@ -14,9 +14,15 @@ class Settings(BaseSettings):
     bedrock_model_id: str = "global.amazon.nova-2-lite-v1:0"
     kino_temperature: float = 0.5
     kino_max_tokens: int = 1024
+    taste_temperature: float = 0.3
+    taste_max_tokens: int = 1024
+    quiz_temperature: float = 0.2
+    quiz_max_tokens: int = 2048
 
     # Per request: one absolute deadline covers every Web and model call.
     kino_deadline_seconds: float = 90.0
+    # One quiz generation (Game allows 90 s for up to 3 of them, so one call gets less).
+    quiz_deadline_seconds: float = 60.0
     kino_max_model_calls: int = 6
     kino_max_tool_calls: int = 5
     kino_max_candidates: int = 20
@@ -30,6 +36,8 @@ class Settings(BaseSettings):
     # Web internal API (03 §11.1): same variable name as on the Web side.
     web_internal_url: str = "http://web:8000"
     ai_web_internal_token: SecretStr = SecretStr("")
+    # Game -> AI /internal/quiz/generate (header X-Foglio-Game-Token); empty = refused.
+    game_ai_internal_token: SecretStr = SecretStr("")
     web_timeout_seconds: float = 5.0
 
 
