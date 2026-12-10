@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # Browser-facing origin; the only Origin accepted for state-changing requests (CSRF).
     public_base_url: str = "http://localhost:3000"
     tmdb_api_token: SecretStr = SecretStr("")
+    # TMDB calls (03 §11): per-request timeout and max concurrent upstream calls.
+    tmdb_timeout_seconds: float = 5.0
+    tmdb_max_concurrency: int = 8
 
     otp_hmac_secret: SecretStr = SecretStr("")
     mail_provider: str = ""  # "ses" | "mock"; empty means mock in development/test

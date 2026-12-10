@@ -1,0 +1,625 @@
+"""Movie search, detail and similar movies from TMDB, merged with per-user records from SQLite.
+
+Shared TMDB data (cached, user-free) and personal fields (DB, per request) are kept apart:
+only the former goes into the process cache.
+"""
+
+import json
+import math
+import re
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.clients.tmdb import (
+    LANGUAGE,
+    REGION,
+    TTL_DETAIL,
+    TTL_LIST,
+    TTL_META,
+    TTL_RELEASE_OTT,
+    TmdbBadResponse,
+    TmdbError,
+    TmdbNotFound,
+    tmdb,
+)
+from app.core.cache import cache
+from app.core.config import settings
+from app.core.errors import ApiError
+from app.models import Genre, Provider, User, UserMovieRecord, UserProvider
+from app.schemas import movies as dto
+
+# --- images (03 §11: secure_base_url + allowed size + validated path) ----------------------
+
+DEFAULT_IMAGE_BASE = "https://image.tmdb.org/t/p/"
+IMAGE_SIZES = {  # kind -> (configuration key, preferred size)
+    "poster": ("poster_sizes", "w342"),
+    "backdrop": ("backdrop_sizes", "w780"),
+    "profile": ("profile_sizes", "w185"),
+    "logo": ("logo_sizes", "w92"),
+}
+_IMAGE_PATH = re.compile(r"^/[A-Za-z0-9_-]{1,100}\.(?:jpg|jpeg|png|svg|webp)$")
+_IMAGE_BASE = re.compile(r"^https://image\.tmdb\.org/t/p/$")
+
+
+def image_bases() -> dict[str, str]:
+    """kind -> URL prefix from /configuration (24 h cache); documented defaults if unavailable."""
+    fallback = {kind: DEFAULT_IMAGE_BASE + size for kind, (_, size) in IMAGE_SIZES.items()}
+    try:
+        images = tmdb.get("/configuration", ttl=TTL_META).get("images")
+    except TmdbError:
+        return fallback
+    if not isinstance(images, dict) or not _IMAGE_BASE.match(str(images.get("secure_base_url"))):
+        return fallback
+    bases = {}
+    for kind, (key, preferred) in IMAGE_SIZES.items():
+        sizes = images.get(key) if isinstance(images.get(key), list) else []
+        size = preferred if preferred in sizes else "original"
+        bases[kind] = images["secure_base_url"] + size
+    return bases
+
+
+def image_url(bases: dict[str, str], kind: str, path: Any) -> str | None:
+    """Only TMDB-issued file paths become URLs; anything else is null (no user URLs)."""
+    return bases[kind] + path if isinstance(path, str) and _IMAGE_PATH.match(path) else None
+
+
+# --- parsing TMDB movie objects into cacheable dicts ----------------------------------------
+
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RATING_MIN_VOTES = 20  # 03 §4.1: rating sort ignores movies with fewer votes (put last)
+
+
+def positive_int(value: Any) -> int:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    raise TmdbBadResponse()
+
+
+def text(value: Any) -> str | None:
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def number(value: Any) -> float:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else 0.0
+
+
+def results(data: dict, key: str = "results") -> list[dict]:
+    items = data.get(key)
+    if not isinstance(items, list):
+        raise TmdbBadResponse()
+    return [item for item in items if isinstance(item, dict)]
+
+
+def parse_movie(raw: dict) -> dict:
+    """User-free movie fields (safe to cache). Raises TmdbBadResponse without a valid id."""
+    release_date = raw.get("release_date")
+    release_date = (
+        release_date if isinstance(release_date, str) and _DATE.match(release_date) else None
+    )
+    genre_ids = raw.get("genre_ids")
+    if genre_ids is None and isinstance(raw.get("genres"), list):
+        genre_ids = [g.get("id") for g in raw["genres"] if isinstance(g, dict)]
+    vote_count = raw.get("vote_count") if isinstance(raw.get("vote_count"), int) else 0
+    title = text(raw.get("title")) or text(raw.get("original_title")) or ""
+    return {
+        "id": positive_int(raw.get("id")),
+        "title": title,
+        "original_title": text(raw.get("original_title")) or title,
+        "release_date": release_date,
+        "poster_path": raw.get("poster_path"),
+        "backdrop_path": raw.get("backdrop_path"),
+        "genre_ids": [g for g in genre_ids or [] if isinstance(g, int) and g > 0],
+        "vote_average": number(raw.get("vote_average")),
+        "vote_count": max(vote_count, 0),
+        "popularity": number(raw.get("popularity")),
+        "adult": raw.get("adult") is True,
+    }
+
+
+def rating5(movie: dict) -> float | None:
+    """TMDB 10-point average -> 5-point, one decimal (half up); no votes -> null."""
+    if movie["vote_count"] <= 0:
+        return None
+    value = Decimal(str(movie["vote_average"])) / 2
+    return float(value.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+Personal = dict[int, tuple[bool, bool, float | None]]
+
+
+def personal_fields(db: Session, user_id: str, movie_ids: Iterable[int]) -> Personal:
+    """watched / bookmarked / personal_rating for many movies in one query (no N+1)."""
+    ids = list(set(movie_ids))
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(UserMovieRecord.movie_id, UserMovieRecord.status, UserMovieRecord.rating_half).where(
+            UserMovieRecord.user_id == user_id, UserMovieRecord.movie_id.in_(ids)
+        )
+    )
+    return {
+        movie_id: (status == "watched", status == "bookmarked", half / 2 if half else None)
+        for movie_id, status, half in rows
+    }
+
+
+def summary(movie: dict, bases: dict[str, str], mine: Personal) -> dto.MovieSummary:
+    watched, bookmarked, personal_rating = mine.get(movie["id"], (False, False, None))
+    return dto.MovieSummary(
+        id=movie["id"],
+        title=movie["title"],
+        original_title=movie["original_title"],
+        release_date=movie["release_date"],
+        release_year=int(movie["release_date"][:4]) if movie["release_date"] else None,
+        poster_url=image_url(bases, "poster", movie["poster_path"]),
+        backdrop_url=image_url(bases, "backdrop", movie["backdrop_path"]),
+        genre_ids=movie["genre_ids"],
+        rating=rating5(movie),
+        vote_count=movie["vote_count"],
+        popularity=movie["popularity"],
+        watched=watched,
+        bookmarked=bookmarked,
+        personal_rating=personal_rating,
+    )
+
+
+def summaries(db: Session, user: User, movies: list[dict]) -> list[dto.MovieSummary]:
+    bases = image_bases()
+    mine = personal_fields(db, user.id, (m["id"] for m in movies))
+    return [summary(m, bases, mine) for m in movies]
+
+
+def sort_movies(movies: list[dict], sort: str) -> list[dict]:
+    """Server-side sort; ties by movie id; missing release date / too few votes go last."""
+    movies = sorted(movies, key=lambda m: m["id"])
+    if sort == "popular":
+        return sorted(movies, key=lambda m: -m["popularity"])
+    if sort == "rating":
+        rated = [m for m in movies if m["vote_count"] >= RATING_MIN_VOTES]
+        unrated = [m for m in movies if m["vote_count"] < RATING_MIN_VOTES]
+        return sorted(rated, key=lambda m: -m["vote_average"]) + unrated
+    dated = [m for m in movies if m["release_date"]]
+    undated = [m for m in movies if not m["release_date"]]
+    return sorted(dated, key=lambda m: m["release_date"], reverse=sort == "release_desc") + undated
+
+
+# --- pages ----------------------------------------------------------------------------------
+
+TMDB_PAGE_SIZE = 20
+TMDB_MAX_PAGE = 500  # TMDB rejects page > 500
+MAX_UPSTREAM_PAGES = 5  # 03 §4.1: composite searches scan at most 5 upstream pages
+
+
+def page_of(items: list, page: int, page_size: int, truncated: bool) -> dict:
+    """Paginate a fully known candidate list (search post-processing, filmography)."""
+    start = (page - 1) * page_size
+    total = None if truncated else len(items)
+    return {
+        "items": items[start : start + page_size],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "total_pages": None if total is None else math.ceil(total / page_size),
+        "has_next": start + page_size < len(items),
+        "truncated": truncated,
+    }
+
+
+def upstream_page(path: str, params: dict, page: int, page_size: int) -> tuple[list[dict], dict]:
+    """A Foglio page from TMDB's fixed 20-item pages; totals come from TMDB.
+
+    Returns (movies, page fields without items).
+    """
+    start = (page - 1) * page_size
+    first = start // TMDB_PAGE_SIZE + 1
+    last = (start + page_size - 1) // TMDB_PAGE_SIZE + 1
+    collected: list[dict] = []
+    meta = None
+    for tmdb_page in range(min(first, TMDB_MAX_PAGE), min(last, TMDB_MAX_PAGE) + 1):
+        data = tmdb.get(path, {**params, "page": tmdb_page}, ttl=TTL_LIST)
+        meta = meta or data
+        if tmdb_page >= first:
+            collected += [parse_movie(r) for r in results(data)]
+    total_results = meta.get("total_results") if meta else 0
+    if not isinstance(total_results, int) or total_results < 0:
+        raise TmdbBadResponse()
+    offset = start - (first - 1) * TMDB_PAGE_SIZE
+    movies = [m for m in collected[offset : offset + page_size] if not m["adult"]]
+    reachable = min(total_results, TMDB_MAX_PAGE * TMDB_PAGE_SIZE)
+    truncated = total_results > reachable
+    total = None if truncated else total_results
+    return movies, {
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "total_pages": None if total is None else math.ceil(total / page_size),
+        "has_next": start + page_size < reachable,
+        "truncated": truncated,
+    }
+
+
+# --- search (GET /api/movies) ---------------------------------------------------------------
+
+DISCOVER_SORT = {
+    "popular": "popularity.desc",
+    "rating": "vote_average.desc",
+    "release_desc": "primary_release_date.desc",
+    "release_asc": "primary_release_date.asc",
+}
+_pool = ThreadPoolExecutor(max_workers=settings.tmdb_max_concurrency, thread_name_prefix="tmdb")
+
+
+def invalid_query(field: str, message: str) -> ApiError:
+    return ApiError(400, "INVALID_QUERY", "검색 조건을 확인해 주세요.", {field: message})
+
+
+def parse_csv_ints(value: str | None, field: str, limit: int) -> list[int]:
+    if not value:
+        return []
+    parts = value.split(",")
+    if len(parts) > limit or not all(p.strip().isdigit() for p in parts):
+        raise ApiError(422, "VALIDATION_ERROR", "입력값을 확인해 주세요.", {field: "형식 오류"})
+    ids = [int(p) for p in parts]
+    if len(set(ids)) != len(ids):
+        raise ApiError(422, "VALIDATION_ERROR", "입력값을 확인해 주세요.", {field: "중복 항목"})
+    return ids
+
+
+def parse_csv_codes(value: str | None, field: str) -> list[str]:
+    if not value:
+        return []
+    codes = [c.strip() for c in value.split(",")]
+    if len(codes) > 8 or len(set(codes)) != len(codes) or not all(codes):
+        raise ApiError(422, "VALIDATION_ERROR", "입력값을 확인해 주세요.", {field: "형식 오류"})
+    return codes
+
+
+def flatrate_ids(db: Session, user: User, scope: str, codes: list[str]) -> list[int] | None:
+    """TMDB provider ids for the OTT filter; None = no OTT filter, [] = nothing can match."""
+    if scope == "all":
+        if codes:
+            raise invalid_query("provider_codes", "scope=my_ott에서만 사용할 수 있습니다.")
+        return None
+    subscribed = set(
+        db.scalars(select(UserProvider.provider_code).where(UserProvider.user_id == user.id))
+    )
+    if not set(codes) <= subscribed:
+        raise invalid_query("provider_codes", "구독 중인 OTT만 선택할 수 있습니다.")
+    wanted = codes or subscribed
+    rows = db.scalars(
+        select(Provider).where(Provider.code.in_(wanted), Provider.available_for_filter == 1)
+    )
+    return sorted({pid for p in rows for pid in json.loads(p.tmdb_provider_ids_json)})
+
+
+def kr_watch_providers(movie_id: int) -> dict:
+    """KR entry of /movie/{id}/watch/providers ({} when TMDB lists nothing for KR)."""
+    data = tmdb.get(f"/movie/{movie_id}/watch/providers", ttl=TTL_RELEASE_OTT)
+    region = data.get("results")
+    if not isinstance(region, dict):
+        raise TmdbBadResponse()
+    kr = region.get(REGION, {})
+    return kr if isinstance(kr, dict) else {}
+
+
+def _flatrate_match(movie_id: int, provider_ids: set[int]) -> bool:
+    flatrate = kr_watch_providers(movie_id).get("flatrate") or []
+    return any(isinstance(p, dict) and p.get("provider_id") in provider_ids for p in flatrate)
+
+
+def _candidates(
+    path: str,
+    params: dict,
+    genre_ids: list[int],
+    provider_ids: list[int] | None,
+    sort: str,
+) -> tuple[list[dict], bool]:
+    """Scan at most 5 upstream pages, filter on the server, sort (cached 5 min).
+
+    Used for title search (TMDB search cannot filter) and for the my-OTT filter: TMDB's
+    discover monetization filter is not tied to the chosen provider (a title buy-only on
+    wavve still matches "wavve + flatrate"), so each title's KR flatrate is checked.
+    """
+    key = ("movie-candidates", path, tuple(sorted(params.items())), tuple(genre_ids),
+           tuple(provider_ids or ()), sort)  # fmt: skip
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    movies: dict[int, dict] = {}
+    truncated = False
+    for page in range(1, MAX_UPSTREAM_PAGES + 1):
+        data = tmdb.get(path, {**params, "page": page}, ttl=TTL_LIST)
+        for raw in results(data):
+            movie = parse_movie(raw)
+            movies.setdefault(movie["id"], movie)
+        total_pages = data.get("total_pages")
+        if not isinstance(total_pages, int) or page >= total_pages:
+            break
+    else:
+        truncated = True  # more upstream pages exist than we scanned
+    candidates = [m for m in movies.values() if not m["adult"]]
+    if genre_ids:
+        candidates = [m for m in candidates if set(m["genre_ids"]) & set(genre_ids)]
+    failed = False
+    if provider_ids:
+        wanted = set(provider_ids)
+        checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), candidates))
+        errors = [c for c in checks if isinstance(c, TmdbError)]
+        if errors and len(errors) == len(checks):
+            raise errors[0]  # nothing verified: an outage, not "no titles on your OTT"
+        failed = bool(errors)  # some unknown: return the verified ones, flagged as partial
+        candidates = [m for m, ok in zip(candidates, checks, strict=True) if ok is True]
+    result = (sort_movies(candidates, sort), truncated or failed)
+    if not failed:  # a partial result from an outage is not cached; next request retries
+        cache.set(key, result, TTL_LIST)
+    return result
+
+
+def _safe(fn: Callable, *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except TmdbError as exc:
+        return exc
+
+
+def search(
+    db: Session,
+    user: User,
+    *,
+    q: str | None,
+    genre_ids: str | None,
+    scope: str,
+    provider_codes: str | None,
+    sort: str,
+    page: int,
+    page_size: int,
+) -> dto.Page[dto.MovieSummary]:
+    q = (q or "").strip()
+    genres = parse_csv_ints(genre_ids, "genre_ids", limit=19)
+    if genres:
+        known = set(db.scalars(select(Genre.id).where(Genre.id.in_(genres))))
+        if known != set(genres):
+            raise invalid_query("genre_ids", "알 수 없는 장르입니다.")
+    provider_ids = flatrate_ids(db, user, scope, parse_csv_codes(provider_codes, "provider_codes"))
+    if provider_ids == []:
+        return dto.Page(**page_of([], page, page_size, truncated=False))
+
+    if q:
+        path = "/search/movie"
+        params = {"query": q, "language": LANGUAGE, "region": REGION, "include_adult": "false"}
+    else:
+        path = "/discover/movie"
+        params = {
+            "language": LANGUAGE,
+            "region": REGION,
+            "include_adult": "false",
+            "sort_by": DISCOVER_SORT[sort],
+            "with_genres": "|".join(map(str, genres)) or None,  # | = OR
+        }
+        if sort == "rating":
+            params["vote_count.gte"] = RATING_MIN_VOTES
+        if provider_ids:
+            params |= {
+                "with_watch_providers": "|".join(map(str, provider_ids)),
+                "watch_region": REGION,
+                "with_watch_monetization_types": "flatrate",
+            }
+    params = {k: v for k, v in params.items() if v is not None}
+
+    if q or provider_ids:  # needs server-side filtering: bounded scan, honest totals
+        candidates, truncated = _candidates(path, params, genres, provider_ids, sort)
+        fields = page_of(candidates, page, page_size, truncated)
+        return dto.Page(**{**fields, "items": summaries(db, user, fields["items"])})
+    movies, fields = upstream_page(path, params, page, page_size)
+    return dto.Page(items=summaries(db, user, movies), **fields)
+
+
+# --- detail ---------------------------------------------------------------------------------
+
+PROVIDER_TYPES = ("free", "ads", "flatrate", "rent", "buy")
+_YOUTUBE_KEY = re.compile(r"^[A-Za-z0-9_-]{11}$")
+MAX_CAST = 10
+
+
+def movie_base(movie_id: int) -> dict:
+    """/movie/{id} with credits (30 min cache); adult titles are treated as not found."""
+    data = tmdb.get(
+        f"/movie/{movie_id}", {"language": LANGUAGE, "append_to_response": "credits"}, TTL_DETAIL
+    )
+    if data.get("adult") is True:
+        raise TmdbNotFound()
+    if positive_int(data.get("id")) != movie_id or not isinstance(data.get("credits"), dict):
+        raise TmdbBadResponse()
+    return data
+
+
+def people_of(credits: dict) -> tuple[list[dict], list[dict]]:
+    """Directors (crew job=Director, deduped) and up to 10 cast members in billing order."""
+    directors: dict[int, dict] = {}
+    for crew in results(credits, "crew"):
+        if crew.get("job") == "Director":
+            directors.setdefault(positive_int(crew.get("id")), crew)
+    cast_rows = [c for c in results(credits, "cast") if isinstance(c.get("order"), int)]
+    cast: dict[int, dict] = {}
+    for c in sorted(cast_rows, key=lambda c: c["order"]):
+        cast.setdefault(positive_int(c.get("id")), c)
+    return list(directors.values()), list(cast.values())[:MAX_CAST]
+
+
+def person_summary(raw: dict, bases: dict[str, str], roles: list[str]) -> dto.PersonSummary:
+    name = text(raw.get("name")) or text(raw.get("original_name")) or ""
+    return dto.PersonSummary(
+        id=positive_int(raw.get("id")),
+        name=name,
+        original_name=text(raw.get("original_name")),
+        profile_url=image_url(bases, "profile", raw.get("profile_path")),
+        roles=roles,
+    )
+
+
+def kr_release(movie_id: int) -> tuple[str | None, str | None]:
+    """(KR theatrical date, KR certification). type 3 = theatrical; type 2 (limited) is only
+    a candidate for the certification. Ambiguous values stay null (never invented)."""
+    data = tmdb.get(f"/movie/{movie_id}/release_dates", ttl=TTL_RELEASE_OTT)
+    entries = [
+        rd
+        for country in results(data)
+        if country.get("iso_3166_1") == REGION
+        for rd in results(country, "release_dates")
+    ]
+    theatrical = sorted(
+        e["release_date"][:10]
+        for e in entries
+        if e.get("type") == 3
+        and isinstance(e.get("release_date"), str)
+        and _DATE.match(e["release_date"][:10])
+    )
+    certs = {
+        t: {text(e.get("certification")) for e in entries if e.get("type") == t} - {None}
+        for t in (3, 2)
+    }
+    other = {text(e.get("certification")) for e in entries} - {None}
+    cert_pool = certs[3] or certs[2] or other
+    return (theatrical[0] if theatrical else None, cert_pool.pop() if len(cert_pool) == 1 else None)
+
+
+def merge_providers(kr: dict) -> list[dict]:
+    """All KR offer types, one entry per provider id, ordered by TMDB display priority."""
+    merged: dict[int, dict] = {}
+    for kind in PROVIDER_TYPES:
+        offers = kr.get(kind) or []
+        if not isinstance(offers, list):
+            raise TmdbBadResponse()
+        for offer in offers:
+            if not isinstance(offer, dict):
+                continue
+            pid = positive_int(offer.get("provider_id"))
+            entry = merged.setdefault(
+                pid,
+                {
+                    "provider_id": pid,
+                    "name": text(offer.get("provider_name")) or "",
+                    "logo_path": offer.get("logo_path"),
+                    "priority": offer.get("display_priority")
+                    if isinstance(offer.get("display_priority"), int)
+                    else 10**6,
+                    "types": [],
+                },
+            )
+            if kind not in entry["types"]:
+                entry["types"].append(kind)
+    return sorted(merged.values(), key=lambda e: (e["priority"], e["provider_id"]))
+
+
+def pick_trailer(movie_id: int) -> dict | None:
+    """YouTube Trailer: official first, then Korean before English; key format checked."""
+    data = tmdb.get(
+        f"/movie/{movie_id}/videos",
+        {"language": LANGUAGE, "include_video_language": "ko,en"},
+        TTL_DETAIL,
+    )
+    candidates = [
+        v
+        for v in results(data)
+        if v.get("site") == "YouTube"
+        and v.get("type") == "Trailer"
+        and v.get("iso_639_1") in ("ko", "en")
+        and isinstance(v.get("key"), str)
+        and _YOUTUBE_KEY.match(v["key"])
+    ]
+    if not candidates:
+        return None
+    best = min(candidates, key=lambda v: (v.get("official") is not True, v["iso_639_1"] != "ko"))
+    return {
+        "site": "YouTube",
+        "key": best["key"],
+        "language": best["iso_639_1"],
+        "official": best.get("official") is True,
+    }
+
+
+def provider_codes_by_id(db: Session) -> dict[int, str]:
+    """Verified TMDB provider id -> Foglio code (only mappings enabled for filtering)."""
+    rows = db.scalars(select(Provider).where(Provider.available_for_filter == 1))
+    return {pid: p.code for p in rows for pid in json.loads(p.tmdb_provider_ids_json)}
+
+
+def detail(db: Session, user: User, movie_id: int) -> dto.MovieDetail:
+    base = movie_base(movie_id)  # failures here fail the whole request (404/502/503)
+    movie = parse_movie(base)
+    directors, cast = people_of(base["credits"])
+
+    # Extras fail independently: status "unavailable" instead of failing the page.
+    release, offers, trailer = _pool.map(
+        lambda fn: _safe(fn, movie_id), (kr_release, kr_watch_providers, pick_trailer)
+    )
+    bases = image_bases()
+    mine = personal_fields(db, user.id, [movie_id])
+    subscribed = set(
+        db.scalars(select(UserProvider.provider_code).where(UserProvider.user_id == user.id))
+    )
+
+    providers: list[dto.ProviderAvailability] = []
+    providers_status = "unavailable"
+    if not isinstance(offers, TmdbError):
+        merged = _safe(merge_providers, offers)
+        if not isinstance(merged, TmdbError):
+            codes = provider_codes_by_id(db)
+            providers = [
+                dto.ProviderAvailability(
+                    provider_id=p["provider_id"],
+                    code=codes.get(p["provider_id"]),
+                    name=p["name"],
+                    logo_url=image_url(bases, "logo", p["logo_path"]),
+                    types=p["types"],
+                    subscribed="flatrate" in p["types"]
+                    and codes.get(p["provider_id"]) in subscribed,
+                )
+                for p in merged
+            ]
+            providers_status = "available" if providers else "empty"
+
+    kr_date = certification = None
+    release_status = "unavailable"
+    if not isinstance(release, TmdbError):
+        kr_date, certification = release
+        release_status = "available" if kr_date or certification else "empty"
+
+    trailer_status = (
+        "unavailable" if isinstance(trailer, TmdbError) else "available" if trailer else "empty"
+    )
+    genres = [
+        dto.Genre(id=g["id"], name=text(g.get("name")) or "")
+        for g in base.get("genres") or []
+        if isinstance(g, dict) and isinstance(g.get("id"), int)
+    ]
+    runtime = base.get("runtime")
+    return dto.MovieDetail(
+        **summary(movie, bases, mine).model_dump(),
+        overview=text(base.get("overview")) or "",
+        runtime_minutes=runtime if isinstance(runtime, int) and runtime > 0 else None,
+        genres=genres,
+        kr_release_date=kr_date,
+        certification=certification,
+        directors=[person_summary(d, bases, ["director"]) for d in directors],
+        cast=[person_summary(c, bases, ["actor"]) for c in cast],
+        providers=providers,
+        providers_status=providers_status,
+        trailer=None if isinstance(trailer, TmdbError) else trailer,
+        trailer_status=trailer_status,
+        release_status=release_status,
+    )
+
+
+def similar(
+    db: Session, user: User, movie_id: int, page: int, page_size: int
+) -> dto.Page[dto.MovieSummary]:
+    movies, fields = upstream_page(
+        f"/movie/{movie_id}/similar", {"language": LANGUAGE}, page, page_size
+    )
+    return dto.Page(items=summaries(db, user, movies), **fields)

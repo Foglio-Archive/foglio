@@ -133,3 +133,106 @@ def onboard(client: TestClient, providers=("netflix",), genres=(28,)) -> dict:
     )
     assert res.status_code == 200, res.text
     return res.json()
+
+
+# --- FGL-05 TMDB fixtures -------------------------------------------------------------------
+import json  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from app.clients.tmdb import BASE_URL, tmdb  # noqa: E402
+from app.core.cache import cache  # noqa: E402
+
+TMDB_TOKEN = "test-tmdb-token-do-not-log-123"
+IMAGE_CONFIG = {
+    "images": {
+        "secure_base_url": "https://image.tmdb.org/t/p/",
+        "poster_sizes": ["w92", "w342", "original"],
+        "backdrop_sizes": ["w300", "w780", "original"],
+        "profile_sizes": ["w45", "w185", "original"],
+        "logo_sizes": ["w45", "w92", "original"],
+    }
+}
+
+
+class FakeTmdbHttp:
+    """Stands in for urllib3.PoolManager. A route's responses are used in order; the last
+    one repeats. A response is a dict (200 JSON), (status, body[, headers]), an exception
+    to raise, or a callable(params) returning one of those."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, list] = {"/configuration": [IMAGE_CONFIG]}
+        self.calls: list[tuple[str, dict, dict]] = []
+
+    def route(self, path: str, *responses) -> None:
+        self.routes[path] = list(responses)
+
+    def count(self, path: str) -> int:
+        return sum(1 for p, _, _ in self.calls if p == path)
+
+    def params(self, path: str) -> list[dict]:
+        return [f for p, f, _ in self.calls if p == path]
+
+    def request(self, method, url, fields=None, headers=None, **_):
+        path = url.removeprefix(BASE_URL)
+        self.calls.append((path, dict(fields or {}), dict(headers or {})))
+        queue = self.routes.get(path)
+        if not queue:
+            return SimpleNamespace(status=404, data=b'{"status_code":34}', headers={})
+        res = queue.pop(0) if len(queue) > 1 else queue[0]
+        if callable(res):
+            res = res(dict(fields or {}))
+        if isinstance(res, Exception):
+            raise res
+        if isinstance(res, dict):
+            res = (200, res)
+        status, body, *rest = res
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        return SimpleNamespace(status=status, data=data, headers=rest[0] if rest else {})
+
+    def clear(self) -> None:
+        pass
+
+
+@pytest.fixture
+def fake_tmdb(monkeypatch) -> FakeTmdbHttp:
+    fake = FakeTmdbHttp()
+    monkeypatch.setattr(tmdb, "_http", fake)
+    monkeypatch.setattr(tmdb, "_token", TMDB_TOKEN)
+    monkeypatch.setattr(tmdb, "_sleep", lambda s: fake.calls.append(("sleep", {"s": s}, {})))
+    cache.clear()
+    yield fake
+    cache.clear()
+
+
+def onboarded_client(mail: MockMailSender, providers=("netflix",), genres=(28,)) -> TestClient:
+    client = new_client()
+    register(client, mail)
+    onboard(client, providers, genres)
+    return client
+
+
+def tmdb_movie(movie_id: int, **over) -> dict:
+    raw = {
+        "id": movie_id,
+        "title": f"영화 {movie_id}",
+        "original_title": f"Movie {movie_id}",
+        "release_date": "2014-11-05",
+        "poster_path": f"/p{movie_id}.jpg",
+        "backdrop_path": f"/b{movie_id}.jpg",
+        "genre_ids": [878, 18],
+        "vote_average": 8.6,
+        "vote_count": 1000,
+        "popularity": float(movie_id),
+        "adult": False,
+    }
+    return raw | over
+
+
+def tmdb_page(movies: list[dict], page: int = 1, total_results: int | None = None) -> dict:
+    total = len(movies) if total_results is None else total_results
+    return {
+        "page": page,
+        "results": movies,
+        "total_results": total,
+        "total_pages": max(1, -(-total // 20)),
+    }
