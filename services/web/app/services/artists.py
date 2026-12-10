@@ -4,22 +4,15 @@ filmography (cached), never from the 10-actor movie_credits snapshot."""
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.clients.tmdb import TmdbBadResponse, TmdbError
+from app.clients.tmdb import TmdbError
 from app.core import clock
 from app.core.db import begin_immediate
 from app.models import FavoriteArtist, Person, User, UserMovieRecord
 from app.schemas import artists as dto
 from app.schemas.movies import PersonSummary
 from app.services.movies import _pool, _safe, image_bases, image_url, page_of, text
-from app.services.people import fetch_person, filmography
+from app.services.people import fetch_person, filmography, roles_of
 from app.services.records import _locked_user
-
-TAB_ROLES = ("director", "actor")  # tabs; a person with only other roles is in "all" only
-
-
-def roles_of(films: list[dict]) -> list[str]:
-    have = {r for f in films for r in f["roles"]}
-    return [r for r in TAB_ROLES if r in have] or (["other"] if have else [])
 
 
 def _watched(db: Session, uid: str) -> set[int]:
@@ -48,11 +41,9 @@ def _artist(person: Person, added_at: str, films: list[dict], watched: set[int],
 
 def put_artist(db: Session, user: User, person_id: int) -> dto.FavoriteArtist:
     uid = user.id  # begin_immediate() expires `user`
-    raw = fetch_person(person_id)  # TMDB first, no DB lock held
+    raw = fetch_person(person_id)  # TMDB first (validated before caching), no DB lock held
     films = filmography(person_id)
-    name = text(raw.get("name"))
-    if name is None:
-        raise TmdbBadResponse()
+    name = text(raw["name"])
     bases = image_bases()
 
     _locked_user(db, uid)

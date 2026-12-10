@@ -427,3 +427,119 @@ DB 보존 (`foglio_web-data` 볼륨 유지, 삭제·초기화 없음):
 - 스키마 변경 없음 (revision 0001 그대로). 롤백은 이 브랜치의 커밋을 revert하거나 이전 이미지로 재배포하면 된다. DB 조치는 필요 없다.
 - 롤백 후에도 이번 기능으로 생긴 `favorite_artists`와 `people` 행은 기존 스키마의 정상 데이터다. 기존 코드(홈 artists 섹션, 인물 상세 favorite)가 그대로 읽는다.
 - revision은 저장하지 않는 계산값이라 롤백·재배포로 데이터가 남지 않는다. 입력 의미가 바뀌면 `REVISION_VERSION`을 올리면 된다.
+
+## 17. R1 — 인물·필모그래피 응답 검증 보완 (기준 `2719e5f`)
+
+- 브랜치: 기존 `feat/FGL-08-artists-report`에서 수정했다 (새 브랜치 없음).
+- 작업 전 `git status`가 깨끗했고 HEAD는 `2719e5f`였다.
+
+### 17.1 수정 항목별 결과
+
+| 항목 | 변경 | 결과 |
+|---|---|---|
+| R1-01 필모그래피 구조 | `people.credits_body()`를 신설. 공통 `results()`는 비객체 항목을 조용히 버리므로 필모그래피는 이제 이 함수를 쓰지 않는다 | `cast`·`crew`는 배열이어야 하고, 모든 항목이 객체여야 하며, 영화 `id`는 양의 정수여야 한다 (`positive_int`: bool·문자열·실수·0·음수·누락 거부). 위반은 `TmdbBadResponse` → 502 `UPSTREAM_ERROR`. 정상 빈 배열은 허용한다. 성인 작품 제외, 영화별 병합, 복수 역할, 배역·직무 중복 제거는 그대로다 |
+| R1-02 캐시 전 검증 | 인물(`person_body(person_id)`)과 필모그래피(`credits_body`) 검증을 기존 `TmdbClient.get(check=...)`로 옮겼다. 캐시 저장 전에 실행된다 | 검증에 실패한 응답은 캐시하지 않는다. 그래서 TMDB가 회복하면 캐시를 비우지 않아도 다음 요청에서 정상 데이터를 다시 받는다. 새 캐시 시스템이나 의존성은 없다 |
+| 인물 검증 | 응답 `id`가 양의 정수이고 요청 ID와 같아야 한다. `name`은 공백이 아닌 문자열이어야 한다. `profile_path`는 null(정상, 사진 없음)이거나 문자열이어야 한다 | 그 외 자료형은 502다. 쓰기 잠금 전에 실패하므로 기존 인물 스냅샷(이름, 사진)과 즐겨찾기 `added_at`이 바뀌지 않는다 |
+| 공통 사용 | `fetch_person()`과 `filmography()` 두 함수가 검증을 담당한다 | 인물 상세, 필모그래피, 즐겨찾기 등록·목록, 홈 artists가 모두 이 두 함수를 거친다. 공통 `results()`는 바꾸지 않아 영화·홈 목록 API는 영향이 없다 |
+| 역할 통일 | `people.roles_of()` 하나로 PersonDetail.roles와 FavoriteArtist.person.roles를 계산한다. `known_for_department` 기반 `DEPARTMENT_ROLE`은 제거했다 | 감독 참여는 director, 배우 참여는 actor, 둘 다면 `["director", "actor"]`, 기타 역할만 있으면 `["other"]`, 참여 작품이 없으면 `[]`. `available_roles`(actor/director/other 필터 목록)는 그대로다 |
+
+### 17.2 수정 파일
+
+- `services/web/app/services/people.py`: `credits_body`, `person_body`, `roles_of`, `TAB_ROLES` 추가. `fetch_person`과 `filmography`가 `check=`를 사용. 상세 roles 통일.
+- `services/web/app/services/artists.py`: `roles_of`를 people에서 가져오고, 중복된 이름 검증을 제거했다.
+- `services/web/tests/test_artists.py`: 신규 37개.
+- `services/web/tests/test_people_snapshots.py`: `test_person_detail`의 roles 기대값을 `["director"]`에서 `["director", "actor"]`로 바꿨다. 픽스처 인물이 영화 1에 출연(cast)했으므로, 이번 계약 변경을 반영한 것이다.
+
+변경하지 않은 것: 리포트 SQL 집계와 revision, 스키마와 migration 0001, `original_name` null 허용, 목록 일부 실패 시 502/503 정책, Frontend·AI·Game.
+
+### 17.3 테스트 결과
+
+```
+$ cd services/web
+$ .venv/Scripts/ruff check .
+All checks passed!
+$ .venv/Scripts/ruff format --check .
+72 files already formatted
+$ .venv/Scripts/python -m pytest -q        # 1회차
+575 passed in 118.40s (0:01:58)
+$ .venv/Scripts/python -m pytest -q        # 2회차
+575 passed in 120.45s (0:02:00)
+```
+
+575 = 기존 538 + 신규 37.
+
+| 신규 테스트 | 항목 |
+|---|---|
+| `test_malformed_filmography_is_502_everywhere` (16) | cast 안의 null·문자열·숫자. crew 안의 null·문자열·배열. cast·crew 필드 누락, 객체·문자열·null 필드. 영화 ID 문자열·bool·실수·0·누락 → 인물 상세, 필모그래피, 즐겨찾기 등록 모두 502, 즐겨찾기 미생성 |
+| `test_malformed_filmography_of_a_favorite_is_not_zero` | 즐겨찾기 목록과 홈 artists가 502다 (0편이나 빈 결과로 표시하지 않음) |
+| `test_empty_filmography_is_valid` | 정상 빈 필모그래피: 상세 roles `[]`, 필모그래피 빈 목록, 등록 200 (roles `[]`, 0편) |
+| `test_malformed_person_is_502_and_keeps_the_snapshot` (11) | ID 불일치·문자열·bool, 이름 누락·null·숫자·공백·배열, profile_path 숫자·객체·bool → 상세와 등록 502. 기존 스냅샷의 이름·사진과 `added_at` 유지 |
+| `test_null_profile_path_is_valid` | profile_path null은 정상이며 `profile_url=null`로 저장된다 |
+| `test_malformed_person_is_not_cached` | 비정상 인물 응답 뒤 정상 응답을 캐시 비우기 없이 다시 받는다 |
+| `test_malformed_filmography_is_not_cached` | 비정상 필모그래피 응답 뒤 정상 응답을 다시 받는다 |
+| `test_detail_and_favorite_roles_match` (5) | 겸업, 감독만, 배우만, 기타만, 작품 없음에서 상세 roles = 즐겨찾기 roles. `known_for_department="Acting"`으로 두어도 필모그래피가 기준이다 |
+
+- 등록 실패 시 스냅샷·즐겨찾기 불변은 위 인물 테스트와 기존 `test_tmdb_errors_write_nothing`, `test_filmography_failure_is_not_registered`로 확인한다.
+- 기존 필모그래피(`test_filmography_*`)와 홈 artists 회귀 테스트는 모두 통과했다.
+
+수정 전 코드(`2719e5f`의 app 코드에 신규 테스트만 추가)에서는 `22 failed, 48 passed`였다:
+
+| 실패한 테스트 | 수정 전 코드의 동작 |
+|---|---|
+| `malformed_filmography_is_502_everywhere` cast-null·cast-string·cast-number·crew-null·crew-string·crew-list (6) | 비객체 항목을 버리고 200 |
+| `malformed_filmography_of_a_favorite_is_not_zero` | 같은 이유 |
+| `malformed_person_is_502_and_keeps_the_snapshot` name-missing·name-null·name-number·name-blank·name-list (5) | 상세 200 (이름 `""`) |
+| 같은 테스트 profile-number·profile-object·profile-bool (3) | 200, 스냅샷에 비정상 값 저장 |
+| `malformed_person_is_not_cached`, `malformed_filmography_is_not_cached` | 비정상 응답이 캐시되어 회복 후에도 502 |
+| `empty_filmography_is_valid`, `detail_and_favorite_roles_match` both·director·other-only·none (5) | 상세 roles가 `known_for_department` 기준이라 불일치 |
+
+- 수정 전 코드에서도 통과한 신규 15개는 원래 502이던 경우다: 필드 누락·비배열은 기존 `results()`, 영화 ID 자료형은 `parse_movie`, 인물 ID 불일치는 기존 `fetch_person`. 그 밖에 정상 null 사진과 actor 단독 역할 사례가 통과했다.
+- 이 테스트들은 동작이 유지되는지 지키는 회귀 테스트로 남겼다.
+
+### 17.4 Docker 및 실제 TMDB 검증
+
+```
+$ docker compose build web && docker compose up -d web     # Built, Started
+uid=10001(app) gid=999(app) groups=999(app)
+live {"status":"ok"} 200 · ready {"status":"ok","database":"ok","migration":"ok"} 200
+alembic current: 0001 (head)
+```
+
+- DB 보존: 재빌드 전후 users 15, sessions 19, movies 10, user_providers 19, favorite_artists 3, records 11. 해시 `1eca568ff3d149c2` / `0afe9cc4ecf38f9f` 동일.
+- 검증 사용자를 뺀 기존 행: 즐겨찾기 `477104769c19854c`, 기록 `31f2da70b1bf1365` 동일. `integrity_check` ok.
+- 실제 TMDB 검증 (사용자 E, 등록 후 삭제로 원상 복구):
+
+  | 인물 | 상세 roles | 등록 응답 roles | 일치 | available_roles |
+  |---|---|---|---|---|
+  | 크리스토퍼 놀란 (525) | [director, actor] | [director, actor] | 예 | [actor, director, other] |
+  | 클린트 이스트우드 (190) | [director, actor] | [director, actor] | 예 | [actor, director, other] |
+  | 한스 짐머 (947) | [actor] | [actor] | 예 | [actor, other] |
+
+  - 한스 짐머(작곡가)는 다큐멘터리 등 본인 출연 cast 기록이 있어 규칙대로 actor다 (아래 계약 변경 참고).
+  - E의 목록 counts는 {all 4, director 2, actor 4}였고, 정리 후 E의 즐겨찾기는 [1892]로 원래 상태다.
+  - 사용자 D: 놀란 즐겨찾기(roles [director, actor], 3편) 유지. 필모그래피 525는 200 (66편). 홈 artists normal 52편. 리포트 200.
+- 로그 27줄: 토큰 0, `traceback|authorization|bearer|foglio_session=|password` 0, error 0.
+
+### 17.5 계약 변경 및 A 담당자 전달 사항
+
+- **PersonDetail.roles 의미 변경**
+  - 이전: `known_for_department` 1개 (`["director"]` 등).
+  - 이제: 필모그래피 기준이며 즐겨찾기 카드와 같다.
+  - 값은 `[]`, `["director"]`, `["actor"]`, `["director", "actor"]`, `["other"]` 중 하나다. 감독·배우 겸업이면 배지 두 개를 표시한다.
+  - 프론트가 `roles[0]` 하나만 가정했다면 수정이 필요하다. 필모그래피 필터는 계속 `available_roles`를 쓴다.
+- **본인 출연 기록:** 작곡가·제작자라도 TMDB에 본인 출연(cast) 기록이 있으면 actor로 분류된다 (예: 한스 짐머). 이 규칙은 03 §6의 "actor는 cast"를 그대로 따른다.
+- **오류 처리:**
+  - 비정상 TMDB 인물·필모그래피 응답은 502 `UPSTREAM_ERROR`이고, 캐시되지 않는다. 오류 화면의 재시도가 TMDB 회복 즉시 성공한다.
+  - 빈 필모그래피는 정상(200)이다: roles `[]`, available_roles `[]`. "참여 작품 없음" 상태로 표시한다.
+- `profile_path`가 null이면 `profile_url=null`이고 대체 이미지를 쓴다.
+
+### 17.6 미검증 사항
+
+- 실제 TMDB에서 비정상 응답을 재현하지는 못했다 (가짜 전송 계층 테스트로만 확인).
+- Frontend 연동 E2E는 미실행.
+- Notion 03 §6에는 PersonDetail.roles 의미 변경을 아직 반영하지 않았다.
+- PR 생성, main 병합, FGL-09-B: 하지 않았다.
+
+### 17.7 커밋 SHA와 push 결과
+
+- 커밋 결과는 아래에 추가한다.

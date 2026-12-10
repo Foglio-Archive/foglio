@@ -344,3 +344,127 @@ def test_home_artists_section_follows_favorites(mail, fake_tmdb, mapping):  # no
 
 
 from tests.test_home import mapping  # noqa: E402, F401 - fixture
+
+# --- R1: TMDB person / filmography validation (checked before caching) ---------------------
+
+BAD_CREDITS = {
+    "cast-null": {"cast": [None], "crew": []},
+    "cast-string": {"cast": ["영화"], "crew": []},
+    "cast-number": {"cast": [1], "crew": []},
+    "crew-null": {"cast": [], "crew": [None]},
+    "crew-string": {"cast": [], "crew": ["Director"]},
+    "crew-list": {"cast": [], "crew": [[1]]},
+    "cast-missing": {"crew": []},
+    "crew-missing": {"cast": []},
+    "cast-object": {"cast": {}, "crew": []},
+    "crew-string-field": {"cast": [], "crew": "x"},
+    "cast-null-field": {"cast": None, "crew": []},
+    "id-string": {"cast": [{"id": "1", "title": "x"}], "crew": []},
+    "id-bool": {"cast": [{"id": True, "title": "x"}], "crew": []},
+    "id-float": {"cast": [], "crew": [{"id": 1.0, "job": "Director"}]},
+    "id-zero": {"cast": [{"id": 0}], "crew": []},
+    "id-missing": {"cast": [{"title": "x"}], "crew": []},
+}
+
+
+@pytest.mark.parametrize("body", BAD_CREDITS.values(), ids=BAD_CREDITS.keys())
+def test_malformed_filmography_is_502_everywhere(client, fake_tmdb, body):
+    pid = 7101
+    person(fake_tmdb, pid, "필모 검증")
+    fake_tmdb.route(f"/person/{pid}/movie_credits", body)
+    for res in (client.get(f"/api/people/{pid}"), client.get(f"/api/people/{pid}/movies"),
+                put(client, pid)):  # fmt: skip
+        assert res.status_code == 502 and res.json()["error"]["code"] == "UPSTREAM_ERROR"
+    assert favorite(user_id(client), pid) is None
+
+
+def test_malformed_filmography_of_a_favorite_is_not_zero(client, fake_tmdb):
+    pid = 7102
+    person(fake_tmdb, pid, "즐겨찾기", cast=(1,))
+    put(client, pid)
+    cache.clear()
+    fake_tmdb.route(f"/person/{pid}/movie_credits", BAD_CREDITS["cast-null"])
+    assert client.get("/api/me/artists").status_code == 502
+    assert client.get(url("artists")).status_code == 502  # its only favorite: not "empty"
+
+
+def test_empty_filmography_is_valid(client, fake_tmdb):
+    pid = 7103
+    person(fake_tmdb, pid, "작품 없음")
+    detail = client.get(f"/api/people/{pid}").json()
+    assert (detail["roles"], detail["available_roles"]) == ([], [])
+    assert client.get(f"/api/people/{pid}/movies").json()["items"] == []
+    body = put(client, pid).json()
+    assert (body["person"]["roles"], body["watched_count"]) == ([], 0)
+
+
+BAD_PEOPLE = {
+    "id-mismatch": {"id": 1, "name": "다른 사람"},
+    "id-string": {"id": "7104", "name": "문자 ID"},
+    "id-bool": {"id": True, "name": "참"},
+    "name-missing": {"id": 7104},
+    "name-null": {"id": 7104, "name": None},
+    "name-number": {"id": 7104, "name": 7104},
+    "name-blank": {"id": 7104, "name": "   "},
+    "name-list": {"id": 7104, "name": ["이름"]},
+    "profile-number": {"id": 7104, "name": "이름", "profile_path": 3},
+    "profile-object": {"id": 7104, "name": "이름", "profile_path": {"p": "/a.jpg"}},
+    "profile-bool": {"id": 7104, "name": "이름", "profile_path": False},
+}
+
+
+@pytest.mark.parametrize("body", BAD_PEOPLE.values(), ids=BAD_PEOPLE.keys())
+def test_malformed_person_is_502_and_keeps_the_snapshot(client, fake_tmdb, body):
+    pid = 7104
+    person(fake_tmdb, pid, "원래 이름", cast=(1,))
+    first = put(client, pid).json()
+    cache.clear()
+    fake_tmdb.route(f"/person/{pid}", body)
+    for res in (client.get(f"/api/people/{pid}"), put(client, pid)):
+        assert res.status_code == 502 and res.json()["error"]["code"] == "UPSTREAM_ERROR"
+    assert (stored(pid).name, stored(pid).profile_path) == ("원래 이름", f"/pf{pid}.jpg")
+    assert favorite(user_id(client), pid).added_at == "2026-12-10T03:00:00.000000Z"
+    assert first["person"]["name"] == "원래 이름"
+
+
+def test_null_profile_path_is_valid(client, fake_tmdb):
+    pid = 7105
+    person(fake_tmdb, pid, "사진 없음", cast=(1,), profile_path=None)
+    body = put(client, pid).json()
+    assert body["person"]["profile_url"] is None and stored(pid).profile_path is None
+
+
+def test_malformed_person_is_not_cached(client, fake_tmdb):
+    pid = 7106
+    person(fake_tmdb, pid, "재조회", cast=(1,))
+    fake_tmdb.route(f"/person/{pid}", {"id": 1, "name": "다른 사람"})
+    assert client.get(f"/api/people/{pid}").status_code == 502
+    person(fake_tmdb, pid, "재조회", cast=(1,))  # TMDB recovers; no cache.clear()
+    assert client.get(f"/api/people/{pid}").json()["name"] == "재조회"
+    assert put(client, pid).status_code == 200
+
+
+def test_malformed_filmography_is_not_cached(client, fake_tmdb):
+    pid = 7107
+    person(fake_tmdb, pid, "재조회", cast=(1,))
+    fake_tmdb.route(f"/person/{pid}/movie_credits", {"cast": "oops", "crew": []})
+    assert client.get(f"/api/people/{pid}/movies").status_code == 502
+    person(fake_tmdb, pid, "재조회", cast=(1,))  # TMDB recovers; no cache.clear()
+    assert [i["movie"]["id"] for i in client.get(f"/api/people/{pid}/movies").json()["items"]] == [
+        1
+    ]
+
+
+@pytest.mark.parametrize(
+    ("cast", "crew", "roles"),
+    [((1,), ((1, "Director"), (2, "Writer")), ["director", "actor"]),
+     ((), ((2, "Director"),), ["director"]), ((3,), (), ["actor"]),
+     ((), ((4, "Producer"),), ["other"]), ((), (), [])],
+    ids=["both", "director", "actor", "other-only", "none"],
+)  # fmt: skip
+def test_detail_and_favorite_roles_match(client, fake_tmdb, cast, crew, roles):
+    pid = 7108
+    person(fake_tmdb, pid, "역할", cast=cast, crew=crew, known_for_department="Acting")
+    detail = client.get(f"/api/people/{pid}").json()
+    assert detail["roles"] == put(client, pid).json()["person"]["roles"] == roles
+    assert all(r in detail["available_roles"] for r in roles)  # filter list stays complete

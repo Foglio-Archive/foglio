@@ -68,7 +68,8 @@ def test_person_detail(client, mail, fake_tmdb):
         "id", "name", "original_name", "profile_url", "roles", "birthday", "birthplace",
         "biography", "favorite", "available_roles",
     }  # fmt: skip
-    assert body["roles"] == ["director"] and body["available_roles"] == [
+    # FGL-08-R1: roles come from the filmography (acted in movie 1 too), like favorite cards
+    assert body["roles"] == ["director", "actor"] and body["available_roles"] == [
         "actor",
         "director",
         "other",
