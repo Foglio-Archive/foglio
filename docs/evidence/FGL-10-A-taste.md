@@ -72,3 +72,32 @@ npm run build
 
 - EKS 환경 실행(인프라 구축 전)
 - 실제 429, 503 응답(문구와 분기는 코드와 기존 테스트로만 확인)
+
+## 8. revision 충돌 복구 보완 (2026-12-11)
+
+분석 응답의 `report_revision`이 현재 리포트와 다르면 분석 상태를 대기로 바꾼 뒤 리포트를 다시 읽도록 고쳤다. 같은 revision이 돌아와 패널이 유지되더라도 "분석 중..."에 머무르지 않고 다시 분석할 수 있다.
+
+`REPORT_CHANGED`와 응답 revision 불일치는 같은 안내를 사용한다. 안내를 `ReportView`에 보관해 새 revision으로 분석 패널이 다시 만들어져도 기존 문구가 남도록 했다. 사용자가 새 분석을 시작하거나 기간을 바꾸면 안내를 지운다. 요청 취소, 늦은 응답 폐기, 기존 스타일과 안내 문구는 유지했다.
+
+`frontend/tests/fgl08.e2e.mjs`에 `verifyTasteRevision`과 `--taste-revision` 실행 옵션을 추가했다. 두 충돌 응답 각각에 같은 revision과 새 revision을 조합한 4개 fixture 시나리오다. 재조회 중 로딩 해제, 재조회 후 안내 유지, 패널 유지 또는 교체, 불일치 결과 폐기, 재시도 시 안내 제거와 정상 완료를 검사한다.
+
+실행한 정적 검증은 다음과 같다. 모두 종료 코드 0이다.
+
+```bash
+cd frontend
+npm run lint
+npm run typecheck
+npm run build
+node --check tests/fgl08.e2e.mjs
+git diff --check
+```
+
+브라우저 회귀 검증은 개발 환경 서버를 띄운 뒤 fixture 시나리오만 실행했다. `APP_ENV=development`에서는 주소에 `?taste_mock=1`이 붙은 요청만 로그인 확인을 건너뛴다. 리포트와 분석 API 응답은 Playwright가 가로채 넣는다. 실제 백엔드는 띄우지 않았다.
+
+```bash
+cd frontend
+APP_ENV=development npx next start -p 3107
+TASTE_TEST_BASE_URL=http://localhost:3107 node tests/fgl08.e2e.mjs --taste-revision
+```
+
+결과: Chrome headless에서 4개 시나리오, 검사 28개가 모두 통과했다. 시나리오마다 재조회 중 로딩 해제, 재조회 후 안내 유지, revision별 패널 수명, 불일치 결과 폐기, 재시도 요청 revision, 새 분석 시작 때 안내 제거, 재시도 완료를 확인했고 페이지 오류는 0건이다. 실계정과 백엔드가 필요한 기존 전체 E2E와 실제 Bedrock 연동은 이번에 다시 실행하지 않았다.

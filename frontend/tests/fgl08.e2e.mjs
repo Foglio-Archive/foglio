@@ -1,5 +1,84 @@
 // 관람 3편과 즐겨찾기 2명을 등록한 전용 계정의 Playwright page로 실행한다.
 // 실제 API 경로와 장애 응답 주입을 나눠 검증하고 인증정보는 저장하지 않는다.
+
+// 별도 계정 없이 로컬 화면과 응답 fixture만으로 revision 충돌 복구를 검증한다.
+export async function verifyTasteRevision(page, base = "http://localhost:3000") {
+  const notice = "관람 기록이 바뀌어 리포트를 다시 불러왔어요. 다시 분석해 주세요.";
+  const report = {
+    year: null, available_years: [2026], revision: "fixture:original", watched_count: 1,
+    runtime_minutes: 100, runtime_known_count: 1, genre_count: 1, genre_occurrences: 1,
+    genres: [{ id: 18, name: "드라마", count: 1, percentage: 100 }],
+    monthly: [{ month: "2026-12", count: 1 }], top_artists: [],
+  };
+  const checks = [];
+  const check = (condition, name) => {
+    if (!condition) throw new Error(name);
+    checks.push(name);
+  };
+  await page.route("**/api/me", (route) => route.fulfill({ json: { nickname: "검증", onboarding_completed: true } }));
+  try {
+    for (const failure of ["report_revision", "REPORT_CHANGED"]) {
+      for (const changed of [false, true]) {
+        const label = `${failure}, ${changed ? "새" : "같은"} revision`;
+        let reports = 0;
+        let analyses = 0;
+        let releaseReport;
+        let releaseAnalysis;
+        const reportGate = new Promise((resolve) => { releaseReport = resolve; });
+        const analysisGate = new Promise((resolve) => { releaseAnalysis = resolve; });
+        const revision = changed ? "fixture:reloaded" : report.revision;
+        const summary = "재시도한 분석 결과";
+        await page.route("**/api/me/report*", async (route) => {
+          reports += 1;
+          if (reports > 1) await reportGate;
+          await route.fulfill({ json: { ...report, revision: reports > 1 ? revision : report.revision } });
+        });
+        await page.route("**/api/ai/taste", async (route) => {
+          analyses += 1;
+          if (analyses === 1) {
+            await route.fulfill(failure === "REPORT_CHANGED"
+              ? { status: 409, json: { error: { code: "REPORT_CHANGED" } } }
+              : { json: { report_revision: "fixture:stale", summary: "표시하면 안 되는 결과", recommendations: [] } });
+          } else {
+            check(route.request().postDataJSON().report_revision === revision, `${label}: 재시도 요청 revision`);
+            await analysisGate;
+            await route.fulfill({ json: { report_revision: revision, summary, recommendations: [] } });
+          }
+        });
+        try {
+          await page.goto(`${base}/mypage/report?taste_mock=1`);
+          const panel = page.locator("aside[aria-labelledby='analysis-title']");
+          const original = await panel.elementHandle();
+          const reload = page.waitForRequest("**/api/me/report*");
+          await page.getByRole("button", { name: "AI 분석 시작", exact: true }).click();
+          await reload;
+          await page.getByText(notice, { exact: true }).waitFor();
+          check(await panel.getAttribute("aria-busy") === "false", `${label}: 재조회 중 분석 로딩 해제`);
+          releaseReport();
+          await page.locator("section[aria-labelledby='report-title'][aria-busy='false']").waitFor();
+          check(await panel.getByRole("alert").innerText() === notice, `${label}: 재조회 후 안내 유지`);
+          check(await original.evaluate((element) => element.isConnected) === !changed, `${label}: revision별 패널 수명`);
+          check(await page.getByText("표시하면 안 되는 결과", { exact: true }).count() === 0, `${label}: 불일치 결과 폐기`);
+          await panel.getByRole("button", { name: "AI 분석 시작", exact: true }).click();
+          await panel.locator("[role='alert']").waitFor({ state: "detached" });
+          check(await panel.getAttribute("aria-busy") === "true", `${label}: 새 분석 시작 시 안내 제거`);
+          releaseAnalysis();
+          await panel.getByText(summary, { exact: true }).waitFor();
+          check(await panel.getAttribute("aria-busy") === "false", `${label}: 재시도 완료`);
+        } finally {
+          releaseReport();
+          releaseAnalysis();
+          await page.unroute("**/api/me/report*");
+          await page.unroute("**/api/ai/taste");
+        }
+      }
+    }
+    return { passed: checks.length, checks };
+  } finally {
+    await page.unroute("**/api/me");
+  }
+}
+
 export default async function verifyFgl08(sourcePage) {
   const base = "http://localhost:3000";
   // 전용 프로세스로 브라우저 배율과 다른 탭의 작업이 측정에 섞이지 않게 한다.
@@ -302,6 +381,22 @@ export default async function verifyFgl08(sourcePage) {
     await page.unroute("**/api/me/artists/525");
     page.off("pageerror", onError);
     page.off("request", onRequest);
+    await browser.close();
+  }
+}
+
+// 실계정이 필요한 전체 검증과 별도로 fixture 회귀만 실행할 수 있게 한다.
+if (process.argv.includes("--taste-revision")) {
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const result = await verifyTasteRevision(page, process.env.TASTE_TEST_BASE_URL || "http://localhost:3000");
+    if (errors.length) throw new Error(errors.join("\n"));
+    console.log(JSON.stringify(result, null, 2));
+  } finally {
     await browser.close();
   }
 }
