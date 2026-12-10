@@ -183,7 +183,29 @@ demo는 apply하지 않았다(이번 승인 범위가 아님). 그래서 원격�
 - #35는 `network.tf`, `network_variables.tf`, `network_outputs.tf`, `terraform.tfvars.example`만 추가한다. provider, backend, 공통 변수는 B 파일에 둔다는 UPD-022 10장 합의와 맞다.
 - `network.tf`가 참조하는 `var.project`, `var.environment`, `var.cluster_name`은 `demo/variables.tf`에 있다. #35 README가 기대하는 provider `default_tags`(Project, Environment, Owner, ManagedBy=terraform)도 `demo/providers.tf`에 있다.
 - 합쳐서 validate와 fmt를 통과했고 변수·출력 이름이 겹치지 않는다. `git merge-tree` 결과 충돌도 없다(`.gitignore`의 `backend.hcl`, `tfplan`, `*.tfplan` 세 줄은 #35와 같은 위치, 같은 내용).
-- #35가 병합되기 전이라 통합 Plan은 아직 만들지 않았다. 네트워크 리소스를 임시로 구현하지도 않았다.
+- #35는 2026-12-11 main(`7407909`)에 병합됐다. 통합 검증 결과는 6.1에 있다.
+
+### 6.1 main 병합 후 통합 검증 (2026-12-11, #35 병합 후)
+
+- `git fetch origin` 후 `origin/main`(`7407909`, #35 병합 포함)을 `infra/FGL-13-bootstrap-b`에 `--no-ff`로 병합했다. Terraform 파일과 `.gitignore`에서 충돌은 없었다.
+- 사용자의 미커밋 `.env.example` 변경은 병합 전에 `git stash`로 보존했다.
+  - main(#32)의 주석 변경과 한 줄이 충돌했다. 사용자 제목 주석과 main 설명 주석을 둘 다 남기는 방식으로 풀었다.
+  - stash 원본과 비교해 사용자 변경은 모두 그대로이고, main 주석 2줄만 추가된 것을 확인했다.
+  - 이 파일은 계속 미커밋 상태로 둔다.
+- `.gitignore`: Terraform 규칙에 중복 줄이 없다(`sort | uniq -d` 결과 0). `backend.hcl`, `tfplan`, `*.tfplan`은 #35와 같은 줄이라 한 번만 남았다.
+- `demo/`의 변수·출력 이름 중복: 0개.
+
+| 명령 | 결과 |
+|---|---|
+| `terraform fmt -check -recursive` | 통과 |
+| bootstrap `init -backend-config=bucket=...`, `validate` | 성공, Success |
+| bootstrap `plan -detailed-exitcode` | No changes, exit 0 |
+| demo `init -backend-config=bucket=...`, `validate` (공통 + 네트워크) | 성공, Success |
+| demo `plan -detailed-exitcode` (조회 전용, Plan 파일 저장 안 함) | `Plan: 15 to add, 0 to change, 0 to destroy`, exit 2 |
+
+- 통합 Plan의 15개는 #35 증적의 A Plan과 같은 구성이다. VPC 1, 서브넷 4, IGW 1, EIP 1, NAT 1, 라우트 테이블 2, 연결 4, 기본 SG 잠금 1이다.
+- AZ는 `ap-northeast-2a`, `ap-northeast-2b`가 자동 선택됐고, 출력값은 공통 2개와 네트워크 7개다.
+- Apply는 하지 않았다. 원격 객체는 여전히 `foglio/bootstrap/terraform.tfstate` 하나뿐이다.
 
 ## 7. 비용과 보안
 
