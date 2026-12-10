@@ -2,17 +2,21 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Poster } from "@/components/movie/Poster";
+import { ProviderLogo } from "@/components/home/ProviderLogo";
+import { TasteSelect } from "@/components/taste/TasteSelect";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { isApiError } from "@/lib/api/errors";
+import { useCatalog } from "@/lib/api/useCatalog";
 import { deleteWatchlist, getWatchlist, recordErrorMessage } from "@/lib/api/records";
 import type { WatchlistItem, WatchlistPage, WatchlistQuery, WatchlistSort } from "@/lib/types/archive";
 
 import { useRecordsVersion } from "./useWatched";
 import styles from "./Archive.module.css";
+import tasteStyles from "@/components/taste/Taste.module.css";
 
 const SORTS: { value: WatchlistSort; label: string }[] = [
   { value: "recent", label: "최근 담은 순" },
@@ -69,7 +73,7 @@ function Providers({ item }: { item: WatchlistItem }) {
   return (
     <ul aria-label={`시청 가능한 OTT: ${label}`} title={label} className="mt-[5px] flex h-[23px] items-center gap-1.5 overflow-hidden">
       {item.providers.slice(0, 4).map((provider) => {
-        const logo = provider.logo_url ?? (provider.code && LOGO_CODES.has(provider.code) ? `/ott/${provider.code}.png` : null);
+        const logo = provider.code && LOGO_CODES.has(provider.code) ? `/ott/${provider.code}.png` : provider.logo_url;
         return (
           <li key={provider.provider_id} className={`flex h-[23px] shrink-0 items-center rounded px-1 ${provider.subscribed ? "ring-1 ring-accent" : ""}`}>
             {logo ? <Image src={logo} alt="" width={34} height={21} className="h-[19px] w-auto object-contain" /> : <span className="text-xs text-ink-muted">{provider.name}</span>}
@@ -81,18 +85,18 @@ function Providers({ item }: { item: WatchlistItem }) {
   );
 }
 
+// 포스터, 개봉 연도, 평점과 OTT 정보를 같은 작품 카드 안에 모은다.
 function WatchlistCard({ item, busy, onRemove }: { item: WatchlistItem; busy: boolean; onRemove: () => void }) {
   const { movie } = item;
   return (
     <li className={styles.posterCard}>
       <Link href={`/movies/${movie.id}`} className={styles.posterLink}>
         <Poster title={movie.title} posterUrl={movie.poster_url} posterPath={movie.poster_path} genreIds={movie.genre_ids} sizes="(max-width: 1023px) 50vw, 243px" className={styles.posterImage} />
-        <p title={movie.title} className={styles.posterTitle}>{movie.title}</p>
+        <p title={movie.title} className={`${styles.posterTitle} ${tasteStyles.watchlistTitle}`}>{movie.title}</p>
+        <p className={styles.posterMeta}>{[movie.release_year, movie.rating === null ? null : `평점 ${movie.rating.toFixed(1)}`].filter((value) => value !== null).join(" / ")}</p>
       </Link>
       <Providers item={item} />
-      <button type="button" disabled={busy} onClick={onRemove} aria-label={`${movie.title} 보고 싶은 목록에서 빼기`} className={`${styles.posterRating} disabled:cursor-wait disabled:opacity-60`}>
-        {busy ? "빼는 중..." : "목록에서 빼기"}
-      </button>
+      <div className={tasteStyles.watchlistActions}><button type="button" disabled={busy} onClick={onRemove} aria-label={`${movie.title} 보고 싶은 목록에서 빼기`} className="disabled:cursor-wait disabled:opacity-60">{busy ? "빼는 중..." : "북마크 해제"}</button><Link href={`/movies/${movie.id}`} aria-label={`${movie.title} 상세 보기`}>상세 보기</Link></div>
     </li>
   );
 }
@@ -100,10 +104,10 @@ function WatchlistCard({ item, busy, onRemove }: { item: WatchlistItem; busy: bo
 // WF-15 보고 싶은 목록. 티켓 컬렉션과 같은 머리말, 보기 전환, 정렬, 포스터 카드 구성을 쓴다.
 export function WatchlistView() {
   const show = useToast();
+  const catalog = useCatalog();
   const [scope, setScope] = useState<WatchlistQuery["scope"]>("all");
   const [sort, setSort] = useState<WatchlistSort>("recent");
   const [removing, setRemoving] = useState<number | null>(null);
-  const sortId = useId();
   const { pages, error, loading, retry, more, reset } = useWatchlist(scope, sort);
   const last = pages?.[pages.length - 1] ?? null;
   const items = pages?.flatMap((page) => page.items) ?? [];
@@ -123,31 +127,28 @@ export function WatchlistView() {
     }
   }
 
-  const subtitle = loading ? "보고 싶은 목록을 불러오는 중" : total !== null ? `담아 둔 작품 ${total}편` : pages ? `담아 둔 작품 ${items.length}편 이상` : "보고 싶은 목록을 확인해 주세요";
+  const subtitle = loading ? "보고 싶은 목록을 불러오는 중" : total !== null ? `언젠가 볼 영화를 모아두세요. 총 ${total}편` : pages ? `언젠가 볼 영화를 모아두세요. ${items.length}편 이상` : "보고 싶은 목록을 확인해 주세요";
   // 전체 장애(502, 503)와 그 밖의 오류를 다른 문구로 안내한다.
   const errorMessage = isApiError(error) && (error.status === 502 || error.status === 503)
     ? "OTT 정보를 확인하는 서비스가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요."
     : "보고 싶은 목록을 불러오지 못했어요.";
 
   return (
-    <div className={styles.collection}>
-      <header className={styles.collectionHeader}>
-        <h1>보고 싶은 목록</h1>
-        <p className={styles.collectionSubtitle}>{subtitle}</p>
-        <div className={styles.toolbar}>
-          <div role="group" aria-label="OTT 범위" className={styles.segments}>
+    <section className={tasteStyles.page} aria-labelledby="watchlist-title">
+      <header className={tasteStyles.header}>
+        <h1 id="watchlist-title">보고 싶은 목록</h1>
+        <p>{subtitle}</p>
+        <div className={`${tasteStyles.toolbar} ${tasteStyles.watchlistTools}`}>
+          <div role="group" aria-label="OTT 범위" className={tasteStyles.tabs}>
             {(["all", "my_ott"] as const).map((option) => (
               <button key={option} type="button" aria-pressed={scope === option} onClick={() => { setScope(option); reset(); }}>
                 {option === "all" ? "전체" : "내 OTT"}
               </button>
             ))}
           </div>
-          <div className={styles.sort}>
-            <label htmlFor={sortId} className="sr-only">정렬</label>
-            <select id={sortId} value={sort} onChange={(event) => { setSort(event.target.value as WatchlistSort); reset(); }}>
-              {SORTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-            <span aria-hidden="true" className={styles.sortText}>{SORTS.find((option) => option.value === sort)?.label}<span className={styles.sortArrow} /></span>
+          {catalog.subscriptions.map((code) => <span key={code} className={tasteStyles.providerChip} title="내 구독 OTT"><ProviderLogo code={code} label /></span>)}
+          <div className={tasteStyles.watchlistSort}>
+            <TasteSelect label="정렬" value={sort} options={SORTS} onChange={(value) => { setSort(value as WatchlistSort); reset(); }} />
           </div>
         </div>
       </header>
@@ -155,23 +156,23 @@ export function WatchlistView() {
       {truncated && pages && <p role="status" className="mt-4 text-ink-muted">일부 작품의 OTT 정보를 확인하지 못해 목록이 일부만 보여요. <button type="button" onClick={retry} className="text-accent underline underline-offset-4">다시 확인</button></p>}
 
       {loading ? (
-        <div role="status" aria-label="보고 싶은 목록 불러오는 중" className={`${styles.loading} ${styles.posterGrid}`}>
+        <div role="status" aria-label="보고 싶은 목록 불러오는 중" className={tasteStyles.watchlistGrid}>
           {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="aspect-[242.578/339.609] w-full motion-reduce:animate-none" />)}
         </div>
       ) : error && !pages ? (
-        <div className={styles.collectionState}><ErrorState message={errorMessage} onRetry={retry} /></div>
+        <div className={tasteStyles.state}><ErrorState message={errorMessage} onRetry={retry} /></div>
       ) : items.length === 0 ? (
-        <div className={styles.collectionState}>
+        <div className={tasteStyles.state}>
           <EmptyState message={scope === "my_ott" ? "내 OTT에서 볼 수 있는 담아 둔 작품이 없어요." : "아직 담아 둔 작품이 없어요."} action={<Link href="/search" className="text-accent underline underline-offset-4">영화 탐색하기</Link>} />
         </div>
       ) : (
         <>
-          <ul className={styles.posterGrid}>
+          <ul className={tasteStyles.watchlistGrid}>
             {items.map((item) => <WatchlistCard key={item.movie.id} item={item} busy={removing === item.movie.id} onRemove={() => remove(item.movie.id)} />)}
           </ul>
           {last?.has_next && <div className="mt-8 flex justify-center"><button type="button" onClick={more} className={styles.posterRating} style={{ width: "auto", paddingInline: 32 }}>더 보기</button></div>}
         </>
       )}
-    </div>
+    </section>
   );
 }
