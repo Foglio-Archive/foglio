@@ -55,7 +55,7 @@ All checks passed!
 1 failed, 141 passed
 ```
 
-실패한 1개는 `tests/test_deadline.py::test_bedrock_client_never_retries_past_the_budget`다. 같은 장비에서 수정 전 `main`을 돌려도 `test_deadline.py`가 실패해서 이번 변경과 관계없는 기존 문제로 판단했다. 이 테스트는 FGL-10-B PR #32 에서 고쳐지고 있다. 새로 추가한 `tests/test_app_debug.py`는 통과했다.
+실패한 1개는 `tests/test_deadline.py::test_bedrock_client_never_retries_past_the_budget`다. 같은 장비에서 수정 전 `main`을 돌려도 실패해서 이번 변경과 관계없는 기존 문제로 판단했다. 원인과 조치는 4-1에 적었다. 새로 추가한 `tests/test_app_debug.py`는 통과했다.
 
 CI에 추가한 Compose 단계와 같은 명령을 로컬에서 실행했다.
 
@@ -78,6 +78,25 @@ http://localhost:8002/api/health/ready 200
 ```
 
 빌드 로그에서 Frontend는 `node:24-alpine@sha256:0b019592717d...`, Python 서비스는 `python:3.12-slim@sha256:5b5fe805d367...`로 받은 것을 확인했다.
+
+## 4-1. 추가: AI 테스트의 AWS 설정 격리 (2026-12-11)
+
+main에 PR #32 를 합친 뒤에도 A 로컬에서는 `tests/test_deadline.py::test_bedrock_client_never_retries_past_the_budget`가 `MissingDependencyException`(botocore[crt] 필요)으로 실패했다. 테스트가 실제 botocore 자격 증명 체인을 타서 개발자 PC의 `~/.aws/config` 프로필과 IMDS(169.254.169.254)까지 읽었기 때문이다. CI에는 AWS 설정이 없어 통과했다.
+
+`tests/conftest.py`에 모든 테스트에 적용되는 fixture를 추가해 AWS 설정 파일을 비우고 IMDS를 끄고 가짜 자격 증명을 넣었다.
+
+```bash
+# services/ai, 호스트 AWS 설정은 그대로 둔 상태
+ruff check .
+ruff format --check .
+pytest -q
+```
+
+```text
+All checks passed!
+37 files already formatted
+219 passed
+```
 
 ## 5. 영향과 주의
 
