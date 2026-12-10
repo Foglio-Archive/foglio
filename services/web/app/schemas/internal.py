@@ -98,3 +98,29 @@ class ReportContext(BaseModel):
     watched_movie_ids: list[int]
     high_rated_movie_ids: list[int]  # personal rating >= 4.0
     report: dict  # taste_context() values (FGL-08), same read transaction as the revision
+
+
+QuizCategory = Literal["director", "title", "release_year", "actor", "genre"]
+
+
+class QuizCandidate(BaseModel):
+    candidate_id: str
+    text: str
+
+
+class QuizFact(BaseModel):
+    """Game's Fact contract (services/game/app/schemas.py): one verified correct candidate."""
+
+    fact_id: str
+    movie_id: int
+    movie_title: str
+    title_clue: str | None
+    genre_ids: list[int]
+    category: QuizCategory
+    correct_candidate_id: str
+    candidates: list[QuizCandidate]
+    explanation: str
+
+
+class QuizFacts(BaseModel):
+    facts: list[QuizFact]

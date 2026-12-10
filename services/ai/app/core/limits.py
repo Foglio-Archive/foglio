@@ -26,6 +26,23 @@ class ChatLimiter:
         self._hits: dict[str, deque[float]] = {}
         self._active: dict[str, int] = {}
         self._running = 0
+        self._service_only = 0  # internal calls (Game quiz): no user, service count only
+
+    def acquire_service(self) -> int | None:
+        """A slot in the whole-service count only (an internal call has no user, and no
+        made-up user id is used): None on success, else Retry-After seconds."""
+        with self._lock:
+            if self._running >= self.service:
+                return 5
+            self._running += 1
+            self._service_only += 1
+            return None
+
+    def release_service(self) -> None:
+        with self._lock:
+            if self._service_only > 0:
+                self._service_only -= 1
+                self._running -= 1
 
     def acquire(self, user_id: str) -> int | None:
         """Take a slot: None on success, else the Retry-After seconds (nothing is taken)."""
