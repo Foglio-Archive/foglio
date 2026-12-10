@@ -68,7 +68,7 @@ docker build --platform linux/amd64 \
   --build-arg WEB_INTERNAL_URL=http://foglio-web.foglio.svc.cluster.local:8000 \
   --build-arg AI_INTERNAL_URL=http://foglio-ai.foglio.svc.cluster.local:8000 \
   --build-arg GAME_INTERNAL_URL=http://foglio-game.foglio.svc.cluster.local:8000 \
-  -t REPLACE_ECR/foglio-frontend:eks -f frontend/Dockerfile frontend
+  -t REPLACE_ECR/foglio-frontend:eks-v3 -f frontend/Dockerfile frontend
 ```
 
 빌드 및 게시 후 확인한 digest로 Deployment의 이미지 자리표시자를 교체해야 한다. 실행 시 서버 코드용으로도 같은 이름의 URL 환경변수를 지정했다. `APP_ENV`, `PUBLIC_BASE_URL`은 ConfigMap 참조다. 내부 URL을 `NEXT_PUBLIC_` 변수로 만들지 않았다. ALB는 `/api`를 먼저 백엔드로 보내므로 정상 EKS 요청은 Frontend rewrites까지 오지 않는다.
@@ -191,7 +191,10 @@ exit code: 0
 ## 8. 배포 전 확인할 사항
 
 - 실제 ECR 저장소와 linux/amd64 이미지 digest를 확정해야 한다. 두 이미지의 `REPLACE_ECR`, `sha256:REPLACE`를 교체해야 한다.
-- 두 팀 공인 IP와 접근 허용 범위를 확정하고 `REPLACE_TEAM_CIDRS`를 두 CIDR 항목으로 교체해야 한다. IP 값은 이번 작업에서 수집하지 않았다.
+  - 기반 인프라의 ECR 저장소는 태그 변경이 불가능한(`IMMUTABLE`) 설정이다. 같은 태그로 다른 이미지를 다시 올리면 push가 실패하므로 `eks-v2`, `eks-v3`처럼 빌드마다 고유 태그를 쓴다.
+  - Deployment에는 태그가 아니라 ECR이 돌려준 digest를 적는다. `aws ecr describe-images --repository-name foglio-frontend --image-ids imageTag=eks-v3 --query 'imageDetails[0].imageDigest'`로 확인한 값을 사용한다.
+- 클러스터 범위 객체(`Namespace`, `IngressClass`, `IngressClassParams`)는 A의 EKS 권한(클러스터 조회, `foglio`와 `monitoring` namespace 편집)으로 만들 수 없다. 이 세 파일은 클러스터 관리자 권한이 있는 B 또는 Argo CD가 먼저 적용하고, A는 `foglio` namespace 안의 Deployment, Service, Ingress를 적용한다.
+- 두 팀 공인 IP와 접근 허용 범위를 확정하고 `REPLACE_TEAM_CIDRS`를 두 CIDR 항목으로 교체해야 한다. IP 값은 저장소에 커밋하지 않고 팀 노션으로만 주고받으며, 적용 직전에 로컬 사본에서 교체한다.
 - Service별 ALB healthcheck annotation의 Auto Mode 적용과 CRD 스키마는 미확인이다. 공식 참조와 배포 대상의 지원 버전을 대조해야 한다.
 - ConfigMap과 Secret의 이름, 키, Game/Web/AI 토큰 및 헤더 일치를 B가 확인해야 한다.
 - HTTP로 발급된 ALB 주소에서 로그인 쿠키가 동작하는지 별도 확인이 필요하다. 이번 작업에서는 Web의 쿠키 정책이나 공개 URL 값을 변경하지 않았다.
