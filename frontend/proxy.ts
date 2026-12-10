@@ -13,8 +13,10 @@ const PUBLIC_PAGES = ["/login", "/register"];
 async function sessionGate(request: NextRequest): Promise<NextResponse | null> {
   const { pathname, searchParams } = request.nextUrl;
   if (PUBLIC_PAGES.includes(pathname)) return null;
-  // 예시 응답 스위치(?kino_mock=1 등)로 백엔드 없이 화면을 확인할 때는 막지 않는다.
-  if ([...searchParams].some(([key, value]) => key.endsWith("_mock") && value === "1")) return null;
+  // 개발 환경에서 예시 응답 스위치(?kino_mock=1 등)로 백엔드 없이 화면을 볼 때만 확인을 건너뛴다.
+  // 운영에서는 주소에 스위치를 붙여도 로그인 확인이 그대로 돈다.
+  const mockPreview = [...searchParams].some(([key, value]) => key.endsWith("_mock") && value === "1");
+  if (process.env.APP_ENV === "development" && mockPreview) return null;
   const toLogin = () => NextResponse.redirect(new URL("/login", request.url));
   const cookie = request.headers.get("cookie") ?? "";
   if (!request.cookies.has(SESSION_COOKIE)) return toLogin();
