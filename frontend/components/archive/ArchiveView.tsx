@@ -2,19 +2,13 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
-import type { MockState } from "@/lib/api/mock/home";
 
 import { Ticket } from "./Ticket";
 import { useWatched } from "./useWatched";
 import styles from "./Archive.module.css";
-
-function readMockState(value: string | null): MockState {
-  return value === "loading" || value === "error" || value === "empty" ? value : "normal";
-}
 
 // 소장 수는 데이터 그대로 표시하고 같은 버튼으로 컬렉션에 진입한다.
 function CollectionButton({ total }: { total: number }) {
@@ -30,8 +24,7 @@ function CollectionButton({ total }: { total: number }) {
 
 // WF-12 나의 아카이브. 최근 관람순 고정이며 화살표로 한 장씩 넘긴다.
 export function ArchiveView() {
-  const mockState = readMockState(useSearchParams().get("mock_state"));
-  const { data, failed, loading, retry } = useWatched("recent", mockState);
+  const { data, failed, loading, retry } = useWatched("recent");
   const [index, setIndex] = useState(0);
   const items = data?.items ?? [];
   // 봤어요 해제로 장수가 줄어도 범위 안의 티켓을 보여 준다.

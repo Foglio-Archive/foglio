@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { useRecordsVersion } from "@/components/archive/useWatched";
 import { getHomeSection, type HomeOptions } from "@/lib/api/home";
 import type { HomeSectionId, SectionPage } from "@/lib/types/movie";
 
@@ -16,6 +17,8 @@ export function useHomeSection(
 ) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
+  // 관람, 관심, 별점이 바뀌면 같은 조건으로 다시 받되, 받는 동안 지금 목록을 그대로 보여 준다.
+  const version = useRecordsVersion();
   const { period, providerCodes, genreId, themeId } = options;
   const key = JSON.stringify([section, period, providerCodes, genreId, themeId, attempt]);
 
@@ -23,14 +26,15 @@ export function useHomeSection(
     let active = true;
     getHomeSection(section, { period, providerCodes, genreId, themeId }).then(
       (data) => active && setResult({ key, data, failed: false }),
-      () => active && setResult({ key, data: null, failed: true }),
+      // 기록 변경 뒤 재조회만 실패하면 이전 목록을 유지한다.
+      () => active && setResult((previous) => (previous?.key === key && previous.data ? previous : { key, data: null, failed: true })),
     );
     return () => {
       active = false;
     };
     // key가 section, period, providerCodes, genreId, themeId, attempt를 모두 담는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, version]);
 
   const current = result?.key === key ? result : null;
   return {
