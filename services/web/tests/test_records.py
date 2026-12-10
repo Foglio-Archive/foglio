@@ -1,15 +1,21 @@
 """FGL-07: watched (ticket), ratings and watchlist (03 §5, 04 §4.4 / §7)."""
 
+import itertools
 import json
 import uuid
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
+from sqlalchemy.orm import Session
 
+from app.core import clock as clock_module
 from app.core.cache import cache
 from app.core.db import SessionLocal
 from app.models import Movie, MovieCredit, MovieGenre, User, UserMovieRecord
 from app.services import records as records_service
+from app.services.snapshots import write_movie_snapshot
 from tests.conftest import new_client, onboarded_client, register
 from tests.test_auth import parallel
 from tests.test_home import mapping, offers  # noqa: F401 - fixture
@@ -186,15 +192,15 @@ def test_bookmark_becomes_watched_and_is_not_restored(client, fake_tmdb):
 def test_failure_inside_the_transaction_rolls_everything_back(client, fake_tmdb, monkeypatch):
     fresh = 31337  # never stored by another test
     film(fake_tmdb, fresh)
-    real = records_service.clock.kst_today
+    real = records_service.clock.kst_date
 
-    def boom():  # fails after the snapshot write and the ticket counter increment
+    def boom(_at):  # fails after the snapshot write and the ticket counter increment
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(records_service.clock, "kst_today", boom)
+    monkeypatch.setattr(records_service.clock, "kst_date", boom)
     with pytest.raises(RuntimeError):
         watch(client, fresh)
-    monkeypatch.setattr(records_service.clock, "kst_today", real)
+    monkeypatch.setattr(records_service.clock, "kst_date", real)
     uid = user_id(client)
     assert next_no(uid) == 1 and row(uid, fresh) is None
     with SessionLocal() as db:
@@ -532,3 +538,130 @@ def test_detail_home_and_lists_show_the_same_record(client, fake_tmdb):
     assert [m["id"] for m in classics] == [2]  # watched movie excluded
     archive = client.get("/api/me/watched").json()["items"][0]
     assert archive["record"] == watch(client).json()
+
+
+# --- R1: lock-time results survive changes made right after the lock is released --------
+
+
+def watched_row(uid: str, movie_id: int, number: int) -> UserMovieRecord:
+    at = "2026-12-10T02:00:00.000000Z"
+    return UserMovieRecord(
+        user_id=uid, movie_id=movie_id, status="watched", ticket_id=str(uuid.uuid4()),
+        ticket_number=number, watched_at=at, watched_date="2026-12-10", updated_at=at,
+    )  # fmt: skip
+
+
+def bookmark_row(uid: str, movie_id: int) -> UserMovieRecord:
+    at = "2026-12-10T02:00:00.000000Z"
+    return UserMovieRecord(
+        user_id=uid, movie_id=movie_id, status="bookmarked", bookmarked_at=at, updated_at=at
+    )
+
+
+@contextmanager
+def race(monkeypatch, before, after):
+    """Forces one interleaving with a competing request.
+
+    `before(db)` commits while the request is outside the lock (after its first check and
+    the TMDB fetch); `after(db)` commits right after the request's first rollback under the
+    write lock, i.e. the moment the lock is released on the "already there" branch.
+    """
+    real_snapshot, real_lock = records_service._snapshot, records_service._locked_user
+    armed = []
+
+    def snapshot(db, movie_id):
+        snap = real_snapshot(db, movie_id)
+        with SessionLocal() as other:
+            write_movie_snapshot(other, snap)
+            other.add(before())
+            other.commit()
+        return snap
+
+    def locked(db, uid):
+        owner = real_lock(db, uid)
+        armed.append(True)
+        return owner
+
+    def on_rollback(session):
+        if armed:
+            armed.clear()
+            with SessionLocal() as other:
+                after(other)
+                other.commit()
+
+    monkeypatch.setattr(records_service, "_snapshot", snapshot)
+    monkeypatch.setattr(records_service, "_locked_user", locked)
+    event.listen(Session, "after_rollback", on_rollback)
+    try:
+        yield
+    finally:
+        event.remove(Session, "after_rollback", on_rollback)
+
+
+def delete_rows(db):
+    db.execute(UserMovieRecord.__table__.delete())
+
+
+def test_watch_race_returns_the_locked_ticket_even_if_deleted_after_unlock(
+    client, fake_tmdb, monkeypatch
+):
+    film(fake_tmdb, MOVIE)
+    uid = user_id(client)
+    competing = watched_row(uid, MOVIE, 7)
+    ticket_id = competing.ticket_id
+    with race(monkeypatch, lambda: competing, delete_rows):
+        res = watch(client)
+    assert res.status_code == 200
+    body = res.json()
+    assert (body["ticket_id"], body["ticket_number"], body["watched"]) == (
+        ticket_id,
+        "000007",
+        True,
+    )
+    assert row(uid) is None and next_no(uid) == 1  # deleted after unlock; no ticket issued
+
+
+def to_watched(db):
+    db.execute(
+        update(UserMovieRecord).values(
+            status="watched", bookmarked_at=None, ticket_id=str(uuid.uuid4()), ticket_number=9,
+            watched_at="2026-12-10T03:00:00.000000Z", watched_date="2026-12-10",
+        )
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("found", "after", "status", "bookmarked"),
+    [("bookmarked", delete_rows, 200, True), ("bookmarked", to_watched, 200, True),
+     ("watched", delete_rows, 409, None)],
+    ids=["bookmark-deleted", "bookmark-watched", "watched-deleted"],
+)  # fmt: skip
+def test_watchlist_race_answers_with_the_locked_state(
+    client, fake_tmdb, monkeypatch, found, after, status, bookmarked
+):
+    film(fake_tmdb, MOVIE)
+    uid = user_id(client)
+    competing = bookmark_row(uid, MOVIE) if found == "bookmarked" else watched_row(uid, MOVIE, 3)
+    with race(monkeypatch, lambda: competing, after):
+        res = bookmark(client)
+    assert res.status_code == status
+    if status == 200:
+        assert res.json()["bookmarked"] is bookmarked and res.json()["watched"] is False
+    else:
+        assert res.json()["error"]["code"] == "ALREADY_WATCHED"
+
+
+def test_watched_at_and_date_come_from_one_instant(client, fake_tmdb, monkeypatch):
+    film(fake_tmdb, MOVIE)
+    uid = user_id(client)
+    edge = datetime(2026, 12, 10, 14, 59, 59, 999999, tzinfo=UTC)  # 23:59:59.999999 KST
+    assert clock_module.kst_date(edge) == "2026-12-10"
+    assert clock_module.kst_date(edge + timedelta(microseconds=1)) == "2026-12-11"
+    # every clock read flips across KST midnight: two reads can never agree on the day
+    ticks = itertools.cycle([edge, edge + timedelta(microseconds=1)])
+    monkeypatch.setattr(clock_module, "now", lambda: next(ticks))
+    body = watch(client).json()
+    rec = row(uid)
+    assert body["watched_date"] == rec.watched_date
+    assert rec.watched_date == clock_module.kst_date(clock_module.from_db(rec.watched_at))
+    assert rec.watched_at[:10] == "2026-12-10" and len(rec.watched_date) == 10  # formats kept

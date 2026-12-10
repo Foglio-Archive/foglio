@@ -287,3 +287,111 @@ DB 보존 (`foglio_web-data` 볼륨 유지, 삭제·초기화 없음):
 
 - 이 SHA 기록은 별도 증적 커밋으로 추가했다 (FGL-06과 같은 방식).
 - main push, 병합, PR 생성은 하지 않았다.
+
+## 11. R1 — 경계 조건 보완 (기준 HEAD `579e4e4`)
+
+### R1-01. rollback 이후 ORM 객체 접근 방지
+
+원인:
+
+- SQLAlchemy `rollback()`은 세션의 ORM 객체를 모두 만료시킨다.
+- `put_watched()`와 `put_watchlist()`의 경쟁 분기는 잠금 안에서 기존 기록을 찾은 뒤, rollback을 먼저 하고 그다음에 `rec.status`나 `record_dto(rec)`를 읽었다.
+- rollback으로 잠금이 풀린 직후 다른 요청이 그 행을 지우면, 재조회 중 `ObjectDeletedError`가 나서 500이 된다. 행이 바뀌면 잠금 때와 다른 응답이 나간다.
+
+수정 (`services/web/app/services/records.py`):
+
+| 위치 | 변경 |
+|---|---|
+| `put_watched` 경쟁 분기 | 잠금 안에서 `MovieRecord`를 먼저 만들고, rollback 후 그 값을 반환한다 |
+| `put_watchlist` 경쟁 분기 | 잠금 안에서 응답 DTO를 만들거나 watched 여부(→ 409)를 정한 뒤 rollback한다 |
+| `put_rating` | 응답 DTO를 commit 전, 잠금 안에서 만든다 |
+| 쓰기 함수 6개 | 같은 패턴을 점검하다 발견. `begin_immediate()`도 읽기 트랜잭션을 rollback해서 `user`를 만료시킨다. 그래서 `user.id`를 잠금 전에 문자열로 먼저 읽는다. `_set_rating`은 `uid`를 인자로 받는다 |
+
+다른 분기 점검 결과:
+
+- `_locked_user`와 `put_rating`의 409 분기는 rollback 후 예외만 던지고 ORM 객체를 읽지 않는다.
+- 커밋 후의 `record_dto()`는 `expire_on_commit=False`라 만료되지 않는다.
+- 목록 조회 함수에는 rollback이 없다.
+
+계약 유지:
+
+- 이미 관람한 영화 PUT은 같은 티켓을 반환하고, 관심 등록은 처음 `bookmarked_at`을 유지한다.
+- 관람작 관심 등록은 409 `ALREADY_WATCHED` 그대로다.
+- API 경로, DTO, 스키마는 변경하지 않았다.
+
+### R1-02. 동일 시각 기반 관람 날짜
+
+- 원인: `watched_at`은 `clock.now()`로, `watched_date`는 `clock.kst_today()`가 다시 읽은 `now()`로 계산했다. 두 번 읽는 사이에 KST 자정이 지나면 날짜가 어긋난다.
+- 수정:
+  - `app/core/clock.py`에 `kst_date(dt)`를 추가했다. `kst_today()`는 `kst_date(now())`이며 동작은 같다.
+  - `put_watched()`는 한 번 읽은 `now`에서 `to_db(now)`(UTC)와 `kst_date(now)`(KST)를 함께 계산한다.
+  - 형식은 그대로다: `YYYY-MM-DDTHH:MM:SS.ffffffZ` / `YYYY-MM-DD`.
+
+### 회귀 테스트 (`tests/test_records.py`, +5)
+
+실행 순서는 이벤트로 고정해 재현 가능하게 했다. 테스트 헬퍼 `race()`는 다음을 순서대로 일으킨다:
+
+1. 요청이 잠금 밖에서 첫 확인과 TMDB 조회를 마친 직후, 다른 세션이 경쟁 기록을 커밋한다 (`_snapshot` 래핑).
+2. 요청이 쓰기 잠금 안에서 그 기록을 발견하고 rollback하는 순간, 다른 세션이 기록을 삭제하거나 전환한다 (`_locked_user` 이후 첫 `after_rollback` 이벤트).
+
+| 테스트 | 수정 후 기대 결과 | 수정 전 코드 결과 |
+|---|---|---|
+| `test_watch_race_returns_the_locked_ticket_even_if_deleted_after_unlock` | 200, 잠금 때 본 티켓(`000007`), 새 번호 발급 없음 | `ObjectDeletedError` (500) |
+| `test_watchlist_race_answers_with_the_locked_state[bookmark-deleted]` | 200 bookmarked | `ObjectDeletedError` |
+| `...[bookmark-watched]` (잠금 해제 직후 관람으로 전환) | 200 bookmarked (잠금 때 상태) | 409 (잠금 밖 재조회 값) |
+| `...[watched-deleted]` | 409 `ALREADY_WATCHED` | `ObjectDeletedError` |
+| `test_watched_at_and_date_come_from_one_instant` | 시계를 읽을 때마다 KST 23:59:59.999999와 00:00:00.000000이 번갈아 나와도 `watched_date`가 `watched_at`의 KST 날짜와 같다. `kst_date` 경계값도 확인 | `watched_date` `2026-12-11`, `watched_at`의 KST 날짜는 `2026-12-10` → 실패 |
+
+수정 전 코드 확인 방법: `579e4e4`의 `records.py`로 바꿔 신규 5개를 실행했고, `5 failed`였다. 그 뒤 수정본으로 복원했다.
+
+- 기존 `test_failure_inside_the_transaction_rolls_everything_back`의 예외 주입 지점을 `kst_today`에서 `kst_date`로 옮겼다. 테스트 의도는 같다: 스냅샷 쓰기와 번호 증가 뒤에 실패시켜 전체 롤백을 확인한다.
+
+### 실행 결과
+
+```
+$ cd services/web
+$ .venv/Scripts/ruff check .
+All checks passed!
+$ .venv/Scripts/ruff format --check .
+65 files already formatted
+$ .venv/Scripts/python -m pytest -q        # 1회차
+488 passed in 84.99s (0:01:24)
+$ .venv/Scripts/python -m pytest -q        # 2회차
+488 passed in 82.61s (0:01:22)
+```
+
+488 = 기존 483 + 신규 5.
+
+### Docker (기존 볼륨 유지)
+
+- `docker compose build web && up -d web`
+  - live 200, ready 200 (`database ok`, `migration ok`), `uid=10001(app)`, alembic `0001 (head)`.
+  - 재빌드 전후 DB가 같다: users 15, sessions 19, movies 9, records 10. 해시 `1eca568ff3d149c2` / `0afe9cc4ecf38f9f`. FGL-07 검증 사용자 D, E가 포함된 상태다.
+- 사용자 D의 기존 세션으로 확인한 흐름 (실제 TMDB):
+
+  | 요청 | 결과 |
+  |---|---|
+  | 인셉션 관람 | `000002` |
+  | 다시 관람 | 같은 티켓 |
+  | 해제 ×2 | 204, 204 |
+  | 재관람 | 새 UUID, `000005` |
+  | 관심 등록 ×2 | 200, 200 |
+  | 관심 → 관람 | `000006` |
+  | 관람 목록 | 4편, 번호 내림차순 |
+
+- DB 점검:
+  - watched 11행 모두 `watched_date`가 `watched_at`의 KST 날짜와 같다 (불일치 0).
+  - `integrity_check` ok, FK 위반 0, 중복 ticket_id 0.
+- 로그 22줄: 토큰 0, `traceback|authorization|bearer|foglio_session=|ObjectDeletedError` 0, unhandled 0.
+
+### R1 변경 파일
+
+- `services/web/app/core/clock.py`
+- `services/web/app/services/records.py`
+- `services/web/tests/test_records.py`
+
+### R1 미완료 사항
+
+- 지시서 범위에 따라 관심 목록 성능 최적화와 `year`/`q` 필터는 하지 않았다.
+- PR 생성, main 병합, FGL-08-B는 진행하지 않았다.
+- 커밋 SHA는 push 후 아래에 기록한다.

@@ -93,16 +93,18 @@ def _locked_user(db: Session, user_id: str) -> User:
 
 
 def put_watched(db: Session, user: User, movie_id: int) -> dto.MovieRecord:
-    rec = _row(db, user.id, movie_id)
+    uid = user.id  # begin_immediate() expires `user`; keep the id as a plain value
+    rec = _row(db, uid, movie_id)
     if rec is not None and rec.status == WATCHED:
         return record_dto(movie_id, rec)  # idempotent: no TMDB call, ticket kept
     snap = _snapshot(db, movie_id)
 
-    owner = _locked_user(db, user.id)
-    rec = _row(db, user.id, movie_id)  # re-check under the write lock (concurrent PUT)
+    owner = _locked_user(db, uid)
+    rec = _row(db, uid, movie_id)  # re-check under the write lock (concurrent PUT)
     if rec is not None and rec.status == WATCHED:
+        found = record_dto(movie_id, rec)  # built under the lock: rollback expires `rec`
         db.rollback()
-        return record_dto(movie_id, rec)
+        return found
     if snap is not None:
         write_movie_snapshot(db, snap)
     number = owner.next_ticket_no  # numbers are never reused, even after a delete
@@ -114,12 +116,12 @@ def put_watched(db: Session, user: User, movie_id: int) -> dto.MovieRecord:
         "ticket_id": str(uuid.uuid4()),
         "ticket_number": number,
         "watched_at": clock.to_db(now),
-        "watched_date": clock.kst_today(),
+        "watched_date": clock.kst_date(now),
         "rating_half": None,
         "updated_at": clock.to_db(now),
     }
     if rec is None:
-        rec = UserMovieRecord(user_id=user.id, movie_id=movie_id, **fields)
+        rec = UserMovieRecord(user_id=uid, movie_id=movie_id, **fields)
         db.add(rec)
     else:  # bookmarked -> watched
         for key, value in fields.items():
@@ -130,10 +132,11 @@ def put_watched(db: Session, user: User, movie_id: int) -> dto.MovieRecord:
 
 def delete_watched(db: Session, user: User, movie_id: int) -> None:
     """Removes the ticket and its rating; a bookmark is not restored. Repeats are no-ops."""
+    uid = user.id
     begin_immediate(db)
     db.execute(
         delete(UserMovieRecord).where(
-            UserMovieRecord.user_id == user.id,
+            UserMovieRecord.user_id == uid,
             UserMovieRecord.movie_id == movie_id,
             UserMovieRecord.status == WATCHED,
         )
@@ -141,12 +144,12 @@ def delete_watched(db: Session, user: User, movie_id: int) -> None:
     db.commit()
 
 
-def _set_rating(db: Session, user: User, movie_id: int, half: int | None) -> int:
+def _set_rating(db: Session, uid: str, movie_id: int, half: int | None) -> int:
     begin_immediate(db)
     result = db.execute(
         update(UserMovieRecord)
         .where(
-            UserMovieRecord.user_id == user.id,
+            UserMovieRecord.user_id == uid,
             UserMovieRecord.movie_id == movie_id,
             UserMovieRecord.status == WATCHED,
         )
@@ -157,16 +160,17 @@ def _set_rating(db: Session, user: User, movie_id: int, half: int | None) -> int
 
 
 def put_rating(db: Session, user: User, movie_id: int, rating: float) -> dto.MovieRecord:
-    if not _set_rating(db, user, movie_id, round(rating * 2)):
+    uid = user.id
+    if not _set_rating(db, uid, movie_id, round(rating * 2)):
         db.rollback()
         raise _watch_required()
-    rec = _row(db, user.id, movie_id)
+    found = record_dto(movie_id, _row(db, uid, movie_id))  # under the lock, before commit
     db.commit()
-    return record_dto(movie_id, rec)
+    return found
 
 
 def delete_rating(db: Session, user: User, movie_id: int) -> None:
-    _set_rating(db, user, movie_id, None)  # no watched row / no rating: still 204
+    _set_rating(db, user.id, movie_id, None)  # no watched row / no rating: still 204
     db.commit()
 
 
@@ -174,25 +178,27 @@ def delete_rating(db: Session, user: User, movie_id: int) -> None:
 
 
 def put_watchlist(db: Session, user: User, movie_id: int) -> dto.MovieRecord:
-    rec = _row(db, user.id, movie_id)
+    uid = user.id
+    rec = _row(db, uid, movie_id)
     if rec is not None and rec.status == WATCHED:
         raise _already_watched()
     if rec is not None:
         return record_dto(movie_id, rec)  # first bookmarked_at kept
     snap = _snapshot(db, movie_id)
 
-    _locked_user(db, user.id)
-    rec = _row(db, user.id, movie_id)
-    if rec is not None:
+    _locked_user(db, uid)
+    rec = _row(db, uid, movie_id)
+    if rec is not None:  # concurrent PUT won: answer with what the lock saw
+        found = None if rec.status == WATCHED else record_dto(movie_id, rec)
         db.rollback()
-        if rec.status == WATCHED:
+        if found is None:
             raise _already_watched()
-        return record_dto(movie_id, rec)
+        return found
     if snap is not None:
         write_movie_snapshot(db, snap)
     now = clock.to_db(clock.now())
     rec = UserMovieRecord(
-        user_id=user.id, movie_id=movie_id, status=BOOKMARKED, bookmarked_at=now, updated_at=now
+        user_id=uid, movie_id=movie_id, status=BOOKMARKED, bookmarked_at=now, updated_at=now
     )
     db.add(rec)
     db.commit()
@@ -200,10 +206,11 @@ def put_watchlist(db: Session, user: User, movie_id: int) -> dto.MovieRecord:
 
 
 def delete_watchlist(db: Session, user: User, movie_id: int) -> None:
+    uid = user.id
     begin_immediate(db)
     db.execute(
         delete(UserMovieRecord).where(
-            UserMovieRecord.user_id == user.id,
+            UserMovieRecord.user_id == uid,
             UserMovieRecord.movie_id == movie_id,
             UserMovieRecord.status == BOOKMARKED,
         )
