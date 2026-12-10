@@ -58,7 +58,7 @@ def test_cap_counts_twenty_unique_recommendable_titles(client, model, web):
                     uses(("discover_movies", {"page": 2})), pick(20, 26, 1)]  # fmt: skip
     _, events = ask(client, "추천해줘")
     second = view(model, 2)
-    shown = [m["movie_id"] for m in second["movies"] if m["recommendable"]]
+    shown = [m["movie_id"] for m in second["movies"]]  # discover shows recommendable rows only
     assert shown == list(range(10, 21))  # 15 from page 1 + 16..20 new = 20 unique
     assert second["has_next"] is False and "상한" in second["note"]
     assert ids(events) == [20, 1]  # 26 is past the cap: neither shown nor usable

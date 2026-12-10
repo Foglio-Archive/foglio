@@ -190,25 +190,47 @@ def _short(text: str | None, limit: int) -> str | None:
     return text if not text or len(text) <= limit else text[:limit] + "…"
 
 
+def _row(item: dict) -> dict:
+    movie = item["movie"]
+    return {
+        "movie_id": movie["id"],
+        "title": movie["title"],
+        "original_title": movie["original_title"],
+        "year": _year(movie),
+        "genre_ids": movie["genre_ids"],
+        "vote_count": movie["vote_count"],
+        "rating": movie["rating"],
+        "watched": movie["watched"],
+        "recommendable": item["recommendable"],
+        "overview": _short(item["overview"], OVERVIEW_CHARS),
+    } | ({"conflict_cues": cues} if (cues := conflict_cues(item["overview"])) else {})
+
+
+def _candidate_row(item: dict) -> dict:
+    """A discover row (R3 token trim): only what a pick is judged on. Every row shown is
+    recommendable (R5 already means 100+ votes); a watched one has no overview to judge."""
+    movie = item["movie"]
+    row = {"movie_id": movie["id"], "title": movie["title"], "year": _year(movie),
+           "genre_ids": movie["genre_ids"], "rating": movie["rating"]}  # fmt: skip
+    if movie["watched"]:
+        return row | {"watched": True}
+    return (
+        row
+        | {"overview": _short(item["overview"], OVERVIEW_CHARS)}
+        | ({"conflict_cues": cues} if (cues := conflict_cues(item["overview"])) else {})
+    )
+
+
 def _list_view(items: list[dict], body: dict, capped: bool, shared: bool, ledger: Ledger) -> dict:
     usable = sum(i["recommendable"] and not i["movie"]["watched"] for i in items)
+    # Discover is for recommendations: a title that can never be a card is not shown (it stays
+    # in the ledger). Search keeps every row for movie questions.
+    if body["action"] == "discover":
+        rows = [_candidate_row(i) for i in items if i["recommendable"]]
+    else:
+        rows = [_row(i) for i in items]
     view = {
-        "movies": [
-            {
-                "movie_id": i["movie"]["id"],
-                "title": i["movie"]["title"],
-                "original_title": i["movie"]["original_title"],
-                "year": _year(i["movie"]),
-                "genre_ids": i["movie"]["genre_ids"],
-                "vote_count": i["movie"]["vote_count"],
-                "rating": i["movie"]["rating"],
-                "watched": i["movie"]["watched"],
-                "recommendable": i["recommendable"],
-                "overview": _short(i["overview"], OVERVIEW_CHARS),
-            }
-            | ({"conflict_cues": cues} if (cues := conflict_cues(i["overview"])) else {})
-            for i in items
-        ],
+        "movies": rows,
         "page": body["page"],
         "has_next": body["has_next"] and not (capped or shared),
         "usable": usable,  # recommendable and unwatched on this page

@@ -9,7 +9,7 @@
 import pytest
 
 from app.services.orchestrator import MOOD_NOTE, TEXT
-from tests.conftest import DISNEY, NETFLIX, ask, candidate, cards, offer, text_of
+from tests.conftest import DISNEY, NETFLIX, ask, candidate, cards, offer, text_of, uses
 from tests.test_r2_quality import CALM, CHAOS, DISCOVER, answer, ids, mood, run
 
 WAVVE = offer("wavve", "웨이브", subscribed=True, provider_id=356)
@@ -165,3 +165,20 @@ def test_reset_drops_earlier_conditions(client, model, web):  # R3-04
         client, model, web, stale, pool, "내 OTT에서 볼 영화", "…", "아까 조건은 빼고 추천해 줘"
     )
     assert ids(events) == [1, 2]
+
+
+def test_discover_rows_carry_only_what_a_pick_needs(client, model, web):  # R3 token trim
+    web.lists["discover"] = [candidate(1, overview=CALM), candidate(2, recommendable=False),
+                             candidate(3, watched=True, overview=CALM)]  # fmt: skip
+    model.script = [DISCOVER, answer({"movie_id": 1})]
+    ask(client, "영화 추천해 줘")
+    rows = model.calls[1][0][-1]["content"][0]["toolResult"]["content"][0]["json"]["movies"]
+    assert [r["movie_id"] for r in rows] == [1, 3]  # 2 can never be a card: not shown
+    assert set(rows[0]) == {"movie_id", "title", "year", "genre_ids", "rating", "overview"}
+    assert rows[1]["watched"] is True and "overview" not in rows[1]
+    # search keeps every row and field: movie questions need them
+    web.lists["search"] = [candidate(2, recommendable=False)]
+    model.script = [uses(("search_movies", {"q": "영화 2"})), answer({"movie_id": 2})]
+    ask(client, "영화 2 찾아 줘")
+    rows = model.calls[-1][0][-1]["content"][0]["toolResult"]["content"][0]["json"]["movies"]
+    assert rows[0]["recommendable"] is False and "original_title" in rows[0]
