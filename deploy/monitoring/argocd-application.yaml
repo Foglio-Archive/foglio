@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: foglio-monitoring
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.6.0
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles:
+          - $values/deploy/monitoring/values.yaml
+    # 저장소의 기존 설정을 차트에 전달한다.
+    - repoURL: https://github.com/Foglio-Archive/foglio.git
+      targetRevision: main
+      ref: values
+    # 기존 kustomization으로 대시보드 ConfigMap만 생성한다.
+    - repoURL: https://github.com/Foglio-Archive/foglio.git
+      targetRevision: main
+      path: deploy/monitoring
+  # grafana-admin Secret은 A가 monitoring에 미리 생성하고 수동 Sync한다.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      # 큰 CRD의 클라이언트 적용 annotation 크기 제한을 피한다.
+      - ServerSideApply=true

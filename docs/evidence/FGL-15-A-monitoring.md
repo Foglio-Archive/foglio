@@ -121,4 +121,30 @@ shellcheck는 설치되어 있지 않아 실행하지 않았다.
 - EKS Auto Mode에서 node-exporter(hostNetwork, hostPID, 9100 포트) DaemonSet 기동 여부와 `karpenter.sh/do-not-disrupt` 주석 적용 여부는 실제 클러스터에서 확인해야 한다.
 - 설치 직후 할 일: Prometheus targets에서 kubelet, node-exporter, kube-state-metrics `UP` 확인, 대시보드 8개 패널에 값이 나오는지 확인, 7-1, 7-2가 비면 foglio 파드 requests, limits 설정 여부 확인.
 - 강사 제출물: 필수 지표 대시보드 캡처, 전후 비교 캡처 2장 이상과 해석(README 5장), A와 B 각자 직접 조회한 캡처.
-- Argo CD Monitoring Application으로 옮길지 결정. 옮기면 Helm 직접 설치본을 먼저 제거해 소유자가 둘이 되지 않게 한다.
+- 2026-12-11 기준 Argo CD 설치 경로는 5장에 정리했다. 기존 Helm 직접 설치본이 있다면 관리 주체 전환을 먼저 협의해 중복 관리를 피한다.
+
+## 5. Argo CD를 통한 설치
+
+A의 EKS 권한은 클러스터 조회와 `foglio`, `monitoring` 네임스페이스 편집으로 제한된다. 차트가 요구하는 CRD, ClusterRole, webhook은 클러스터 범위 권한이 필요하므로 B 또는 Argo CD 관리자가 설치를 맡는다.
+
+1. B 또는 관리자가 클러스터 관리자 권한으로 Argo CD를 설치하고, `monitoring` 네임스페이스를 준비한다. `default` 프로젝트와 대상 클러스터 권한에서 차트의 클러스터 범위 리소스 생성을 허용해야 한다.
+2. A가 Sync 전에 `kubectl`로 `monitoring`에 `grafana-admin` Secret을 만든다. 키는 `admin-user`, `admin-password`이며 비밀값과 Secret manifest는 Git에 넣지 않는다.
+3. 변경 사항이 `main`에 병합된 뒤 B 또는 관리자가 `deploy/monitoring/argocd-application.yaml`을 Argo CD에 등록하고 수동 Sync한다. `spec.sources`는 차트 `94.6.0`, `main`의 기존 values, 대시보드 경로를 함께 사용한다. 자동 Sync는 설정하지 않는다.
+4. A가 Grafana를 port-forward로 열고 필수 지표 대시보드와 전후 비교 화면을 캡처한다. 실제 수집 상태와 패널 값은 설치 후 확인한다.
+
+`CreateNamespace=true`는 대상 네임스페이스 생성을 허용하지만, Secret을 먼저 만들려면 네임스페이스가 Sync 전에 있어야 한다. `ServerSideApply=true`는 큰 CRD가 클라이언트 적용 annotation 크기 제한에 걸리는 문제를 피하기 위한 설정이다.
+
+기존 `kustomization.yaml`은 대시보드 JSON에서 ConfigMap 하나만 생성한다. 새 Application, values, 설치 스크립트, Secret을 적용 대상으로 포함하지 않으므로 세 번째 소스에서 그대로 사용할 수 있다. `install.sh`는 클러스터 관리자용 대체 설치 경로로 유지하며, 같은 설치본을 Argo CD와 동시에 관리하지 않는다.
+
+### 5-1. 2026-12-11 로컬 검증
+
+공식 문서의 [여러 소스와 외부 values 참조](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)와 [Sync 옵션](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/)에서 `spec.sources`, `ref: values`, `$values`, `CreateNamespace=true`, `ServerSideApply=true` 필드를 대조했다.
+
+```bash
+python3 -c 'import yaml; yaml.safe_load(open("deploy/monitoring/argocd-application.yaml")); print("YAML_OK")'
+kubectl kustomize deploy/monitoring
+```
+
+첫 명령은 `YAML_OK`, 두 번째 명령은 종료 코드 0이었다. 렌더링 결과를 다시 파싱해 `monitoring`의 `foglio-required-dashboard` ConfigMap 하나와 내부 대시보드 JSON을 확인했다. Application의 소스 3개, 자동 Sync 설정 부재, 두 Sync 옵션도 단언으로 확인했다. `git diff --check`는 출력 없이 종료 코드 0이었다.
+
+이번 변경에서는 클러스터 적용과 설치를 실행하지 않았다. 실제 Argo CD 버전과 프로젝트 권한, 차트 설치, 지표 수집, Grafana 접속 및 캡처는 B와 설치 후 확인해야 한다.

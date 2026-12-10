@@ -16,6 +16,8 @@ MISSION 07 설치 파일이다. `kube-prometheus-stack` Helm 차트로 Prometheu
 
 ## 2. 설치
 
+Argo CD 관리자 권한으로 설치하는 경로와 A, B의 역할은 [설치 증적 5장](../../docs/evidence/FGL-15-A-monitoring.md#5-argo-cd를-통한-설치)을 따른다. 아래 `install.sh`는 클러스터 관리자용 대체 경로다.
+
 사전 조건: EKS 클러스터에 접근되는 kubeconfig, `kubectl`, `helm` v3.
 
 ```bash
