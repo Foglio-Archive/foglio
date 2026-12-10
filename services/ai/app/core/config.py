@@ -22,8 +22,9 @@ class Settings(BaseSettings):
     openai_chat_model_id: str = ""
     openai_taste_model_id: str = ""
     openai_quiz_model_id: str = ""
-    # high and above are not used (latency, cost); measured in docs/evidence/FGL-09-B-R3.md.
-    openai_chat_reasoning_effort: Literal["none", "low", "medium"] = "medium"
+    # low for all three: medium scored no better for Kino (1.57 vs 1.62) at 2x the latency and
+    # cost (docs/evidence/FGL-09-B-R3.md); high and above are not used.
+    openai_chat_reasoning_effort: Literal["none", "low", "medium"] = "low"
     openai_taste_reasoning_effort: Literal["none", "low", "medium"] = "low"
     openai_quiz_reasoning_effort: Literal["none", "low", "medium"] = "low"
 
@@ -82,7 +83,7 @@ class Settings(BaseSettings):
     @field_validator("openai_chat_reasoning_effort", mode="before")
     @classmethod
     def _chat_effort(cls, value):
-        return value or "medium"
+        return value or "low"
 
     @field_validator("openai_taste_reasoning_effort", "openai_quiz_reasoning_effort", mode="before")
     @classmethod

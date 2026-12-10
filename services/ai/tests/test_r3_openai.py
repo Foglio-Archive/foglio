@@ -128,6 +128,7 @@ def test_t06_t07_t08_feature_models_and_effort(oa):
     assert [openai_api.model_for(f) for f in ("chat", "taste", "quiz")] == [
         "gpt-6-luna", "gpt-6-luna", "gpt-6-luna-quiz"]  # fmt: skip
     s.openai_quiz_model_id = ""
+    s.openai_chat_reasoning_effort = "medium"  # per-feature effort is honoured
     for feature, effort in (("chat", "medium"), ("taste", "low"), ("quiz", "low")):
         oa.script = [response(message({"intent": "greeting"}))]
         llm.converse([{"role": "user", "content": [{"text": "x"}]}], [{"text": "sys"}],
@@ -138,6 +139,7 @@ def test_t06_t07_t08_feature_models_and_effort(oa):
         assert sent["max_output_tokens"] >= 4096 and sent["instructions"] == "sys"
         assert sent["include"] == ["reasoning.encrypted_content"]
     assert llm.model_label("chat") == "openai:gpt-6-luna:medium"
+    assert Settings().openai_chat_reasoning_effort == "low"  # the default
 
 
 # --- T-09..T-13: function calling ----------------------------------------------------------
