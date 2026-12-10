@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
+import { SESSION_CLEARED_EVENT } from "@/lib/api/session-events";
 import type {
   AccountSettings,
   EmailProof,
@@ -29,7 +30,9 @@ export function login(email: string, password: string): Promise<User> {
   return apiRequest("/api/auth/login", { method: "POST", body: { email, password } });
 }
 
+// 로그아웃 응답 지연이나 실패와 관계없이 개인 대화를 즉시 폐기한다.
 export function logout(): Promise<void> {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_CLEARED_EVENT));
   return apiRequest("/api/auth/logout", { method: "POST" });
 }
 

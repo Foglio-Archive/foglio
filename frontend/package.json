@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:kino": "node --experimental-strip-types --test tests/kino-stream.test.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

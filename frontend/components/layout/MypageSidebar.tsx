@@ -56,7 +56,7 @@ export function MypageSidebar() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                 >
-                  <Image src={`/archive/${item.icon}.svg`} width={31} height={31} alt="" />
+                  <span aria-hidden="true" className={styles.menuIcon} style={{ maskImage: `url(/archive/${item.icon}.svg)` }} />
                   {item.label}
                 </Link>
               </li>

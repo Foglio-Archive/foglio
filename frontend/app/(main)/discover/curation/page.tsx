@@ -1,5 +1,5 @@
-import { PagePlaceholder } from "@/components/ui/PagePlaceholder";
+import { CurationIndex } from "@/components/discover/DiscoverIndex";
 
-export default function DiscoverCurationPage() {
-  return <PagePlaceholder wf="WF-04G" title="키노 큐레이션" />;
+export default function Page() {
+  return <CurationIndex />;
 }

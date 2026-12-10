@@ -11,8 +11,7 @@ import { StarRatingModal } from "@/components/rating/StarRatingModal";
 import { formatRating, StarShape } from "@/components/rating/Stars";
 import { posterSource, type RatingTarget } from "@/components/rating/useRatingDraft";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
-import type { MockState } from "@/lib/api/mock/home";
-import type { WatchedItem, WatchedSort } from "@/lib/types/archive";
+import type { WatchedItem, WatchedPage, WatchedSort } from "@/lib/types/archive";
 
 import { Ticket } from "./Ticket";
 import { useWatched } from "./useWatched";
@@ -127,22 +126,19 @@ function PosterCard({ item, onRate }: { item: WatchedItem; onRate: () => void })
   );
 }
 
-function readMockState(value: string | null): MockState {
-  return value === "loading" || value === "error" || value === "empty" ? value : "normal";
-}
-
 // WF-17 티켓 컬렉션. 티켓형과 포스터형이 같은 목록과 정렬을 공유한다.
 export function CollectionView() {
   const params = useSearchParams();
   const view: View = params.get("view") === "poster" ? "poster" : "ticket";
   const sortParam = params.get("sort");
   const sort: WatchedSort = SORTS.some((option) => option.value === sortParam) ? (sortParam as WatchedSort) : "recent";
-  const mockError = params.get("mock_rating") === "error";
-  const { data, failed, loading, retry } = useWatched(sort, readMockState(params.get("mock_state")));
+  const { data, failed, loading, retry } = useWatched(sort);
   const [armed, setArmed] = useState(false);
   const [starTarget, setStarTarget] = useState<RatingTarget | null>(null);
   const [stampTarget, setStampTarget] = useState<RatingTarget | null>(null);
   const [pressedId, setPressedId] = useState<number | null>(null);
+  // 저장 성공 직후 재조회가 끝나기 전까지 방금 저장한 별점을 보여 준다. 새 목록이 오면 서버 값을 쓴다.
+  const [saved, setSaved] = useState<{ data: WatchedPage | null; movieId: number; value: number | null } | null>(null);
   const sortId = useId();
   const stampArmed = armed && view === "ticket";
 
@@ -156,7 +152,9 @@ export function CollectionView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [stampArmed, stampTarget]);
 
-  const items = data?.items ?? [];
+  const items = (data?.items ?? []).map((item) =>
+    saved && saved.data === data && saved.movieId === item.movie.id ? { ...item, record: { ...item.record, personal_rating: saved.value } } : item,
+  );
 
   return (
     <div className={styles.collection}>
@@ -213,13 +211,13 @@ export function CollectionView() {
         </ul>
       )}
 
-      <StarRatingModal target={starTarget} mockError={mockError} onClose={() => setStarTarget(null)} />
+      <StarRatingModal target={starTarget} onClose={() => setStarTarget(null)} onSaved={(movieId, value) => setSaved({ data, movieId, value })} />
       <StampRatingModal
         target={stampTarget}
-        mockError={mockError}
         onClose={() => setStampTarget(null)}
-        onSaved={(movieId) => {
+        onSaved={(movieId, value) => {
           // 저장 성공 뒤에만 압착 애니메이션을 표시하고 도장 들기를 끝낸다.
+          setSaved({ data, movieId, value });
           setPressedId(movieId);
           setArmed(false);
         }}

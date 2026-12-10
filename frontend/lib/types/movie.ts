@@ -1,5 +1,3 @@
-import type { ProviderCode } from "./auth";
-
 // 팀 노션 03 API 설계 3장, 4장의 영화 목록 DTO. 필드 이름은 API 그대로 snake_case로 둔다.
 export type MovieSummary = {
   id: number;
@@ -31,7 +29,7 @@ export type PersonSummary = {
 
 export type ProviderAvailability = {
   provider_id: number;
-  code: ProviderCode | null;
+  code: string | null;
   name: string;
   logo_url: string | null;
   types: string[];
@@ -77,9 +75,10 @@ export type SectionState = "normal" | "empty" | "no_preferences" | "no_subscript
 
 // 섹션마다 붙는 부가 정보. 순위는 trending, 추천 이유는 taste, 국내 개봉일은 upcoming에서 쓴다.
 export type SectionItem = MovieSummary & {
-  rank?: number;
-  reason?: string;
+  rank?: number | null;
+  reason?: string | null;
   kr_release_date?: string | null;
+  related_artists?: PersonSummary[] | null;
 };
 
 export type SectionPage = {
@@ -91,4 +90,7 @@ export type SectionPage = {
   total: number | null;
   total_pages: number | null;
   has_next: boolean;
+  truncated: boolean;
 };
+
+export type Page<T> = { items: T[]; page: number; page_size: number; total: number | null; total_pages: number | null; has_next: boolean; truncated: boolean };
