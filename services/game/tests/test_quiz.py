@@ -12,6 +12,7 @@ from app.quiz import QuizService
 from app.schemas import Facts, GeneratedQuiz, User
 
 BASE = "/api/game/quiz/sessions"
+ORIGIN = "http://localhost:3000"
 
 
 class Clock:
@@ -128,6 +129,7 @@ def setup():
     app.state.quiz = game
     with TestClient(app) as client:
         client.cookies.set("foglio_session", "first")
+        client.headers["Origin"] = ORIGIN
         yield client, game, auth, facts, generate, clock
     app.state.quiz = old
 
