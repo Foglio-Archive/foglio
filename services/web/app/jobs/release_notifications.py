@@ -10,6 +10,12 @@ Window: [last success date, target] (the last success day is re-checked so a sam
 registration made after that run still counts; UNIQUE(user_id, movie_id) makes it idempotent),
 or only the target day on the first run (no backfill of past releases).
 
+Lookups per phase are capped (NOTIFICATION_MAX_LOOKUPS). A run past the cap is partial, and
+what it resolved is kept as progress rows in batch_state ("<JOB>:person:<id>" = filmography
+fully handled, "<JOB>:movie:<id>" = no KR release in the window; last_success_date = target),
+so the next run starts on the rest, also after a restart. The checkpoint moves only when a
+run finishes everything left, and the same transaction deletes those rows.
+
 Run by hand (same lease / checkpoint rules): python -m app.jobs.release_notifications [DATE]
 """
 
@@ -26,7 +32,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -45,6 +51,12 @@ log = logging.getLogger("app.jobs.release_notifications")
 JOB = "release_notifications"
 CHUNK = 20  # lookups between lease renewals / stop checks
 CREDITED = {"actor", "director"}  # other crew roles do not trigger artist notifications
+PROGRESS = f"{JOB}:"  # prefix of the per-target progress rows (see module docstring)
+# Lifespan waits this long for a run to stop before giving up on closing the TMDB client.
+# The run checks the stop flag before every lookup, so it ends after the calls in flight
+# (one attempt <= tmdb_timeout_seconds, 5 s). Docker's default stop grace is 10 s.
+SHUTDOWN_WAIT = 8.0
+STOPPED = object()  # a lookup skipped because shutdown was requested
 
 
 class LeaseLost(Exception):
@@ -119,6 +131,13 @@ def release_lease(db: Session, token: str, success_date: str | None = None) -> b
     done = db.execute(
         update(BatchState).where(*where).values(values).execution_options(synchronize_session=False)
     ).rowcount
+    if done == 1 and success_date is not None:  # the day is finished: its progress is moot
+        db.execute(
+            delete(BatchState).where(
+                BatchState.job_name.startswith(PROGRESS, autoescape=True),
+                BatchState.last_success_date <= success_date,
+            )
+        )
     db.commit()
     return done == 1
 
@@ -127,6 +146,52 @@ def check_lease(db: Session, token: str) -> None:
     """Inside the caller's write transaction: raise LeaseLost unless we still hold the lease."""
     if db.scalar(select(BatchState.job_name).where(*_live(token))) is None:
         raise LeaseLost()
+
+
+def _progress(db: Session, kind: str, target: str) -> set[int]:
+    """Ids already resolved for this target by earlier (partial) runs."""
+    prefix = f"{PROGRESS}{kind}:"
+    rows = db.scalars(
+        select(BatchState.job_name).where(
+            BatchState.job_name.startswith(prefix, autoescape=True),
+            BatchState.last_success_date >= target,
+        )
+    )
+    return {int(name.removeprefix(prefix)) for name in rows}
+
+
+def mark_progress(db: Session, token: str, kind: str, ids: Iterable[int], target: str) -> None:
+    """Record ids as resolved for target, only while we hold the lease (one transaction)."""
+    names = [f"{PROGRESS}{kind}:{i}" for i in sorted(ids)]
+    if not names:
+        return
+    begin_immediate(db)
+    try:
+        check_lease(db, token)
+        now = clock.to_db(clock.now())
+        for i in range(0, len(names), 300):
+            stmt = insert(BatchState).values(
+                [
+                    {"job_name": n, "last_success_date": target, "updated_at": now}
+                    for n in names[i : i + 300]
+                ]  # fmt: skip
+            )
+            db.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=["job_name"],
+                    set_={
+                        "last_success_date": func.max(
+                            func.coalesce(BatchState.last_success_date, ""),
+                            stmt.excluded.last_success_date,
+                        ),
+                        "updated_at": stmt.excluded.updated_at,
+                    },
+                )
+            )
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
 
 
 # --- one run --------------------------------------------------------------------------------
@@ -161,9 +226,10 @@ def _relations(db: Session) -> tuple[dict[int, set[str]], dict[int, set[str]]]:
 
 
 def _credited_movies(person_id: int) -> set[int]:
-    """Movies the person directed or acted in (cached filmography; adult titles excluded)."""
+    """Movies the person directed or acted in, fresh from TMDB (the people page's cached copy
+    could miss a newly added film); adult titles excluded."""
     try:
-        films = filmography(person_id)
+        films = filmography(person_id, ttl=0)
     except TmdbNotFound:
         return set()  # person gone from TMDB: nothing to look up (not a failure)
     return {f["movie"]["id"] for f in films if CREDITED & set(f["roles"])}
@@ -178,13 +244,21 @@ def _kr_date(movie_id: int) -> str | None:
 
 
 def _lookup(
-    db: Session, token: str, keys: list, fn: Callable, stop: Callable[[], bool]
+    db: Session,
+    token: str,
+    keys: list,
+    fn: Callable,
+    stop: Callable[[], bool],
+    on_chunk: Callable[[dict], None] | None = None,
 ) -> dict | None:
     """fn(key) for every key on a bounded pool; a failure is kept as its TmdbError.
-    The lease is renewed before each chunk; None when asked to stop."""
+    The lease is renewed before each chunk and on_chunk(results) saves progress after it.
+    None when asked to stop: no call starts after the request, only those in flight finish."""
     out: dict = {}
 
     def safe(key):
+        if stop():
+            return STOPPED
         try:
             return fn(key)
         except TmdbError as exc:
@@ -196,7 +270,12 @@ def _lookup(
                 return None
             renew_lease(db, token)
             chunk = keys[i : i + CHUNK]
-            out.update(zip(chunk, pool.map(safe, chunk), strict=True))
+            results = dict(zip(chunk, pool.map(safe, chunk), strict=True))
+            if stop():  # results may hold STOPPED: nothing of this chunk is used
+                return None
+            if on_chunk is not None:
+                on_chunk(results)
+            out.update(results)
     return out
 
 
@@ -306,12 +385,18 @@ def _store(
 def _process(
     db: Session, token: str, start: str, target: str, stats: dict, stop: Callable[[], bool]
 ) -> bool:
-    """Everything for [start, target]. True only if every required target was resolved."""
+    """Everything left for [start, target]. True only if every remaining target was resolved
+    in this run (earlier partial runs of the same target recorded theirs as progress)."""
     complete = True
     watch, fans = _relations(db)
+    done_persons = _progress(db, "person", target)
+    done_movies = _progress(db, "movie", target)  # confirmed: no KR release in the window
+    db.rollback()
 
-    persons = _capped(fans, stats, "persons")
-    complete &= len(persons) == len(fans)
+    todo_persons = fans.keys() - done_persons
+    stats["persons"], stats["persons_resumed"] = len(fans), len(fans) - len(todo_persons)
+    persons = _capped(todo_persons, stats, "persons")
+    complete &= len(persons) == len(todo_persons)
     credits = _lookup(db, token, persons, _credited_movies, stop)
     if credits is None:
         return False
@@ -331,23 +416,37 @@ def _process(
     for mid, pids in persons_of.items():
         for uid in set().union(*(fans[p] for p in pids)):
             wants[mid].setdefault(uid, [0, 0])[0] = 1
-    stats["persons"], stats["movies"] = len(fans), len(wants)
+    stats["movies"] = len(wants)
     satisfied = _satisfied(db, wants)
     stats["already_notified"] = len(satisfied)
+    todo_movies = wants.keys() - satisfied - done_movies
+    stats["movies_resumed"] = len(wants.keys() - satisfied) - len(todo_movies)
+    movies = _capped(todo_movies, stats, "movies")
+    complete &= len(movies) == len(todo_movies)
 
-    movies = _capped(wants.keys() - satisfied, stats, "movies")
-    complete &= len(movies) == len(wants) - len(satisfied)
-    dates = _lookup(db, token, movies, _kr_date, stop)
+    def in_window(kr_date: str | None) -> bool:
+        return kr_date is not None and start <= kr_date <= target
+
+    def keep_unreleased(found: dict) -> None:  # never looked up again for this target
+        unreleased = [
+            m for m, d in found.items() if not isinstance(d, TmdbError) and not in_window(d)
+        ]
+        mark_progress(db, token, "movie", unreleased, target)
+
+    dates = _lookup(db, token, movies, _kr_date, stop, keep_unreleased)
     if dates is None:
         return False
     stats["release_lookups"] = len(movies)
+    resolved = done_movies | satisfied
     released = []
     for mid, kr_date in sorted(dates.items()):
         if isinstance(kr_date, TmdbError):
             stats["failed_releases"] += 1
             complete = False
-        elif kr_date is not None and start <= kr_date <= target:
+        elif in_window(kr_date):
             released.append((mid, kr_date))
+        else:
+            resolved.add(mid)
     stats["released"] = len(released)
 
     for mid, kr_date in released:
@@ -356,6 +455,7 @@ def _process(
         persons = persons_of.get(mid, set())
         if not _current_reasons(db, mid, kr_date, persons):  # registered after the release
             db.rollback()
+            resolved.add(mid)
             continue
         snap = None
         if db.get(Movie, mid) is None:  # artist films may have no stored snapshot yet
@@ -366,6 +466,8 @@ def _process(
                 stats["failed_snapshots"] += 1
                 complete = False
                 continue
+            if stop():  # asked to stop during the fetch: start no new write
+                return False
         db.rollback()
         try:
             created, merged = _store(db, token, mid, kr_date, snap, persons)
@@ -374,8 +476,13 @@ def _process(
             stats["failed_writes"] += 1
             complete = False
             continue
+        resolved.add(mid)
         stats["created"] += created
         stats["merged"] += merged
+
+    if not complete:  # persons whose every credited movie is resolved are not fetched again
+        finished = [p for p, m in credits.items() if not isinstance(m, TmdbError) and m <= resolved]
+        mark_progress(db, token, "person", finished, target)
     return complete
 
 
@@ -465,6 +572,9 @@ class Scheduler:
         if not settings.notification_scheduler_enabled:
             log.info("release notification scheduler disabled")
             return
+        if self.running:  # a previous thread has not ended yet: never run two loops
+            log.warning("release notification scheduler still running; not started again")
+            return
         self._stop.clear()
         self._thread = threading.Thread(
             target=self._loop, name="release-notifications", daemon=True
@@ -476,12 +586,18 @@ class Scheduler:
             settings.notification_check_seconds,
         )
 
-    def stop(self, timeout: float = 10.0) -> None:
-        """Stops between lookup chunks; a run cut short keeps its checkpoint unmoved."""
+    def stop(self, timeout: float | None = None) -> bool:
+        """Ask the loop to stop and wait up to timeout (default SHUTDOWN_WAIT). True once the
+        thread has ended. A run cut short starts no new lookup or write and keeps the
+        checkpoint unmoved; a thread still in a TMDB call is kept (False), never dropped."""
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout)
+            self._thread.join(SHUTDOWN_WAIT if timeout is None else timeout)
+            if self._thread.is_alive():
+                log.warning("release notification run did not stop in time")
+                return False
             self._thread = None
+        return True
 
     def _loop(self) -> None:
         retry_at = 0.0

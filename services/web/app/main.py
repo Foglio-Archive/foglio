@@ -23,8 +23,11 @@ from app.jobs.release_notifications import scheduler
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     scheduler.start()  # daily release notifications (off with NOTIFICATION_SCHEDULER_ENABLED)
     yield
-    scheduler.stop()  # before the TMDB client it uses goes away
-    tmdb.close()  # release pooled upstream connections on shutdown
+    # The batch thread must be gone before the TMDB client it uses is closed. If a run is
+    # still inside a TMDB call after the bounded wait, the client is left for process exit
+    # (the run has written nothing since the stop and its checkpoint did not move).
+    if scheduler.stop():
+        tmdb.close()  # release pooled upstream connections on shutdown
 
 
 # debug stays off in every environment: Starlette debug pages would leak tracebacks.
