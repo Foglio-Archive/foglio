@@ -157,7 +157,7 @@ export function PopularCarousel({ items }: { items: SectionItem[] }) {
                   <button type="button" aria-label={`${item.title} 펼치기`} onClick={() => setActive(index)} className={styles.collapsed}>
                     <Poster title={item.title} posterUrl={item.poster_url} posterPath={item.poster_path} genreIds={item.genre_ids} sizes="258px" className={styles.carouselPoster} />
                   </button>
-                  <p className={styles.carouselTitle}>{item.title}</p>
+                  <p className={styles.carouselTitle} title={item.title}>{item.title}</p>
                 </>
               )}
             </li>
