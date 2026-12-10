@@ -542,4 +542,10 @@ alembic current: 0001 (head)
 
 ### 17.7 커밋 SHA와 push 결과
 
-- 커밋 결과는 아래에 추가한다.
+| 항목 | 값 |
+|---|---|
+| R1 커밋 | `3ddca1e` `fix(artists): validate TMDB person and filmography responses (FGL-08)` |
+| 일반 push | `2719e5f..3ddca1e  feat/FGL-08-artists-report -> feat/FGL-08-artists-report` |
+| 커밋 전 점검 | `git diff --cached --check` 통과, 토큰 형태 문자열 0건 |
+
+- force push, PR 생성, main 병합은 하지 않았다.
