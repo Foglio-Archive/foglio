@@ -30,6 +30,7 @@ venv/
 
 # Terraform
 .terraform/
+backend_override.tf
 *.tfstate
 *.tfstate.*
 *.tfvars
