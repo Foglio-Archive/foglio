@@ -372,3 +372,278 @@ alembic current → 0001 (head)
 - 권장 커밋 4개에 Game 수정 커밋 1개를 더했다. A 담당 코드라 분리했다.
 - push: `git push -u origin feat/FGL-10-taste-quiz` (일반 push). PR 생성, main 병합, force push는 하지 않는다.
 - 실측 후 `foglio` 프로젝트를 표준 compose로 다시 기동했다: 4개 서비스 healthy, ai 컨테이너 AWS 마운트 없음. FGL-11-B 컨테이너는 계속 실행 중이었다.
+
+---
+
+# FGL-10-B-R1 — 취향 분석 및 영화 퀴즈 안정화 (Codex 검수 반영)
+
+- 작업일: 2026-12-10 KST · 브랜치: `feat/FGL-10-taste-quiz` (기존 브랜치 계속)
+- 이전 완료 커밋: `a21a94d` · 위 1~22절은 FGL-10-B 원래 기록이며 수정하지 않았다.
+
+## R1-1. 최신 main 통합
+
+| 항목 | 값 |
+|---|---|
+| origin/main | `1676af8` Merge pull request #27 (FGL-11 알림 UI, 프론트 전용) |
+| 통합 커밋 | `eee97ec` Merge remote-tracking branch 'origin/main' into feat/FGL-10-taste-quiz (일반 merge, 충돌 없음) |
+| PR #30 (`fix/FGL-04-auth-guard`), #31 (`fix/FGL-10-game-origin`) | 둘 다 OPEN, main 미병합 → 이 브랜치에 넣지 않았다. #31(Game Origin/CSRF)은 병합 후 통합 검증이 필요하다 |
+| 다른 작업 | worktree `foglio-fgl09-r2`, `foglio-fgl11`과 compose 프로젝트 `foglio-fgl09-r2`, `foglio-fgl11`은 목록 확인 외 접근하지 않았다 |
+
+통합 직후 기준선 (실제 실행): Web 710, AI 214, Game 79 passed, 세 서비스 ruff 통과.
+
+Notion: 03(7·9·11.1절), 06(8·9절)은 FGL-10-B에서 이 세션 안에 조회했다. R1에서는 다시 조회하지 않았고 저장소 계약(FGL-09-internal, FGL-10-taste, FGL-10-game)을 기준으로 했다. 07·08과 개발 업데이트 본문은 열지 않았다.
+
+## R1-2. Codex 검수 항목별 결과
+
+| 항목 | 결과 |
+|---|---|
+| R1-01 공동 감독·전체 출연진 | 반영. 퀴즈 전용 `read_credits()`로 모든 감독·출연자 ID를 보존 (`people_of()`는 변경 없음) |
+| R1-02 동명 영화·리메이크 | 반영. 내부 Fact에 `release_year`, `credit_clue` 추가, Game 질문 템플릿 변경, Web 제목 검색으로 모호한 사실 제외 |
+| R1-03 상세 데이터 R5 재검증 | 반영. 상세 조회 결과에 `recommendable()`·성인·장르 재적용 |
+| R1-04 취향 해석 검증 | 반영. 해석은 서버가 허용한 유형 중 모델이 고른 하나를 서버 템플릿으로 작성, 자유 문장 비노출 |
+| R1-05 CI 안정화 유지 | 유지 + 보강. 테스트 실패 경로에서도 막아 둔 작업 스레드를 풀어 주는 `events` fixture |
+| Game Origin/CSRF | PR #31 범위. 중복 구현하지 않음 |
+
+## R1-3. R1-01 — 공동 감독과 전체 출연진 (`services/web/app/services/quiz_facts.py`)
+
+- `person()`: 유효한 양의 정수 ID만 있으면 이름이 없어도 인물로 남긴다. 표시 이름은 `name` → `original_name` 순, 비교 키는 두 이름을 NFC·공백·대소문자 정규화한 집합이다.
+- `read_credits()`: crew의 `job=Director` 전원과 cast 전원을 ID 기준으로 합친다 (같은 ID의 중복 크레딧은 한 명, 이름 정보는 합침). 배열이 아니거나 ID가 없는 행이 있으면 그 목록을 "확인 불가"(None)로 둔다.
+- 감독 문제·제목 문제: 감독 ID가 정확히 하나이고 그 이름을 읽을 수 있을 때만. 이름 없는·읽을 수 없는 공동 감독도 감독 수에 들어간다. 이름 없는 감독은 정답·오답 어디에도 쓰지 않는다.
+- 배우 문제: 정답은 앞 3순위 중 이름(·원어 이름)이 같은 영화의 다른 출연자와 겹치지 않는 사람. 오답은 대상 영화 전체 출연진(이름 없는 출연자, 10순위 밖 포함)의 ID와 이름 키에 모두 없어야 한다.
+- 크레딧 확인 불가: 감독 목록이 None이면 감독·제목·감독 단서를, 출연 목록이 None이면 배우·배우 단서를 만들지 않는다. 퀴즈 전체를 실패시키지 않는다.
+- 가독성 필터(한글·라틴·숫자·기본 구두점)는 화면 보기와 단서에만 적용한다.
+
+## R1-4. R1-02 — 동명 영화와 리메이크
+
+### 공개 질문 (Game `TEMPLATES`, A 검수 대상)
+
+| 유형 | 변경 전 | 변경 후 |
+|---|---|---|
+| director | `영화 "{title}"의 감독은 누구일까요?` | `영화 "{title}"({year})의 감독은 누구일까요?` |
+| actor | `영화 "{title}"에 출연한 배우는 누구일까요?` | `영화 "{title}"({year})에 출연한 배우는 누구일까요?` |
+| genre | `영화 "{title}"에 해당하는 장르는 무엇일까요?` | `영화 "{title}"({year})에 해당하는 장르는 무엇일까요?` |
+| release_year | `영화 "{title}"의 원본 개봉일 기준 개봉 연도는 언제일까요?` | `{credit_clue} 영화 "{title}"의 원본 개봉일 기준 개봉 연도는 언제일까요?` (예: `드니 빌뇌브 감독 연출 영화 "듄"의 …`) |
+| title | `"{title_clue}"에 해당하는 영화의 제목은 무엇일까요?` | 변경 없음 (단서 = "{감독} 감독이 연출한 {연도}년 개봉 영화") |
+
+- 개봉 연도 문제는 질문에 연도를 쓰지 않는다. Game은 release_year 사실에 `credit_clue`가 없으면 거부하고, 기존처럼 공개 질문 전체(단서 포함)에 보기 문자열이 들어 있으면 거부한다 (정규화 비교 유지).
+- 공개 Game API의 경로·JSON 필드는 그대로다. Frontend 수정 필요 없음.
+
+### Web의 작품 식별 검증
+
+- 사실 후보 영화마다 TMDB `/search/movie`(제목, 1페이지, 기존 목록 캐시 5분)로 같은 제목의 다른 영화를 찾는다. 요청당 검색은 상세 조회한 영화 수(최대 14) 이하이며 같은 TMDB 풀(동시 8)을 쓴다.
+- director·actor·genre: 같은 제목·같은 원본 연도의 다른 영화가 있거나 검색을 확인할 수 없으면 출제하지 않는다.
+- release_year 단서: 단독 감독, 없으면 앞 3순위 배우 중에서 고른다. 같은 제목의 다른 영화(최대 3편, 요청당 추가 상세 조회 최대 6회, 30분 캐시)에 그 인물이 같은 역할로 있으면 그 인물을 쓰지 않는다. 확인할 수 없거나 4편 이상이면 출제하지 않는다.
+- 같은 공개 질문이 될 사실(같은 유형·제목·연도, 같은 단서)은 하나만 만든다.
+- 실측 중 발견·수정: 제목 검색에 `region=KR`을 붙였더니 TMDB가 국내 개봉일을 돌려줘 '듄'(1984)이 2002년, '올드보이'(2013)가 2014년으로 나왔다. region을 빼고 원본 `release_date`를 받도록 고쳤다 (`test_title_search_asks_for_original_release_dates`).
+- 실제 TMDB 확인 (Web 컨테이너에서 퀴즈 코드로 직접 실행):
+
+| 영화 | 같은 제목의 다른 영화 | 제목+연도로 구분 | 개봉 연도 단서 |
+|---|---|---|---|
+| 듄 (2021) | 841 (1984) | 가능 | 드니 빌뇌브 감독 연출 |
+| 듄 (1984) | 438631 (2021) | 가능 | 데이비드 린치 감독 연출 |
+| 올드보이 (2003) | 87516 (2013), 1695914 (2026) | 가능 | 박찬욱 감독 연출 |
+| 올드보이 (2013) | 670 (2003), 1695914 (2026) | 가능 | 스파이크 리 감독 연출 |
+| 다크 나이트 (2008) | 3편 (1991, 1982, 2017) | 가능 | 크리스토퍼 놀란 감독 연출 |
+| 배트맨 (1989) | 2661 (1966) | 가능 | 팀 버튼 감독 연출 |
+
+- 보장 범위: 단일 정답과 작품 식별은 이 요청이 조회한 TMDB 데이터(상세·전체 크레딧·제목 검색 1페이지) 안에서의 보장이다. 검색 1페이지 밖의 동명 영화나 TMDB에 없는 영화는 확인하지 않는다.
+
+### 내부 DTO 변경 (Web·AI·Game 동시)
+
+| 필드 | 형식 | 설명 |
+|---|---|---|
+| `release_year` | 양의 정수, 필수 | TMDB `release_date` 연도 |
+| `credit_clue` | 문자열 또는 null | release_year 사실에만 ("{감독} 감독 연출" / "{배우} 출연") |
+
+- Web `QuizFact`, AI `quiz.Fact`(extra=forbid, 모델 입력에도 포함), Game `Fact`(extra=forbid, 필수) 세 곳의 필드 집합을 테스트로 고정했다 (Web `FACT_KEYS`, AI `test_fact_contract_matches_web_and_game`, Game `test_fact_contract_requires_the_release_year`).
+- AI 생성 응답(`GeneratedQuestion`)은 변경 없음. AI 프롬프트(`quiz_system.txt`)에 "질문은 제목+연도 / 단서+제목으로 작품을 밝히고 연도 숫자를 쓰지 않는다"를 추가했다. Game은 모델 질문 대신 서버 템플릿을 쓴다.
+- 계약 문서: `docs/contracts/FGL-09-internal.md` 4.4·4.5절.
+
+## R1-5. R1-03 — 상세 데이터 R5 재검증
+
+- `film_of()`가 상세 응답을 `parse_movie()`로 읽은 뒤 기존 `recommendable()`(제목·포스터 경로·한국어 줄거리·투표 100)과 성인 여부를 다시 적용한다. 장르 모드는 상세 장르로 다시 거른다. R5 함수와 일반 영화 상세 API는 바꾸지 않았다.
+- 상세 검증 후 사실이 부족하면 기존 409 `QUIZ_FACTS_INSUFFICIENT`, 상세·검색 장애가 많으면 502/503 (외부 장애와 정상 부족 구분 유지).
+
+## R1-6. R1-04 — 취향 해석 유형과 임계값 (`services/ai/app/services/taste.py`)
+
+- 모델 응답: `{"interpretation": {"code", "genre_ids"}, "recommendations": [...]}`. 서버가 입력에 "통계가 허용하는 해석 목록"을 넣고, 모델은 그중 하나 또는 `none`을 고른다. 문장은 서버 템플릿이며 모델 문장은 쓰지 않는다 (`summary` 필드를 보내도 무시).
+- 해석 검증 실패(모르는 code, 목록 밖 genre_ids, 형식 오류, 추가 필드)는 해석만 빼고 서버 요약과 유효한 추천을 정상 반환한다. JSON 전체 파싱 실패·Bedrock 장애는 기존 오류 정책(502/503) 유지.
+- 판단 지표: 장르별 `count`(그 장르가 포함된 관람 영화 수) ÷ `watched_count`. 리포트 `percentage`(장르 발생 횟수 기준)는 분모가 달라 쓰지 않는다.
+- 임계값 (Notion에 정의 없음, 보수적으로 정함):
+
+| 유형 | 조건 (관람 5편 이상) | 근거 |
+|---|---|---|
+| genre_concentration | 1위 장르가 단독 1위, 관람 영화의 50% 이상이며 3편 이상 | "절반 이상"을 집중으로 본다. 동률이면 단정하지 않음 |
+| genre_diversity | 관람 장르 5개 이상, 어떤 장르도 관람 영화의 40% 이하 | 한 장르가 절반에 못 미치는 정도로는 부족해 40%로 낮춤 |
+| preference_overlap | 선호 장르가 관람 3위 이내 횟수이고 2편 이상 | 1편은 "자주"가 아님 |
+| preference_difference | 선호 장르가 자주 본 장르가 아니고 다른 장르가 단독 1위 | 설정과 기록을 구분해 서술 |
+
+- 1~4편: 해석 없음, 기존 적은 표본 안내 유지.
+- 요약 사실 문장도 보완: 가장 자주 만난 영화인이 동률이면 함께 표기한다 ("A, B(각 2편)").
+- 실측 중 발견·수정: 모델이 추천을 `["1400940", ...]` 형태로 보내 4편 사용자의 분석이 매번 502가 되었다. 추천 항목을 하나씩 읽어 문자열 ID도 허용하고, 잘못된 항목만 버린다 (`test_bare_or_broken_recommendation_items`).
+- 프롬프트 버전 `taste-v2` (노션 06 8절 원문 9줄 유지, 작성 규칙·응답 형식만 교체). 계약 문서 `docs/contracts/FGL-10-taste.md` 갱신.
+
+## R1-7. R1-05 — CI 안정화 보강
+
+- `c5101ef`의 수정(슬롯을 얻은 limiter 고정, 슬롯 없는 반환 무시, fixture 종료 시 작업 완료 대기)은 그대로다.
+- 신규 `events` fixture: 테스트가 만든 gate Event를 테스트 종료 때 모두 열고, 그다음 limiter fixture가 작업 종료를 기다린다. 15개 테스트의 `threading.Event()` gate를 이 fixture로 바꿨다.
+- 확인: gate를 열기 전에 일부러 실패하는 임시 테스트 → 다음 테스트가 깨끗한 limiter `(0,0,0)`로 1초 안에 통과, Logging error 없음 (임시 파일은 삭제).
+
+## R1-8. 신규 테스트와 수정 전 회귀 검출
+
+| 서비스 | 통합 기준선 | 최종 | 신규·변경 |
+|---|---:|---:|---|
+| Web | 710 | 739 | `test_quiz_facts.py` 재작성: D-01~06, A-01~05, T-01~13, R5-01~09, 검색 region (17 → 46) |
+| AI | 214 | 218 | taste P-01~P-16 재작성·추가, quiz 계약 1 |
+| Game | 79 | 84 | 공개 질문 식별, 동명 영화, 단서 필수·노출, Fact 계약 (5) |
+
+수정 전 코드(`eee97ec`, 임시 worktree)에서 같은 공개 HTTP 동작만 검사하는 테스트를 실행 (신규 함수 호출 없음, TypeError·필드 부재로 인한 실패 아님):
+
+```text
+Web (3회 동일): FAILED d03 이름 없는 공동 감독 → (30,"director") 출제됨
+                FAILED a01 이름 없는 출연자 → 오답에 '숨은 배우'
+                FAILED r5_02 / r5_03 / r5_04 → 상세에서 포스터 없음·영문 줄거리·99표인 영화 60이 출제됨
+                FAILED t06 → 사실에 release_year 없음
+                6 failed
+Game:           FAILED 리메이크 두 편 '듄' → 같은 공개 질문 두 개라 502 (구분 불가)
+AI:             FAILED P-02 범죄 5편·액션 1편 사용자에게 "액션 장르를 가장 …" 문장이 그대로 노출
+수정 후:        같은 테스트 모두 통과
+```
+
+변이 검사 (보호 장치 하나를 끄고 해당 테스트 실행, 실행 후 원복 확인): 15개 모두 검출.
+
+```text
+W1 이름 없는 인물 제외 → 6 failed      W2 오답을 상위 10명 기준으로 → 1 failed
+W3 출연자 ID 금지 해제 → 2 failed     W4 제목+연도 항상 고유 → 3 failed
+W5 단서에서 동명 영화 무시 → 2 failed  W6 같은 공개 질문 허용 → 1 failed
+W7 상세 R5 미적용 → 4 failed          W8 원어 이름 동명이인 무시 → 1 failed
+A1 해석 허용 목록 미검사 → 8 failed   A2 공동 1위 단정 → 1 failed
+A3 1~4편 해석 → 1 failed              A4 다양성 비율 제한 해제 → 1 failed
+A5 1편 선호를 '자주'로 → 1 failed      G1 감독 질문 연도 제거 → 2 failed
+G2 단서 없는 개봉 연도 허용 → 1 failed
+```
+
+(W2·W6은 처음에 놓쳐 테스트를 결정적으로 바꾼 뒤 검출됐다.)
+
+## R1-9. 전체 테스트 결과 (최종 코드, 실제 실행)
+
+```text
+services/web   ruff check . → All checks passed! · ruff format --check . → 80 files already formatted
+               pytest -q → 739 passed in 125.39s · 739 passed in 135.49s
+services/ai    ruff check . → All checks passed! · ruff format --check . → 36 files already formatted
+               pytest -q -rsx → 218 passed in 13.92s · 218 passed in 13.97s
+services/game  ruff check . → All checks passed! · ruff format --check . → 15 files already formatted
+               pytest -q → 84 passed in 2.79s · 84 passed in 1.60s
+Deadline/limiter 반복 (services/ai, tests/test_deadline.py + tests/test_limits.py):
+               20회 × 17 passed, 실패 0, Logging error 0, 총 118초
+AI 전체 반복:   10회 × 218 passed, 실패 0, Logging error 0, 총 167초
+커밋 단위 확인: f30ad1c 단독 (임시 worktree) AI 215 · Game 79 · Web quiz/internal 78 passed
+```
+
+- 새 skip·xfail 0, Logging error·"I/O operation on closed file" 0.
+- Frontend (main 통합 후, 프론트 파일 변경 없음): `npm run lint` exit 0 · `npm run typecheck` exit 0 · `npm run build` exit 0.
+
+## R1-10. 실제 퀴즈 검증 (실제 Game API `:3000` → Game → Web → AI, 실제 TMDB·Bedrock)
+
+- 최종 코드로 6세트 (사용자 d·e: 전체, 전체, SF, 액션, 코미디, 서부(희소 장르)) 30문항. 같은 구성을 수정 전후 2회 실행해 모두 30문항·문제 0건.
+- 대조 기준은 Web이 아니라 TMDB API 직접 조회(상세 + 전체 크레딧 + 제목 검색)다:
+  - 감독: 감독 ID가 하나뿐이고 정답이 그 이름, 오답에 감독 없음
+  - 배우: 정답이 앞 3순위, 오답이 전체 출연진(이름·원어 이름)에 없음
+  - 개봉 연도: 원본 `release_date` 연도, 질문에 연도 없음, 단서 인물이 실제 크레딧에 있고 같은 제목 다른 영화에는 없음
+  - 장르: 정답 포함, 오답 미포함
+  - 제목: 단서의 감독이 단독 감독이고 연도 일치, 오답 제목의 영화가 그 감독 작품이 아님
+  - 식별: 감독·배우·장르 질문의 "제목"(연도)가 실제와 일치하고 같은 제목·같은 연도 영화 없음
+  - 질문에 보기 노출 없음
+- 실제 동명 사례: 퀴즈에 `영화 "듄"(2021)에 해당하는 장르는…`가 출제되었고 대조 통과 ('듄' 1984년 작 존재).
+- 생성 응답에 정답·해설·fact·candidate·movie ID 없음. 완료 전 결과 409, 순서 위반 409, 같은 답 재전송 동일 피드백, 다른 답 409, 점수=정답 수, 칭호 일치, 다른 사용자 결과 404, 삭제 204·이후 404.
+- 생성 제한: 사용자 h가 연속 4회 생성 → 201, 201, 201, 429 (`Retry-After: 53`). (E2E 러너의 "4번째" 요청은 TMDB 대조 시간 때문에 60초가 지나 201이었다.)
+- 생성 지표 (Web facts → AI generate 직접 20회): 20/20 성공, 사실 10개, 생성 평균 1.88초(1.67~2.27). 실제 Game 생성 6세트 2.91~3.98초, AI 로그 30회 모두 `outcome=ok`, 입력 2,304~2,394 / 출력 403~432 토큰.
+
+## R1-11. 실제 취향 분석 검증 (`:3000/api/ai/taste`, 실제 Bedrock)
+
+테스트 계정: 신규 h(넷플릭스·액션, 장르가 고르게 분산된 6편 기록), 기존 g(코미디 선호, 범죄 6편 기록 추가). 기록 추가는 공개 API(`PUT /api/me/watched/{id}`)로만 했다.
+
+| 사례 | 결과 | 서버가 허용한 해석 / 모델 선택 → 문장 |
+|---|---|---|
+| d 2025년 (0편) | 409 `NO_WATCH_HISTORY` | 모델·조회 없음 |
+| d 전체 (4편) | 200 | 없음(적은 표본) → 사실 문장 + "아직 기록이 적어서…" |
+| d 2026년 (4편) | 200 | 같음 |
+| e 전체 (6편, 선호 애니메이션) | 200 | concentration(드라마), difference(애니메이션) / difference → "설정한 선호 장르는 애니메이션이지만, 실제 기록에서는 드라마 장르를 더 많이 봤어요." |
+| g 전체 (범죄 6/6, 선호 코미디) | 200 | concentration(범죄), difference(코미디) / concentration → "특히 범죄 장르 작품을 자주 보는 편이에요." |
+| g 2026년 | 200 | 같음 |
+| h 전체 (12개 장르, 최다 2/6) | 200 | diversity / 모델이 none 선택 → 사실 문장만 (정상) |
+| h 오래된 revision | 409 `REPORT_CHANGED` | 모델·조회 없음 |
+
+- 해석 허용 여부는 리포트만으로 독립 재계산해 대조했다. 모든 문장의 수치·장르·인물이 리포트와 일치했다.
+- 추천 18편: 사용자 본인 공개 API 기준 미관람, 투표 100 이상, 포스터 있음 — 문제 0. 사용자별 추천·요약은 각자의 리포트만 반영.
+- 지표: 모델 1회, Web 조회 4회(리포트 2·후보 2), 입력 2,394~3,424 / 출력 39~81 토큰(FGL-10-B 74~101), 0.70~1.58초.
+
+## R1-12. 키노 회귀
+
+LIVE 11개 사례(인사, 일반·내 OTT·다른 OTT·미관람 추천, 감독·OTT 사실 질문, 개봉 예정, 없는 영화, 사용자 e 2건): 11/11 정상 SSE, 카드 18장 공개 API 대조 문제 0, other_ott 카드 1장 포함. 응답 중지·동시 실행 제한은 자동 테스트(test_sse, test_limits)로만 확인했다.
+
+## R1-13. 성능과 외부 호출
+
+| 항목 | FGL-10-B | R1 |
+|---|---|---|
+| Web facts | 첫 1.02~2.08초 / 캐시 0.31~0.99초 | 20회 0.30~2.16초 (평균 0.82, 캐시 혼재) |
+| Web facts TMDB 호출 상한 (요청당) | discover 2 + 상세 14 | discover 2 + 상세 14 + 제목 검색 ≤14(목록 캐시) + 동명 영화 상세 ≤6(상세 캐시) |
+| AI generate | 평균 1.7초 | 평균 1.88초 |
+| Game 생성 전체 | 2.42~4.66초 | 2.91~3.98초 (Game 5초 사실 조회 제한 안) |
+| 취향 분석 출력 토큰 | 74~101 | 39~81 |
+
+## R1-14. Docker 및 DB 보존
+
+```text
+compose 프로젝트 foglio만 사용 (실측 중 AWS 읽기 전용·메일 mock override, 저장소 밖)
+build web ai game frontend → Built · live/ready 200 (8000·8001·8002) · frontend /health/ready 200
+id -u: web·ai·game 10001, frontend 1000 · alembic 0001 (head) · integrity ok, fk 0
+장르 19, OTT 8, 국내 매핑 7 동일 · :3000 /internal/quiz/*, /api/ai/internal/* → 404
+```
+
+- 작업 전 스냅샷은 FGL-10-B 종료 시점과 같았다. 재빌드 직후 DB-IDENTICAL.
+- 최종 변경은 모두 테스트 계정 데이터다: users 16→17(h), sessions 21→22, user_providers/user_genres +1(h 온보딩), user_movie_records 11→23(g·h 각 6편), movies 11→19·movie_genres·people·movie_credits 증가(관람 등록 시 영화 스냅샷).
+- 기존 사용자의 관람 기록: g·h를 뺀 11행의 해시가 작업 전 스냅샷(`db961f094c88d7b3`)과 같다.
+- 로그 검사 (web·ai·game·frontend 99KB, 개수만): 세션 쿠키 4종, 테스트 비밀번호 2종, 내부 토큰 3종, TMDB 토큰, 이메일, 질문·해석 문장, fact·candidate ID 모두 0건.
+- 다른 compose 프로젝트·볼륨은 건드리지 않았다. 마지막에 표준 compose로 다시 기동했다 (R1-18).
+
+## R1-15. A 담당자 전달 사항
+
+- **Game 변경 (리뷰 요청, 별도 커밋)**: `services/game/app/schemas.py`(Fact에 `release_year` 필수, `credit_clue`), `services/game/app/quiz.py`(질문 템플릿 4종에 연도·단서, release_year 단서 필수 검사), 테스트 5개. 공개 API·JSON 구조 변경 없음.
+- 퀴즈 화면 문구가 바뀐다: `영화 "듄"(2021)의 감독은…`, `드니 빌뇌브 감독 연출 영화 "듄"의 원본 개봉일 기준 개봉 연도는…`. 화면 줄바꿈만 확인 부탁 (가장 긴 실측 질문 약 70자).
+- PR #31(Game Origin/CSRF)과 이 브랜치는 같은 파일을 다르게 고친다 (`app/api/quiz.py` vs `app/quiz.py`·`schemas.py`). 둘 중 먼저 병합된 쪽 기준으로 다른 쪽을 일반 merge해야 하며, 텍스트 충돌은 확인하지 않았다.
+- 취향 분석: 공개 응답 구조 그대로. summary 문장이 모두 서버 템플릿이 되었고, 해석 문장은 없을 수 있다.
+
+## R1-16. Notion 반영 필요 사항 (직접 수정하지 않음)
+
+| 문서 | 반영 내용 |
+|---|---|
+| 03 API 상세 설계 | 7절: 해석 4유형·임계값, 서버 템플릿 문장. 9절: 공개 질문에 원본 개봉 연도/인물 단서. 11.1절: Fact `release_year`·`credit_clue`, 상세 R5 재검증, 제목 검색 |
+| 06 키노 AI 설계 | 8절: 모델은 해석 유형만 선택(taste-v2). 9절: 이름 없는 크레딧 포함 판정, 동명 영화 처리와 보장 범위, 실측 30문항 |
+| 07 개발 규칙 | FGL-10-B-R1 완료, Codex 재검수 대기 |
+| 08 테스트·운영 | 반복 테스트 결과, events fixture, 퀴즈 facts TMDB 호출 상한 |
+| 개발 업데이트 | R1-15 A 전달 (Game 템플릿 변경, PR #31과 병합 순서) |
+
+## R1-17. 미완료 및 미검증
+
+- 브라우저 E2E (퀴즈 화면 새 문구 표시, 리포트 분석 화면) 미실행.
+- PR #31 병합 후 통합 검증 미실행 (아직 main 미병합).
+- 동명 영화 보장은 TMDB 제목 검색 1페이지 범위. 다른 표기의 제목(띄어쓰기·부제 차이)은 같은 제목으로 보지 않는다.
+- 모델이 허용된 해석을 고르지 않는 경우가 있다 (h: diversity 허용, none 선택). 이 경우 사실 문장만 나가며 정상으로 본다.
+- 응답 중지·동시 실행 제한·분석 도중 revision 변경·Bedrock 장애는 자동 테스트로만 검증했다.
+- 사실 조회 시간의 순수 첫 요청(캐시 0) 값은 이번에 따로 재지 않았다 (20회 범위 0.30~2.16초).
+
+## R1-18. 커밋 및 push
+
+| 커밋 | 내용 |
+|---|---|
+| `eee97ec` | Merge remote-tracking branch 'origin/main' (main `1676af8` 통합) |
+| `f30ad1c` | fix(web): harden quiz credit and quality validation (FGL-10) — Web quiz facts, AI quiz Fact 계약, AI 테스트 events fixture |
+| `b6e626c` | fix(game): disambiguate quiz movie identities (FGL-10) — A 검수 대상 |
+| `2150b07` | fix(ai): ground taste interpretations in verified statistics (FGL-10) |
+| (이 문서) | docs(evidence): record FGL-10-B R1 verification results |
+
+- 내부 Fact 계약이 Web·AI(`f30ad1c`)와 Game(`b6e626c`)에 걸쳐 있어 두 커밋은 함께 배포해야 한다. 각 커밋 단독으로 각 서비스 테스트는 통과한다.
+- push 전 `git fetch`: origin/main `1676af8` 그대로 (추가 통합 불필요). `git diff --check` 통과, 비밀값은 커밋에 없음 (`.env`는 git 무시).
+- push: `git push origin feat/FGL-10-taste-quiz` (일반 push). PR 생성, main 병합, force push 없음.
+- 실측 후 `foglio` 프로젝트를 표준 compose로 다시 기동했다: 4개 서비스 healthy, ai AWS 마운트 없음, web `MOCK_MAIL_DIR` 비어 있음.
