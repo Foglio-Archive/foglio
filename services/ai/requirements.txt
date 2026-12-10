@@ -3,3 +3,4 @@ uvicorn[standard]==0.56.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
 boto3==1.44.21
+openai==3.66.0

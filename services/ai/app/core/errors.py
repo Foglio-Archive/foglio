@@ -12,6 +12,11 @@ log = logging.getLogger("app.errors")
 _HTTP_CODES = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
 
 
+class ModelError(Exception):
+    """Any model provider failure (Bedrock or OpenAI): auth, access, quota, throttling, timeout,
+    an incomplete answer. Carries a short code only; logged by code and never shown."""
+
+
 class ApiError(Exception):
     def __init__(
         self,

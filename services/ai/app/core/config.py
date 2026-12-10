@@ -11,6 +11,22 @@ class Settings(BaseSettings):
     # Browser origin allowed to POST /api/ai/chat (same rule as Web's CSRF check).
     public_base_url: str = "http://localhost:3000"
 
+    # Model provider (FGL-09-B-R3). openai = GPT-6 Luna over the OpenAI Responses API; bedrock
+    # (the default, so an environment that never chose OpenAI keeps working) = Bedrock Converse.
+    # The key is declared before the provider so the provider check can read it without the
+    # key ever appearing in a validation error.
+    openai_api_key: SecretStr = SecretStr("")
+    ai_provider: Literal["openai", "bedrock"] = "bedrock"
+    openai_model_id: str = "gpt-6-luna"
+    # Per-feature overrides; empty = openai_model_id.
+    openai_chat_model_id: str = ""
+    openai_taste_model_id: str = ""
+    openai_quiz_model_id: str = ""
+    # high and above are not used (latency, cost); measured in docs/evidence/FGL-09-B-R3.md.
+    openai_chat_reasoning_effort: Literal["none", "low", "medium"] = "medium"
+    openai_taste_reasoning_effort: Literal["none", "low", "medium"] = "low"
+    openai_quiz_reasoning_effort: Literal["none", "low", "medium"] = "low"
+
     # Bedrock (Notion 06 §3). Credentials come from the default AWS chain (Pod Identity on EKS).
     bedrock_region: str = "ap-northeast-2"
     bedrock_model_id: str = "global.amazon.nova-2-lite-v1:0"
@@ -53,6 +69,25 @@ class Settings(BaseSettings):
     @classmethod
     def _effort(cls, value):
         return value or "low"  # BEDROCK_REASONING_EFFORT= (empty, as in .env.example)
+
+    @field_validator("ai_provider", mode="before")
+    @classmethod
+    def _provider(cls, value, info):
+        value = value or "bedrock"  # AI_PROVIDER= (empty) keeps the Bedrock default
+        key = info.data.get("openai_api_key")
+        if value == "openai" and not (key and key.get_secret_value()):
+            raise ValueError("AI_PROVIDER=openai needs OPENAI_API_KEY")  # the key is not echoed
+        return value
+
+    @field_validator("openai_chat_reasoning_effort", mode="before")
+    @classmethod
+    def _chat_effort(cls, value):
+        return value or "medium"
+
+    @field_validator("openai_taste_reasoning_effort", "openai_quiz_reasoning_effort", mode="before")
+    @classmethod
+    def _effort_low(cls, value):
+        return value or "low"
 
 
 settings = Settings()

@@ -69,6 +69,17 @@ services:
       BEDROCK_TASTE_MODEL_ID: ${BEDROCK_TASTE_MODEL_ID:-}
       BEDROCK_QUIZ_MODEL_ID: ${BEDROCK_QUIZ_MODEL_ID:-}
       BEDROCK_REASONING_EFFORT: ${BEDROCK_REASONING_EFFORT:-low}
+      # Model provider (FGL-09-B-R3): bedrock unless AI_PROVIDER=openai is set. The OpenAI key
+      # goes to this service only (not web, game or frontend).
+      AI_PROVIDER: ${AI_PROVIDER:-bedrock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL_ID: ${OPENAI_MODEL_ID:-gpt-6-luna}
+      OPENAI_CHAT_MODEL_ID: ${OPENAI_CHAT_MODEL_ID:-}
+      OPENAI_TASTE_MODEL_ID: ${OPENAI_TASTE_MODEL_ID:-}
+      OPENAI_QUIZ_MODEL_ID: ${OPENAI_QUIZ_MODEL_ID:-}
+      OPENAI_CHAT_REASONING_EFFORT: ${OPENAI_CHAT_REASONING_EFFORT:-medium}
+      OPENAI_TASTE_REASONING_EFFORT: ${OPENAI_TASTE_REASONING_EFFORT:-low}
+      OPENAI_QUIZ_REASONING_EFFORT: ${OPENAI_QUIZ_REASONING_EFFORT:-low}
       # AWS credentials: default chain only (EKS Pod Identity). No keys here or in .env.
     healthcheck: *py-healthcheck
 

@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from app.clients import bedrock
+from app.clients import llm
 from app.clients.web import WebClient, WebError
 from app.core.config import settings
 from app.services.tools import GENRES, TOOL_CONFIG, Ledger, conflict_cues, run_tool
@@ -290,6 +290,8 @@ class Chat:
     tool_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0  # input read from the provider's prompt cache (OpenAI)
+    reasoning_tokens: int = 0  # part of output_tokens (OpenAI)
     discarded: int = 0
     repairs: int = 0
     reselects: int = 0  # R2: every mood/subject pick was dropped, the model chose again
@@ -377,14 +379,16 @@ def tool_loop(chat: Chat, ledger: Ledger, messages: list[dict], system: list[dic
     while chat.model_calls < settings.kino_max_model_calls:
         chat.check(MIN_CALL_SECONDS)
         try:
-            response = bedrock.converse(messages, system, TOOL_CONFIG)
-        except bedrock.BedrockError as exc:
-            log.warning("bedrock error request_id=%s code=%s", chat.request_id, exc)
+            response = llm.converse(messages, system, TOOL_CONFIG, deadline=chat.deadline)
+        except llm.ModelError as exc:
+            log.warning("model error request_id=%s code=%s", chat.request_id, exc)
             raise ChatFailure(*UNAVAILABLE) from None
         chat.model_calls += 1
         usage = response.get("usage") or {}
         chat.input_tokens += int(usage.get("inputTokens") or 0)
         chat.output_tokens += int(usage.get("outputTokens") or 0)
+        chat.cached_tokens += int(usage.get("cacheReadInputTokens") or 0)
+        chat.reasoning_tokens += int(usage.get("reasoningTokens") or 0)
         message = (response.get("output") or {}).get("message") or {}
         blocks = message.get("content") if isinstance(message.get("content"), list) else []
         uses = [b["toolUse"] for b in blocks if isinstance(b, dict) and "toolUse" in b]
@@ -833,9 +837,11 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
         log.info(
             "kino request_id=%s model=%s prompt=%s outcome=%s model_calls=%d tool_calls=%d "
             "verify_calls=%d lookup_failures=%d input_tokens=%d output_tokens=%d candidates=%d "
-            "discarded=%d cards=%d repairs=%d reselects=%d seconds=%.2f",
-            chat.request_id, bedrock.model_for("chat"), PROMPT_VERSION, outcome_code,
+            "cached_tokens=%d reasoning_tokens=%d discarded=%d cards=%d repairs=%d reselects=%d "
+            "seconds=%.2f",
+            chat.request_id, llm.model_label("chat"), PROMPT_VERSION, outcome_code,
             chat.model_calls, chat.tool_calls, chat.verify_calls, ledger.failed,
-            chat.input_tokens, chat.output_tokens, candidates, chat.discarded, cards,
+            chat.input_tokens, chat.output_tokens, candidates, chat.cached_tokens,
+            chat.reasoning_tokens, chat.discarded, cards,
             chat.repairs, chat.reselects, time.monotonic() - started,
         )  # fmt: skip

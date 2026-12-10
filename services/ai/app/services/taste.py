@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.clients import bedrock
+from app.clients import llm
 from app.clients.web import WebError
 from app.core.config import settings
 from app.core.errors import ApiError
@@ -270,15 +270,16 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
         job.check(MIN_CALL_SECONDS)
         payload = json.dumps(model_input(ctx, year, candidates), ensure_ascii=False)
         try:
-            response = bedrock.converse(
+            response = llm.converse(
                 [{"role": "user", "content": [{"text": payload}]}],
                 [{"text": SYSTEM_PROMPT}],
                 feature="taste",
+                deadline=job.deadline,
                 temperature=settings.taste_temperature,
                 max_tokens=settings.taste_max_tokens,
             )
-        except bedrock.BedrockError as exc:
-            log.warning("bedrock error request_id=%s code=%s", job.request_id, exc)
+        except llm.ModelError as exc:
+            log.warning("model error request_id=%s code=%s", job.request_id, exc)
             raise ApiError(*AI_DOWN) from None
         job.model_calls += 1
         usage = response.get("usage") or {}
@@ -326,7 +327,7 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
             "taste request_id=%s model=%s prompt=%s outcome=%s model_calls=%d web_queries=%d "
             "input_tokens=%d output_tokens=%d candidates=%d discarded=%d recommendations=%d "
             "interpretation=%s seconds=%.2f",
-            job.request_id, settings.bedrock_model_id, PROMPT_VERSION, outcome, job.model_calls,
+            job.request_id, llm.model_label("taste"), PROMPT_VERSION, outcome, job.model_calls,
             job.tool_calls, job.input_tokens, job.output_tokens, len(candidates), job.discarded,
             picked, source, time.monotonic() - started,
         )  # fmt: skip
