@@ -40,6 +40,14 @@ NEED_TOOLS = (
     "[서버 안내] 이번 요청에서 도구로 확인한 영화만 쓸 수 있다. 이전 대화의 영화 ID는 확인되지 "
     "않은 것으로 본다. 필요한 도구로 먼저 찾은 뒤 지정된 JSON 객체 하나만 출력하라."
 )
+NOT_A_GREETING = (
+    "[서버 안내] 이번 메시지는 영화 추천 요청이다. 인사로 답하지 말고, 도구로 후보를 찾은 뒤 "
+    "intent recommend의 지정된 JSON 객체 하나만 출력하라."
+)
+# ponytail: words that make a message a recommendation request, used only to repair a greeting
+# reading with no lookup (R3 live: Nova 2 Lite answered "넷플릭스에서 볼 수 있는 영화" with a
+# greeting after an empty turn). A refusal is never second-guessed.
+_WANTS_MOVIES = re.compile(r"추천|볼\s*(만한|수\s*있는)|골라|찾아|말고\s*다른|다른\s*(거|걸|영화)")
 LOOKUP_INTENTS = ("recommend", "movie_info")
 MIN_CALL_SECONDS = 3.0  # do not start a model call that cannot finish before the deadline
 PARTIAL = " 일부 영화 정보를 불러오지 못했어."  # some lookups failed: fewer results
@@ -767,6 +775,9 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
             note = REPAIR  # prose instead of the JSON object
         elif answer and answer.intent in LOOKUP_INTENTS and not (ledger.found or ledger.failed):
             note = NEED_TOOLS  # no lookup at all: ids from earlier turns are not verified
+        elif (answer and answer.intent == "greeting" and not (ledger.found or ledger.failed)
+              and _WANTS_MOVIES.search(history[-1]["content"])):  # fmt: skip
+            note = NOT_A_GREETING  # a recommendation request read as a greeting, no lookup
         if note and chat.model_calls < settings.kino_max_model_calls:
             chat.repairs += 1  # one repair turn, inside the same budget
             messages += [{"role": "assistant", "content": [{"text": final or "-"}]},
