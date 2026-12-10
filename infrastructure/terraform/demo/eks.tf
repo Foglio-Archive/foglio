@@ -48,9 +48,10 @@ resource "aws_eks_cluster" "main" {
   vpc_config {
     subnet_ids              = aws_subnet.private[*].id
     endpoint_private_access = true
-    # 관리자 공인 IP가 정해지기 전에는 public endpoint를 끈다(0.0.0.0/0 금지).
-    endpoint_public_access = length(var.eks_public_access_cidrs) > 0
-    public_access_cidrs    = length(var.eks_public_access_cidrs) > 0 ? var.eks_public_access_cidrs : null
+    # public endpoint는 승인된 A/B /32만 허용한다(변수 검증으로 빈 목록과 0.0.0.0/0 거부).
+    # 접속 장소가 바뀌면 terraform.tfvars를 고치고 plan/승인/apply로 갱신한다.
+    endpoint_public_access = true
+    public_access_cidrs    = var.eks_public_access_cidrs
   }
 
   # 표준 지원 종료 후 연장 지원 요금(시간당 0.60 USD)이 붙지 않도록 STANDARD로 고정한다.
@@ -86,31 +87,22 @@ resource "aws_eks_access_policy_association" "b_admin" {
   }
 }
 
-# A(foglio-hyeji): 클러스터 전체 조회 + foglio, monitoring namespace 편집(port-forward 포함).
-# Prometheus/Grafana의 CRD, ClusterRole은 Argo CD Monitoring Application이 설치하므로
-# A에게 클러스터 관리자 권한을 주지 않는다.
+# A(foglio-hyeji): AWS 관리형은 클러스터 조회(AmazonEKSViewPolicy, Secret 제외)만 준다.
+# 로그, Event, foglio/monitoring port-forward 등 추가 권한은 Kubernetes Group
+# foglio-a-operators에 묶은 Role/ClusterRole(후속 manifest, B 소유)로만 준다.
+# CRD, ClusterRole, IngressClass 등 클러스터 범위 자원은 B의 Argo CD가 Sync한다.
 resource "aws_eks_access_entry" "a_operator" {
-  cluster_name  = aws_eks_cluster.main.name
-  principal_arn = var.a_operator_principal_arn
+  cluster_name      = aws_eks_cluster.main.name
+  principal_arn     = var.a_operator_principal_arn
+  kubernetes_groups = ["foglio-a-operators"]
 }
 
 resource "aws_eks_access_policy_association" "a_view" {
   cluster_name  = aws_eks_cluster.main.name
   principal_arn = aws_eks_access_entry.a_operator.principal_arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy"
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
 
   access_scope {
     type = "cluster"
-  }
-}
-
-resource "aws_eks_access_policy_association" "a_edit" {
-  cluster_name  = aws_eks_cluster.main.name
-  principal_arn = aws_eks_access_entry.a_operator.principal_arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
-
-  access_scope {
-    type       = "namespace"
-    namespaces = ["foglio", "monitoring"]
   }
 }

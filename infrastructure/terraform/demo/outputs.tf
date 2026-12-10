@@ -60,7 +60,7 @@ output "eks_cluster_version" {
 }
 
 output "eks_public_endpoint_enabled" {
-  description = "public endpoint 사용 여부(관리자 공인 IP 미확정이면 false)"
+  description = "public endpoint 사용 여부"
   value       = aws_eks_cluster.main.vpc_config[0].endpoint_public_access
 }
 

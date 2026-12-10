@@ -78,13 +78,20 @@ variable "kubernetes_version" {
 }
 
 variable "eks_public_access_cidrs" {
-  description = "EKS public endpoint를 허용할 A/B 관리자 공인 IP(/32). 실제 값은 로컬 tfvars로 넘긴다. 비우면 public endpoint를 끈다"
+  description = "EKS public endpoint를 허용할 A/B 관리자 공인 IP(/32) 목록. 실제 값은 Git 제외 terraform.tfvars에만 넣는다. 기본값이 없어 값 없이 plan/apply할 수 없다"
   type        = list(string)
-  default     = []
 
   validation {
-    condition     = alltrue([for c in var.eks_public_access_cidrs : can(regex("^(\\d{1,3}\\.){3}\\d{1,3}/32$", c))])
-    error_message = "eks_public_access_cidrs는 /32 단일 IP만 허용한다(0.0.0.0/0 금지)."
+    condition     = length(var.eks_public_access_cidrs) > 0
+    error_message = "eks_public_access_cidrs가 비어 있다. A/B 공인 IP를 /32로 넣은 뒤 plan한다."
+  }
+
+  validation {
+    condition = alltrue([
+      for c in var.eks_public_access_cidrs :
+      can(regex("^(\\d{1,3}\\.){3}\\d{1,3}/32$", c)) && can(cidrhost(c, 0)) && c != "0.0.0.0/32"
+    ])
+    error_message = "eks_public_access_cidrs는 올바른 IPv4 /32만 허용한다(0.0.0.0/0, 대역, 잘못된 주소 금지)."
   }
 }
 
