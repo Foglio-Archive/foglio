@@ -392,3 +392,31 @@ R3 Nova 단계 스크린샷(`r3-01~03`)은 그대로 보존했다.
 | `199cf1e` | feat(ai): default GPT-6 Luna Kino reasoning to low |
 | `927d90b` | fix(ai): vary taste recommendation reasons with real data |
 | (이 문서) | docs(evidence): record GPT-6 Luna integration results |
+
+## 23. 최신 main 통합 (2026-12-11 KST)
+
+- 통합 전 브랜치 HEAD: `d0c7a1b` (원격과 같음, 작업 트리 깨끗함). origin/main보다 22커밋 뒤, 18커밋 앞.
+- `git fetch origin --prune` 후 origin/main: `833d53d` (Merge PR #39). PR #42(FGL-11 알림)는 아직 main에 병합되지 않았으므로 이번 통합에는 알림 설정이 없다. `.env.example`과 `compose.yaml`의 OpenAI 설정은 이 브랜치 값 그대로다.
+- 통합 커밋: `92f4010` `merge: integrate latest main into FGL-09 kino recommendation quality` (일반 merge, rebase·force 없음).
+- 충돌: **없음**. 양쪽이 모두 바꾼 파일은 `services/ai/tests/conftest.py` 하나이며 자동 병합됐다.
+  - main의 `_isolated_aws_env` autouse fixture(`~/.aws`, IMDS 차단, 가짜 키)와 이 브랜치의 OpenAI 격리 fixture(테스트마다 Bedrock, OpenAI 키 빈 값, `openai_api._client` 초기화)가 둘 다 남았음을 확인했다.
+- 보존 확인:
+  - main 쪽에서만 바뀐 파일은 병합 결과가 origin/main과 같다: Dockerfile 4개의 base image digest 고정, `pr-check.yml`의 Compose 검증, AI `main.py`의 debug 비활성화와 `test_app_debug.py`, Frontend 취향 분석 revision 처리(`ReportView.tsx`), Terraform bootstrap·demo 코드.
+  - 이 브랜치에서만 바뀐 파일(R2·R3 구현, OpenAI GPT-6 Luna 연동, 설정)은 `d0c7a1b`와 같다.
+- `git merge-base --is-ancestor origin/main HEAD` exit 0, `git diff --check` 출력 없음.
+
+### 실행한 검증 (직접 영향 범위만)
+
+| 대상 | 명령 | 결과 |
+|---|---|---|
+| Ruff (변경된 AI Python 파일) | `ruff check` / `ruff format --check` `app/main.py tests/conftest.py tests/test_app_debug.py` | All checks passed / 3 files already formatted |
+| AI | `pytest -q tests/test_app_debug.py tests/test_health.py tests/test_clients.py tests/test_security.py tests/test_r3_openai.py tests/test_r3_models.py` | 56 passed |
+| Web 내부 API | `pytest -q tests/test_internal_api.py tests/test_quiz_facts.py` | 79 passed |
+
+- Web 테스트는 이 worktree에 Web 가상환경이 없어, `requirements.txt`/`requirements-dev.txt`가 바이트 단위로 같은 FGL-11 worktree의 가상환경으로 이 worktree의 코드에서 실행했다.
+- 테스트는 fake Web/Bedrock/OpenAI를 쓰며 실제 API를 호출하지 않는다.
+
+### 실행하지 않은 검증
+
+- AI·Web·Game 전체 pytest, Frontend lint·typecheck·build, Docker 재빌드·통합, 실제 TMDB·OpenAI·Bedrock 호출, 브라우저 E2E. 전체 회귀는 PR CI에서 확인한다.
+- R4 추천 품질 개선, 모델 변경, DB 변경, AWS 리소스 변경은 하지 않았다.
