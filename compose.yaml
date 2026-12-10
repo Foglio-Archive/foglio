@@ -71,6 +71,11 @@ services:
       - "127.0.0.1:8002:8000"
     environment:
       APP_ENV: ${APP_ENV:-development}
+      WEB_INTERNAL_URL: ${WEB_INTERNAL_URL:-http://web:8000}
+      AI_INTERNAL_URL: ${AI_INTERNAL_URL:-http://ai:8000}
+      GAME_INTERNAL_AUTH_HEADER: ${GAME_INTERNAL_AUTH_HEADER:-X-Foglio-Game-Token}
+      GAME_WEB_INTERNAL_TOKEN: ${GAME_WEB_INTERNAL_TOKEN:-}
+      GAME_AI_INTERNAL_TOKEN: ${GAME_AI_INTERNAL_TOKEN:-}
     healthcheck: *py-healthcheck
 
 volumes:
