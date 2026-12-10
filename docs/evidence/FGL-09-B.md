@@ -475,3 +475,330 @@ UI 검증에 쓴 계정은 로컬 테스트 사용자 d다 (이 세션 앞부분
 
 - 커밋 전 `git diff --check` 통과. 비밀값 패턴 검사도 통과했다 (AWS 키, 세션 토큰, 테스트 비밀번호 없음). `.env`는 git 무시 파일이다.
 - push: `git push -u origin feat/FGL-09-kino-ai` (일반 push). PR 생성과 main 병합은 하지 않는다. FGL-10-B는 시작하지 않는다.
+
+---
+
+# FGL-09-B-R1 — Codex 검수 반영 및 통합 검증
+
+- 작업일: 2026-12-10 KST · 브랜치: `feat/FGL-09-kino-ai` (기존 브랜치 계속 사용)
+- 검수 기준 커밋: `5ad3d9c` · 검수 당시 main: `c58e999`
+- 위 1~24절은 FGL-09-B 원래 기록이며 수정하지 않았다. 아래가 R1 기록이다.
+
+## R1-1. 최신 main과 통합 커밋
+
+| 항목 | 값 |
+|---|---|
+| origin/main | `c58e999` (#23 Game API, #25 퀴즈 UI, #26 Trending 부분 결과) |
+| 통합 방식 | `git merge origin/main` (일반 merge, rebase·force push 없음) |
+| 통합 커밋 | `9f0d818` Merge remote-tracking branch 'origin/main' into feat/FGL-09-kino-ai |
+| 충돌 | 없음 (자동 병합) |
+| R1 수정 커밋 | `d4fec4a` fix(ai): harden Kino deadlines and recommendation validation (FGL-09) |
+
+## R1-2. 공통 파일 통합 결과
+
+| 파일 | 결과 |
+|---|---|
+| `.env.example` | 자동 병합 결과 `GAME_WEB_INTERNAL_TOKEN=`이 두 번 생겼다 (B의 내부 토큰 절과 main의 FGL-10 절). B 쪽 줄을 지우고 FGL-10 절을 가리키는 주석으로 바꿨다. 필수 변수 7종이 모두 남아 있다: `AI_WEB_INTERNAL_TOKEN`, `GAME_WEB_INTERNAL_TOKEN`, `GAME_AI_INTERNAL_TOKEN`, `GAME_INTERNAL_AUTH_HEADER`, `WEB_INTERNAL_URL`, `AI_INTERNAL_URL`, `GAME_INTERNAL_URL` |
+| `compose.yaml` | main의 game 환경변수(헤더, 두 토큰, 내부 URL)와 B의 web·ai 변수가 모두 그대로 있다. `docker compose config --quiet` 성공 |
+| Web·AI config, main | main 쪽 변경이 없다. 병합 후에도 B 구현 그대로다 |
+| Game 계약 | `docs/contracts/FGL-10-game.md` 3-1절 제안(헤더 `X-Foglio-Game-Token`, 쿠키만, 응답 `{user_id, onboarding_completed}`)과 B 구현이 같다. Game 코드는 수정하지 않았다 |
+
+통합 기준선 (R1 수정 전, 병합 직후, 실제 실행):
+
+```text
+web      : ruff OK, 78 files formatted, 693 passed
+ai       : ruff OK, 99 passed (기존 테스트만; 새 R1 테스트 파일 제외)
+game     : ruff OK, 15 files formatted, 77 passed  (main #23 이후 실제 수. 이전 보고의 2개는 #23 이전 값)
+frontend : npm run lint / typecheck / build 성공
+```
+
+## R1-3. R1-02 — 90초 전체 응답 제한
+
+문제: 기한은 모델 호출 전에만 확인했다. SSE 스트림은 작업이 끝날 때까지 기다렸다. 그래서 기한 직전에 시작한 Bedrock·Web 호출이 늦으면 응답이 90초를 넘을 수 있었다. Bedrock SDK 재시도(최대 2회)와 read 60초도 시간을 늘렸다.
+
+| 위치 | 변경 |
+|---|---|
+| `api/chat.py` `stream(job, future)` | 요청 시작 때 정한 절대 기한(`Chat.deadline`)을 스트림이 직접 지킨다. 대기 시간은 min(heartbeat, 남은 시간)이다. heartbeat는 heartbeat 간격으로 끝난 대기에서만 보낸다 (기한 직전 남은 몇 ms에 ping을 보내지 않음). 기한까지 작업이 끝나지 않으면 `error {AI_UNAVAILABLE, "응답 시간이 초과됐어. 잠시 후 다시 시도해 줘.", retryable: true}`를 보내고 끝낸다. `done`은 없다. 이후 작업 결과는 버린다. 종료할 때 취소 신호를 보낸다 |
+| `orchestrator.Chat.check` | 모든 Web·모델 호출 전에 기한을 먼저, 그다음 취소를 확인한다. 기한이 지나면 새 호출을 시작하지 않는다. `run()`은 결과를 돌려주기 직전에 한 번 더 확인해 기한 뒤에 끝난 결과를 버린다 (로그 `outcome=timeout`) |
+| `clients/bedrock.py` | `retries={"mode": "standard", "total_max_attempts": 1}` (SDK 재시도 없음), connect 3초, read 30초. 클라이언트는 공유하며 요청마다 설정을 바꾸지 않는다 |
+| 슬롯 | 변경 없음. future 완료 콜백에서 반환하므로, 시작된 호출이 실제로 끝날 때까지 슬롯을 유지한다 |
+| Web 호출 | 기존대로 min(5초, 남은 시간). 기한 1초 이내에는 재시도하지 않는다 |
+
+이미 시작된 SDK 호출은 강제로 끊을 수 없다. 최악의 경우 작업 스레드는 기한 뒤 connect+read(최대 약 33초)까지 남아 슬롯을 잡는다. 사용자 SSE는 기한에 끝난다.
+
+## R1-4. R1-03 — 추천 후보 상한
+
+문제: `Ledger.add_candidates()`는 품질 미달·관람작도 후보 20편에 넣었다. 첫 페이지가 미달 작품으로 차면 상한이 소진되어 `has_next=false`가 되었고 다음 페이지를 볼 수 없었다. 상세 조회(`get_movie_details`)로 얻은 영화는 상한 밖에서도 카드가 될 수 있었다.
+
+수정 (`services/tools.py` `Ledger`):
+
+| 저장소 | 내용 | 상한 | 카드 가능 |
+|---|---|---|---|
+| `candidates` | Web `recommendable()` 통과 + 미시청 | 20 (후보 상한) | 예 |
+| `watched` | `recommendable()` 통과 + 관람작 | 20 (후보 상한에 넣지 않음) | 사용자가 관람작을 허용할 때만 |
+| `lookups` | 품질 미달·미번역·포스터 없음 (영화 정보 질문용) | 40 (`MAX_LOOKUPS`) | 아니오 |
+| `details` | 상세 조회 결과 | 도구 예산으로 제한 | 같은 상한 경로를 거쳐 `candidates`에 들어간 경우만 |
+
+- 같은 영화는 저장소마다 한 번만 저장한다 (중복 제거).
+- 상한 도달(`full`)은 `candidates`가 찼을 때만 알린다. 관람작이나 lookup 저장소가 차도 페이지 조회는 계속할 수 있다.
+- 모델에 주는 목록에 `usable`(이 페이지의 추천 가능 미시청 편수)과 현재 후보 수를 넣었다. 추천 가능 작품이 3편 미만이고 다음 페이지가 있으면 "다음 page를 조회할 수 있다"는 안내를 붙인다. 시스템 프롬프트는 바꾸지 않았다 (`kino-v1` 유지).
+- 품질 판정은 Web 값만 쓴다. 기준을 완화하지 않았고 Web 코드도 바꾸지 않았다. R5 99/100 경계와 upcoming 투표 수 예외는 기존 W-11과 Web upcoming 테스트로 유지를 확인했다.
+- 카드는 `candidates`(허용 시 `watched` 포함)에서만 만든다. 이번 요청에서 조회하지 않은 ID, 상한 밖 ID, 품질 미달 ID는 카드가 되지 않는다.
+- 예산은 그대로다: 모델 6, 도구 5, 후보 20, 페이지 5, 카드 3/2/5, 기한 90초. 서버가 카드 검증을 위해 부르는 OTT·상세·개봉 예정 조회는 `verify_calls`로 로그에 따로 남긴다.
+
+## R1-5. R1-04 — 외부 장애와 정상 빈 결과 구분
+
+`Ledger`에 영화 조회 결과를 기록한다:
+
+- `found`: 결과 있음, 빈 페이지, 실제 404
+- `failed`: Web/TMDB 장애
+- `failed_ids`: 상세 조회에 실패한 ID
+
+모델의 OTT 도구 실패는 기록하지 않는다. 서버가 카드 전에 다시 확인하기 때문이다.
+
+| 상황 | R1 결과 |
+|---|---|
+| 정상 조회, 결과 0건·품질 통과 0편 | 정상 안내 + `done` |
+| 영화 조회가 모두 실패 (모델 답이 무엇이든) | `error UPSTREAM_UNAVAILABLE "영화 정보를 불러오지 못했어. 잠시 후 다시 시도해 줘." retryable` |
+| 일부 조회만 실패 | 검증된 작품만 + "일부 영화 정보를 불러오지 못했어." |
+| 고른 작품의 OTT 확인이 모두 실패 | `error UPSTREAM_UNAVAILABLE` |
+| 일부 OTT 확인 실패 | 확인된 카드만 + "일부 작품은 OTT 정보를 확인하지 못해 제외했어." (기존) |
+| 정상적인 국내 OTT 미제공 | 정상 "찾지 못했어" 안내 |
+| 특정 영화 실제 404 | "말한 영화를 찾지 못했어" |
+| 특정 영화 502/503 (서버 조회, 모델 도구 모두) | `error UPSTREAM_UNAVAILABLE` (이전에는 "찾지 못했어"로 보일 수 있었음) |
+| 개봉 예정 조회 실패 | `error UPSTREAM_UNAVAILABLE` (이전에는 홈 안내 문장 + done) |
+| 개봉 예정 일부 누락 (`truncated`) | 목록 + "일부 작품의 개봉일을 확인하지 못했어." |
+| 세션 만료·온보딩 | `AUTH_REQUIRED`·`ONBOARDING_REQUIRED` (retryable false). 추천 실패로 바꾸지 않음 |
+| Bedrock 장애 | `AI_UNAVAILABLE` (기존) |
+
+R1 중 함께 찾은 문제: 정상 검색 결과가 0건이어도 "이번 요청에서 조회하지 않음"으로 판단해 수정 턴을 한 번 더 썼다. 판단 기준을 "조회를 시도했는가"(`found`/`failed`)로 바꿨다.
+
+## R1-6. 변경 파일
+
+| 파일 | 내용 |
+|---|---|
+| `services/ai/app/api/chat.py` | 스트림 기한, heartbeat 제한, timeout 오류, 늦은 결과 폐기 |
+| `services/ai/app/clients/bedrock.py` | 1회 시도, connect 3초 / read 30초 |
+| `services/ai/app/services/orchestrator.py` | 기한 우선 확인, `server_query`/`verify_calls`, 카드 저장소 제한, 장애와 빈 결과 구분, 404 처리, upcoming 장애, 늦은 결과 폐기 |
+| `services/ai/app/services/tools.py` | `Ledger` 저장소 분리와 상한, 조회 결과 기록, `usable`·안내 |
+| `services/ai/tests/conftest.py` | FakeWeb: 페이지별 목록, 페이지·영화별 실패, 호출 지연 |
+| `services/ai/tests/test_sse.py` | 바뀐 `stream(job, future)` 시그니처 반영 (검증 내용 변화 없음) |
+| `services/ai/tests/test_deadline.py` | 신규 9개 |
+| `services/ai/tests/test_candidates.py` | 신규 12개 |
+| `services/ai/tests/test_failures.py` | 신규 21개 (파라미터 포함) |
+| `.env.example` | 병합으로 생긴 중복 변수 정리 |
+| `docs/contracts/FGL-09-internal.md` | Game 인증 실측 결과 한 줄 |
+
+## R1-7. 테스트와 수정 전 회귀 검출
+
+신규 R1 테스트 42개 중 41개를 수정 전 구현(병합 직후 코드)에서 먼저 실행했다. 수집이 되도록 `MAX_LOOKUPS` 상수만 먼저 추가했다 (동작 변화 없음). 42번째 `test_a_full_watched_store_does_not_stop_paging`은 구현을 리뷰하다 추가했다.
+
+```text
+수정 전: 28 failed, 13 passed
+```
+
+| 파일 | 수정 전 실패 |
+|---|---|
+| `test_deadline.py` | 7/9: 모델 호출 중 기한 초과, Web 호출 중 기한 초과, 맥락 조회 중 기한 초과, heartbeat 간격이 남은 시간보다 긴 경우, 늦은 결과 폐기, 다른 사용자 영향 없음, SDK 재시도 없음 |
+| `test_candidates.py` | 7/11: 품질 미달 첫 페이지, 고유 20편 상한, 관람작이 상한을 쓰지 않음, 상한 이후 영화 질문, 상세 조회 우회, lookup 상한, verify_calls 로그 |
+| `test_failures.py` | 14/21: 전체 조회 실패(502·503), 모델 문장으로 장애를 숨김(2), 정상 빈 검색, 일부 실패 안내, 전체 OTT 실패, 실제 404, 상세 도구 장애, 개봉 예정 장애, 개봉 예정 일부·빈 결과, 장애 후 재시도, HTTP 502/503 대 200(2) |
+
+수정 전에도 통과한 13개는 이미 맞던 동작이다: 정상 이벤트 순서, 시간 부족 시 호출 미시작, 관람작 허용, 비추천작 상세, 여유 있을 때 상세 편입, 페이지 예산, 정상 품질 0편, 일부 OTT 실패, 정상 OTT 미제공, 상세 502/503(서버 경로), Bedrock 장애, 세션 만료.
+
+`test_failures.py`의 HTTP 테스트는 실제 `WebClient`에 가짜 HTTP 풀(200/502/503 응답 본문)을 연결해 상태 코드 구분을 확인한다.
+
+시간 테스트는 실제 90초 대신 0.3초 기한과 스스로 끝나는 지연 호출을 쓴다. 기한·SSE 테스트 27개를 8회 연속 실행해 모두 통과했다. 중간에 Windows 타이머 정밀도 때문에 기한 직전 ping이 나가는 경우가 한 번 재현되었다. heartbeat 간격으로 끝난 대기에서만 ping을 보내도록 고쳤다 (R1-3).
+
+## R1-8. Web·AI·Game 전체 테스트 (최종 코드, 실제 실행)
+
+```text
+services/web   ruff check . → All checks passed! · ruff format --check . → 78 files already formatted
+               pytest -q → 693 passed in 121.57s · pytest -q → 693 passed in 108.87s
+services/ai    ruff check . → All checks passed! · ruff format --check . → 30 files already formatted
+               pytest -q -rsx → 141 passed in 9.58s · 141 passed in 10.01s
+services/game  ruff check . → All checks passed! · ruff format --check . → 15 files already formatted
+               pytest -q → 77 passed in 1.46s · 77 passed in 1.40s
+```
+
+- AI는 99개에서 141개가 됐다 (신규 42). 기존 테스트 삭제·skip·xfail은 없고, 기대값을 바꾼 기존 테스트도 없다 (`test_sse.py`는 함수 시그니처만 반영).
+- Web 693, Game 77은 통합 기준선과 같다 (R1에서 Web·Game 코드 변경 없음).
+
+## R1-9. Frontend 검증
+
+```text
+frontend  npm run lint → exit 0 · npm run typecheck → exit 0 · npm run build → exit 0 (52 static pages)
+```
+
+Frontend 코드는 수정하지 않았다. 공개 API와 SSE 계약이 바뀌지 않아 브라우저 UI 재검증은 R1에서 다시 하지 않았다 (R1-18).
+
+## R1-10. Game → Web 실제 인증 연동
+
+로컬 `.env`에 무작위 `GAME_WEB_INTERNAL_TOKEN`을 생성해 Web과 Game에 같은 값으로 주입했다 (git 무시 파일, 값 미출력). 실행 중인 Docker 스택(main #23 Game 이미지 포함)으로 확인했다.
+
+공개 경로 `:3000/api/game/quiz/sessions` (Game이 Web `/internal/auth/validate`를 실제로 호출):
+
+| 사용자 | 결과 | 의미 |
+|---|---|---|
+| 온보딩 완료 d | 502 UPSTREAM_ERROR | 인증 통과 후 `/internal/quiz/facts`가 404 (FGL-10-B 미구현) → Game이 502로 변환 |
+| 온보딩 미완료 g (R1 신규 테스트 계정) | 409 ONBOARDING_REQUIRED | Web 응답 `onboarding_completed: false`를 Game이 409로 변환 |
+| 위조 세션 | 401 AUTH_REQUIRED | |
+| 쿠키 없음 | 401 AUTH_REQUIRED | |
+
+Game 컨테이너 안에서 직접 호출 (d, g 각각 같은 결과):
+
+| 호출 | 결과 |
+|---|---|
+| validate + 올바른 Game 토큰 | 200 `{onboarding_completed, user_id}` |
+| validate + 위조 세션 | 401 AUTH_REQUIRED |
+| 틀린 Game 토큰 / 빈 Game 토큰 | 403 INTERNAL_FORBIDDEN |
+| Game 토큰을 AI 헤더로 전송 | 403 INTERNAL_FORBIDDEN (서비스 토큰 분리) |
+| Game 토큰으로 `/internal/movies/query`, `/internal/report/context` | 403 INTERNAL_FORBIDDEN |
+| Game 토큰으로 `/internal/quiz/facts` | 404 (FGL-10-B 범위, 구현하지 않음) |
+| Game 클라이언트, 토큰 미설정 | 503 UPSTREAM_UNAVAILABLE (호출하지 않음, 인증 우회 없음) |
+
+외부 경로 `:3000/internal/auth/validate`, `:3000/api/internal/auth/validate`, `:3000/api/ai/internal`, `:3000/metrics`는 모두 404다.
+
+Game 퀴즈 전체 생성 E2E는 `/internal/quiz/facts`, `/internal/quiz/generate`(FGL-10-B)가 없어 불가능하다. 인증 연동까지만 검증했다.
+
+## R1-11. Docker 통합 검증
+
+이 브랜치의 compose 프로젝트 `foglio`만 사용했다. FGL-11-B의 프로젝트 `foglio-fgl11`(포트 8100, 볼륨 `foglio-fgl11_web-data*`)은 건드리지 않았고, 그 컨테이너는 계속 실행 중이었다.
+
+```text
+docker compose -p foglio -f compose.yaml config --quiet → 성공
+docker compose -p foglio -f compose.yaml build web ai game frontend → Built
+live/ready: web 200/200, ai 200/200, game 200/200, frontend /health/ready 200
+id -u: web 10001, ai 10001, game 10001, frontend 1000 (non-root)
+alembic current → 0001 (head)
+:3000 공개 API (d 세션): /api/me, /api/home/sections/popular, /api/me/report, /api/movies/157336 → 모두 200
+```
+
+DB 스냅샷 (테이블별 행 수와 정렬한 행의 SHA-256 앞 16자):
+
+| 시점 | 결과 |
+|---|---|
+| R1 시작 전 | FGL-09-B 종료 시점과 같음 (users 15, sessions 20, 장르 19, OTT 8, 국내 매핑 7, integrity ok, fk 0) |
+| 재빌드·재기동 직후 | 완전히 같음 (DB-IDENTICAL) |
+| R1 종료 (표준 compose 복구 후) | users 15→16, sessions 20→21만 변경. 나머지 10개 테이블 해시 동일 |
+
+변경 2건은 R1 검증용 데이터다: 온보딩 미완료 테스트 계정 g 1명(`r1g-…@example.com`, Game 409 확인용)과 그 가입 세션 1건. 볼륨은 삭제하지 않았다.
+
+로그 민감정보 검사 (web·ai·game·frontend 컨테이너 로그, 값은 출력하지 않고 개수만): 세션 쿠키 3종, 테스트 비밀번호, AI·Game 내부 토큰, TMDB 토큰, 채팅 문장, 이메일 주소 → 모두 0건.
+
+검증용 override(AWS 프로필 읽기 전용 마운트, 메일 mock 폴더)는 저장소 밖에만 두었다. 마지막에 표준 `compose.yaml`로 다시 기동했다 (ai 컨테이너 AWS 마운트 없음, web `MOCK_MAIL_DIR` 비어 있음).
+
+## R1-12. 실제 TMDB·Bedrock 재검증
+
+경로: `:3000`(프론트 프록시) → AI(실제 Bedrock `global.amazon.nova-2-lite-v1:0`) → Web(실제 TMDB). 사용자 d는 netflix·SF, 사용자 e는 disney_plus·애니메이션이다.
+
+카드는 같은 사용자 세션으로 공개 `/api/movies/{id}`와 `/api/me/settings`를 다시 조회해 대조했다. 대조 항목은 중복, 관람 여부, 품질(투표 100·포스터·줄거리), 요청 장르, 국내 정액제, 그룹 분류다.
+
+| ID | 질문 | 결과 | 카드 | 대조 문제 |
+|---|---|---|---|---|
+| LIVE-01 | 안녕 | 인사 문장 | 없음 | — |
+| LIVE-02 | SF 영화 추천해줘 | 구독 OTT 3편 | 969681, 1058424, 1083381 (my_ott, 모두 SF) | 0 |
+| LIVE-03 | 내 OTT에서 볼 수 있는 영화 추천해줘 | 구독 OTT 2편 | 969681, 1058424 | 0 |
+| LIVE-04 | (LIVE-03에 이어서) 다른 OTT 영화도 추천해줘 | 구독 OTT 3편 + 다른 OTT 1편 | 969681, 1058424, 324857 (my_ott), 299536 (other_ott, Disney+) | 0 |
+| LIVE-05 | 내가 안 본 영화 추천해줘 | 구독 OTT 3편, 관람작 없음 | 969681, 1058424, 1083381 | 0 |
+| LIVE-06 | 인터스텔라 감독이 누구야? | 「인터스텔라」(2014) 감독: 크리스토퍼 놀란 | 없음 | — |
+| LIVE-07 | 인터스텔라 어디서 볼 수 있어? | 국내 구독형 OTT: Netflix, wavve + 변경 안내 | 없음 | — |
+| LIVE-08 | 곧 개봉할 영화 알려줘 | 국내 극장 개봉일 5편과 D-day | 없음 | — |
+| LIVE-09 | '푸른 달의 기사단 2087' 감독·줄거리 | "말한 영화를 찾지 못했어" (사실 생성 없음) | 없음 | — |
+| LIVE-10a | (e) 내 OTT에서 볼 수 있는 영화 추천해줘 | 구독 OTT 3편 (Disney Plus) | 1084242, 1084244, 569094 | 0 |
+| LIVE-10b | (e) 내가 안 본 영화 추천해줘 | 구독 OTT 3편 | 569094, 324857, 1084242 | 0 |
+
+- 11회 모두 `outcome=ok`, 오류 0. 카드 18장, 대조 문제 0.
+- 격리: d는 Netflix 카드만, e는 Disney Plus 카드만 받았다. 324857은 두 OTT가 모두 제공해 각자 자기 구독으로 분류됐다.
+- FGL-09-B 1차에서 나오지 않던 `other_ott` 카드가 LIVE-04에서 처음 실측됐다.
+- 외부 장애와 강제 타임아웃은 실제 AWS·TMDB 장애를 유도하지 않았다. 자동 테스트(제어 가능한 가짜 Web·모델, 짧은 기한)로만 검증했다.
+
+## R1-13. 응답 시간·토큰·외부 호출 비교
+
+AI 지표 로그(11회)와 클라이언트 측정:
+
+| 지표 | FGL-09-B (12회) | R1 (11회) |
+|---|---:|---:|
+| 평균 / 최대 모델 호출 | 2.8 / 6 | 3.4 / 6 |
+| 평균 / 최대 모델 도구 실행 | 1.7 / 5 | 2.5 / 5 |
+| 평균 / 최대 서버 검증 호출 (`verify_calls`) | (미측정) | 1.6 / 5 |
+| 평균 / 최대 추천 후보 | — | 11.3 / 22 (미시청 20 + 관람 2) |
+| 평균 / 최대 입력 토큰 | 12.8k / 39.9k | 17.6k / 39.9k |
+| 평균 출력 토큰 | 158 | 186 |
+| 첫 바이트 = start 이벤트 (중앙값 / 최대) | 0.02 / 8.44초 | 0.03 / 0.05초 |
+| 첫 delta (중앙값 / 최대) | 2.82 / 8.44초 | 3.05 / 10.56초 |
+| 전체 완료 (중앙값 / 최대) | 2.82 / 8.44초 | 3.05 / 10.56초 |
+| 폐기 후보 / 수정 턴 | 2 / 2 | 0 / 1 |
+| 기한 초과 응답 (자동 테스트, 기한 0.3초) | 기한을 넘겨 작업 종료까지 대기 | 0.9초 미만에 error. 슬롯은 작업 종료 후 반환 |
+
+- 첫 delta와 전체 완료가 같다. 검증 전 원문을 보내지 않는 설계 때문이다 (변경 없음).
+- 평균 호출·토큰이 늘었다. 질문 구성이 다르고(추천 6/11), 모델이 다음 페이지를 더 조회했다. 도구 예산 5회를 모두 쓴 경우가 3회(LIVE-02·03·05)였다. 최대 10.56초는 LIVE-02(모델 6회)다. 예산 상한(6/5)은 넘지 않았다.
+- 다음 페이지 안내(R1-4)가 조회를 늘렸을 가능성이 있다. 이번 측정으로는 분리하지 못했다.
+- FGL-09-B에서 1회 있었던 첫 바이트 8.44초는 R1 11회에서 재현되지 않았다.
+
+## R1-14. 테스트 비밀값 노출 후속 조치
+
+FGL-09-B 작업 중 저장소 밖 scratchpad 파일 한 개의 내용이 도구 출력에 그대로 표시됐다. 아래 검사는 값을 출력하지 않고 개수만 셌다.
+
+| 노출 값 | 성격 | 저장소 추적 파일 | git 전체 이력 | 조치 |
+|---|---|---|---|---|
+| 로컬 테스트 비밀번호 (1종) | 로컬 테스트 계정 `flow*@example.com` 공용 | 0 | 0 | 아래 참고 |
+| OTP 코드 2개 | 가입 1회용, 이미 사용 | 0 | 0 | 만료 (조치 불필요) |
+| 이메일 확인 proof 2개 | 가입 1회용, 유효 10분(`PROOF_TTL`), 이미 사용 | 0 | 0 | 만료 (조치 불필요) |
+
+- 세션 쿠키는 노출되지 않았다. d·e 세션 값은 대화 기록에 0회 나타나므로 폐기할 노출 세션이 없다. R1 신규 계정 g의 쿠키와 비밀번호도 출력하지 않았다.
+- 운영 비밀값은 노출되지 않았다. `.env`의 TMDB 토큰, AI·Game 내부 토큰, AWS 기본 프로필의 access key·secret은 대화 기록과 git 이력에 모두 0회다. AKIA 형식 키도 0회다.
+- 테스트 비밀번호는 바꾸지 않았다. Web에 비밀번호 변경 API가 없고, DB를 직접 수정하지 않았다. 이 값은 `127.0.0.1`에만 열린 로컬 개발 DB의 테스트 계정에만 쓰인다. 노출된 값이 담긴 scratchpad 파일은 삭제했다.
+- 다른 사용자의 데이터·세션과 FGL-11-B 환경은 변경하지 않았다.
+
+## R1-15. 기존 DB 및 FGL-11-B 환경 보존
+
+- `foglio_web-data` 볼륨을 유지했다. 스키마·migration 변경은 없다 (0001 head). 데이터 변경은 R1-11의 테스트 계정 1명과 세션 1건뿐이다.
+- `C:/dev/foglio/foglio-fgl11` worktree, `feat/FGL-11-notifications` 브랜치, compose 프로젝트 `foglio-fgl11`과 볼륨은 목록 확인(`git worktree list`, `docker ps`) 외에는 접근하지 않았다. 해당 컨테이너는 R1 내내 healthy였다.
+
+## R1-16. A 담당자 전달 사항
+
+단순 전달 (Frontend 수정 불필요):
+
+- 공개 API 경로, 요청 DTO, 응답 DTO는 바뀌지 않았다. SSE 이벤트 5종과 형식도 그대로다.
+- 90초 기한을 서버가 보장한다. 초과하면 `error {AI_UNAVAILABLE, "응답 시간이 초과됐어. 잠시 후 다시 시도해 줘.", retryable: true}`를 보내고 `done`은 보내지 않는다. 기존 오류 후 재시도 UI와 호환된다.
+- 외부 장애는 `error {UPSTREAM_UNAVAILABLE, retryable: true}`다. 정상 빈 결과는 문장만 있고 `movies` 없이 `done`으로 끝난다.
+- 일부만 확인된 경우 문장 끝에 "일부 영화 정보를 불러오지 못했어." 또는 "일부 작품은 OTT 정보를 확인하지 못해 제외했어."가 붙는다. 카드 수는 상한(3/2/5)보다 적을 수 있다.
+- 채팅창 닫기 = 생성 취소, 대화 유지 정책은 그대로다.
+
+수정 권장 (A 판단):
+
+- AI 서버 연결 실패 시 Next.js rewrite 프록시가 500을 반환한다 (FGL-09-B 17절 실측). 502/503으로 바꾸면 계약의 재시도 의미와 맞고, 개발 모드 mock 전환 조건(404/502/503)과도 일치한다. B는 Frontend 프록시를 수정하지 않았다.
+- 참고: Game 공개 API에는 자체 Origin 검사가 없다 (세션 쿠키의 SameSite에 의존). FGL-10 담당자의 확인 사항이다.
+
+## R1-17. Notion 반영 필요 사항 (직접 수정하지 않음)
+
+| 문서 | 반영 내용 |
+|---|---|
+| 02 와이어프레임 설계 | 채팅창 닫기 = 진행 중 생성 취소, 대화 유지 (A 계약과 B 구현 일치). 노션의 "진행 중 응답 유지" 문구 갱신 |
+| 03 API 상세 설계 | 8절: 90초 절대 기한을 SSE 스트림이 보장, 기한 초과 = `AI_UNAVAILABLE` retryable, 장애 = `UPSTREAM_UNAVAILABLE`, 정상 빈 결과 = done. 11.1절: 내부 인증 헤더 2종, `INTERNAL_FORBIDDEN`, Game 범위(validate만), Game 실측 결과(R1-10) |
+| 06 키노 AI 설계 | 모델·추론 설정 유지. 후보 상한 = 품질 통과 미시청 고유 20편 (관람작·lookup은 별도 상한). 상세 조회 우회 불가. 장애·빈 결과·404 구분 규칙. `verify_calls` 지표. 프롬프트 캐싱은 P1 보류 |
+| 07 개발 규칙 | FGL-09-B-R1 완료, Codex 재검수 대기 |
+| 08 구현계획 | FGL-10-B 선행 조건 중 Game→Web 인증 연동 확인 완료. 남은 것: `/internal/quiz/facts`(Web, Game 토큰 허용 필요), `/internal/quiz/generate`(AI, `GAME_AI_INTERNAL_TOKEN`) |
+| 10 테스트·운영 | 기한·장애 자동 테스트 목록(R1-7), Bedrock 1회 시도·connect 3초/read 30초, 기한 후 작업 스레드 최대 약 33초 잔존, 단일 replica 제한기 |
+| 개발 업데이트 | R1-16 A 전달 사항 |
+
+## R1-18. 미완료 및 미검증 항목
+
+- 실제 Bedrock·TMDB 환경에서 강제 타임아웃이나 장애를 유도한 검증은 하지 않았다. 자동 테스트(짧은 기한, 가짜 Web·모델, 실제 `WebClient` + 가짜 HTTP 응답)로만 검증했다.
+- 이미 시작된 Bedrock 호출은 끊을 수 없다. 기한 뒤 작업 스레드가 최대 약 33초(connect 3 + read 30) 슬롯을 잡을 수 있고, 그동안 같은 사용자의 새 요청은 429다.
+- EKS Pod Identity로 Bedrock을 호출하는 것은 여전히 검증하지 않았다 (로컬 IAM 사용자 프로필만 사용).
+- Game 퀴즈 전체 생성 E2E는 FGL-10-B 내부 API가 없어 불가능하다 (인증 연동까지만 검증).
+- 브라우저 UI 재검증은 R1에서 하지 않았다 (Frontend·공개 계약 변경 없음, lint·typecheck·build만 실행).
+- 로컬 테스트 계정 공용 비밀번호는 변경하지 않았다 (변경 API 없음, 로컬 전용).
+- R1 실측에서 평균 호출과 토큰이 늘었다 (R1-13). 원인을 분리하지 못했다. 프롬프트 캐싱 등 비용 최적화는 P1 보류다.
+
+## R1-19. 커밋 및 push 결과
+
+| 커밋 | 내용 |
+|---|---|
+| `9f0d818` | Merge remote-tracking branch 'origin/main' into feat/FGL-09-kino-ai |
+| `d4fec4a` | fix(ai): harden Kino deadlines and recommendation validation (FGL-09) |
+| (이 문서) | docs(evidence): record FGL-09-B R1 integration and verification. SHA는 최종 보고에 기록한다 |
+
+- 커밋 전 `git diff --check`가 통과했다. 비밀값은 커밋에 없다 (R1-14 검사, `.env`는 git 무시 파일).
+- push: `git push origin feat/FGL-09-kino-ai` (일반 push). PR 생성, main 병합, force push, 브랜치 삭제는 하지 않는다. FGL-10-B는 시작하지 않는다.

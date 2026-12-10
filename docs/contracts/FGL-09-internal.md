@@ -69,3 +69,4 @@
 
 - `/internal/quiz/facts`, `/internal/quiz/generate`는 FGL-10-B에서 정한다. 현재 404다.
 - Game 클라이언트는 main #23(`services/game/app/clients.py`)에 있다. 이 계약과 같은 헤더·쿠키·응답을 쓴다. 두 서비스에 `GAME_WEB_INTERNAL_TOKEN`을 같은 값으로 넣는다.
+- Game → Web 인증은 FGL-09-B-R1에서 Docker로 실측했다 (`docs/evidence/FGL-09-B.md` R1-10). Game 토큰은 `auth/validate`만 통과하고 나머지 내부 경로는 403이다. `quiz/facts`를 Game 토큰에 허용하는 것은 FGL-10-B에서 추가한다.
