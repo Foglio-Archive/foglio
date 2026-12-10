@@ -181,7 +181,7 @@ def test_retry_after_an_outage(client, model, web):
     assert [c["movie"]["id"] for c in cards(events)] == [1] and events[-1][0] == "done"
 
 
-def test_session_end_is_not_a_recommendation_failure(client, model, web):
+def test_session_end_is_not_a_recommendation_failure(events, client, model, web):
     web.fail["discover"] = WebError(401, "AUTH_REQUIRED")
     model.script = [uses(("discover_movies", {})), pick()]
     _, events = ask(client, "추천해줘")
