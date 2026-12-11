@@ -107,7 +107,7 @@ kubectl은 v1.36.1, Kustomize는 v5.8.1이다. 임시 worktree는 검사 뒤 삭
 - A Ingress 4개 경로의 backend Service와 port가 실제 Service와 일치
 - 모든 Service가 ClusterIP. Secret 객체는 렌더되지 않음
 
-**미수행:** Kubernetes OpenAPI 스키마 검증(kubeconform 등)은 하지 않았다. 도구와 스키마를 내려받아야 하는데 승인받지 않았다. 클러스터가 생기면 `kubectl apply --dry-run=server`로 확인한다.
+스키마 검증은 최종 보완(9장)에서 kubeconform v0.8.0으로 수행했다. 이 PR의 리소스는 모두 유효하다.
 
 ### 3.1 이미지 URI 계약
 
@@ -150,6 +150,9 @@ kubectl은 v1.36.1, Kustomize는 v5.8.1이다. 임시 worktree는 검사 뒤 삭
 
 ## 7. 협의 필요
 
+1번 SES는 최종 보완에서 차단 조건으로 문서화했다(9장, `deploy/k8s/README.md` 1장).
+
+
 1. **SES 미설정이면 Web이 시작하지 않는다.**
    - Web `Settings`는 비개발 환경(`APP_ENV=production`)에서 `MAIL_PROVIDER=ses`, `SES_FROM_EMAIL`, 32자 이상 `OTP_HMAC_SECRET`을 요구한다.
    - 하나라도 없으면 ValueError로 기동이 실패한다.
@@ -166,3 +169,53 @@ kubectl은 v1.36.1, Kustomize는 v5.8.1이다. 임시 worktree는 검사 뒤 삭
 - AI Pod에서 Pod Identity로 Bedrock 실제 호출
 - Web/AI readiness와 ALB 대상 그룹 정상 상태
 - 노드 allocatable 대비 요청 합계, Pending 여부, NodePool 상한 동작
+
+## 9. 최종 검수 보완 (2026-12-11)
+
+커밋 `ea32e11`. FGL-15 브랜치에도 병합했다.
+
+### 9.1 R1 SES
+
+- `APP_ENV=production`과 `MAIL_PROVIDER=ses`는 그대로 유지한다.
+- `deploy/k8s/README.md` 1장에 기동 차단 조건과 Sync 금지 조건을 적었다.
+  - 기동 차단 조건: `_guard_non_local`의 3가지 검사
+  - Sync 금지 조건: SES identity 인증, Terraform `ses_*` 변수 Plan·검토·Apply, Secret 주입, 이미지 digest
+- 이번 작업에서 실제 SES 설정이나 AWS 변경은 하지 않았다.
+
+### 9.2 R3 PUBLIC_BASE_URL
+
+origin/main `833d53d`에서 확인한 사용처:
+- Web CSRF(`core/csrf.py`)
+- Web 쿠키 `Secure` 판단(`core/config.py`)
+- AI Kino POST Origin(`api/chat.py`)
+- Game Origin(`core/origin.py`)
+- Frontend 코드는 이 값을 읽지 않는다.
+
+허용 출처가 하나뿐이라 localhost와 ALB를 함께 쓸 수 없다. `deploy/k8s/README.md` 2장에 모드별 값, 조건, ALB 주소 확정 뒤 변경 절차를 적었다. 주소는 입력하지 않았다.
+
+새로 확인한 차단 사항:
+- production Web은 항상 `Secure` 쿠키를 쓴다. ALB는 HTTP(ACM 없음)다.
+- 그래서 ALB 주소로는 로그인이 유지되지 않을 것으로 본다. 브라우저 동작에 근거한 추정이고 실측하지 않았다.
+- localhost 시연은 port-forward 로컬 포트가 3000이어야 한다. Frontend 이미지는 내부 URL을 클러스터 DNS로 넣어 빌드해야 한다(A 확인).
+
+### 9.3 R6 AI 종료 시간
+
+- 소스 확인: Kino SSE 절대 기한은 `kino_deadline_seconds = 90.0`이다(`services/ai/app/core/config.py`).
+  - `api/chat.py`의 SSE 루프는 이 기한에 timeout 이벤트를 보내고 끝난다.
+  - 기한 시작 전 Web 세션 확인은 최대 `web_timeout_seconds = 5.0`이다.
+  - quiz는 60초, taste는 90초다.
+- `terminationGracePeriodSeconds`를 60에서 **120**으로 바꿨다. 주석도 값과 근거에 맞췄다.
+- 참고: 미병합 PR #43(OpenAI 전환)도 `ai_provider` 기본값이 `bedrock`이라 이 ConfigMap과 충돌하지 않는다.
+
+### 9.4 재검증
+
+| 명령 | 결과 |
+|---|---|
+| `kubectl kustomize` common, web, ai, storage (+A frontend, game, ingress) | 모두 exit 0 |
+| 계약 검사(1차와 같은 스크립트, 통합 렌더 기준) | 75/75 PASS |
+| `kubeconform v0.8.0 -kubernetes-version 1.37.0 -strict` | 이 PR 리소스 전부 Valid |
+
+- kubeconform은 GitHub 릴리스에서 받아 SHA256을 확인했다.
+- 1.37.0 스키마는 기본 위치에서 받았고, CRD 스키마는 datreeio CRDs-catalog에서 받았다.
+- 통합 결과(A 포함)는 FGL-15 증적 3장에 있다.
+
