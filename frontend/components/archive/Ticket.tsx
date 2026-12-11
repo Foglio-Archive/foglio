@@ -45,7 +45,8 @@ export function Ticket({ item, compact = false, pressed = false }: { item: Watch
     ["DATE", record.watched_date?.replaceAll("-", ".") ?? "정보 없음"],
     ["RUNTIME", item.runtime_minutes !== null ? `${item.runtime_minutes} MIN` : "정보 없음"],
     ["GENRE", item.primary_genre_name_en ?? "정보 없음"],
-    ["DIRECTOR", item.directors.map((person) => person.name).join(", ") || "정보 없음"],
+    // 영문 원어명을 기본으로 쓰고, 원어명이 영문이 아니면(일본어 등) 한글 이름을 쓴다.
+    ["DIRECTOR", item.directors.map((person) => (person.original_name && /[A-Za-z]/.test(person.original_name) ? person.original_name : person.name)).join(", ") || "정보 없음"],
   ];
 
   return (
