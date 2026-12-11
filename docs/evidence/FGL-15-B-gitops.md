@@ -19,7 +19,7 @@
 | `deploy/argocd/install/kustomization.yaml` | 신규. 공식 non-HA `install.yaml` v3.6.6 고정 + ConfigMap 2개 patch |
 | `deploy/argocd/install/argocd-cm.yaml` | 신규. `accounts.hyeji: login`, revision Sync override 요구, exec 끔, 익명 끔 |
 | `deploy/argocd/install/argocd-rbac-cm.yaml` | PR #41 파일을 이동(`deploy/argocd/` → `install/`)하고 주석만 보강. 정책은 그대로 |
-| `deploy/argocd/project-foglio.yaml` | PR #41 파일에 `storage.k8s.io/StorageClass` 허용 1개와 주석 추가 |
+| `deploy/argocd/project-foglio.yaml` | PR #41 파일에 `storage.k8s.io/StorageClass` 허용 1개와 주석 추가 (최종 보완 10장에서 변경) |
 | `deploy/argocd/foglio-web.yaml` | 신규. sources: `base/web`, `base/common`, `storage` |
 | `deploy/argocd/foglio-ai.yaml` | 신규. source: `base/ai` |
 | `deploy/argocd/README.md` | 신규. 설치, port-forward, 관리자·A 비밀번호, 저장소 자격 증명, 등록 순서, RBAC 확인 절차 |
@@ -78,7 +78,7 @@ A 파일(`foglio-frontend.yaml`, `foglio-game.yaml`, `deploy/monitoring/*`, `dep
 | 자원 | 관리 경로 | Sync 주체 |
 |---|---|---|
 | NodePool `foglio-workload`, A RBAC(`deploy/k8s/cluster`) | Argo CD 밖. B가 `kubectl apply` | B |
-| StorageClass `foglio-gp3` | `foglio-web` Application | B만(A는 이 Application에 권한 없음) |
+| StorageClass `foglio-gp3` | `foglio-platform` Application(10장) | B만 |
 | IngressClass, IngressClassParams `foglio-alb` | `foglio-frontend`(A Application) | A도 Sync 가능. 변경은 PR 리뷰로 통제 |
 | CRD, ClusterRole, Webhook(kube-prometheus-stack) | `foglio-monitoring` | 최초 Sync는 B가 diff 검토 후. 이후 A 가능 |
 
@@ -90,7 +90,7 @@ A 파일(`foglio-frontend.yaml`, `foglio-game.yaml`, `deploy/monitoring/*`, `dep
 - `foglio-web`, `foglio-ai`
   - `project: foglio`, `destination` namespace `foglio`, `repoURL`은 A Application과 같은 HTTPS URL, `targetRevision: main`
   - `syncPolicy.automated` 없음(수동 Sync). `CreateNamespace=true`(A와 같음)
-- 공통 ConfigMap `foglio-config`와 StorageClass는 `foglio-web` Application 하나만 소유한다. 같은 자원을 두 Application이 관리하는 충돌을 막는다.
+- (1차) 공통 ConfigMap `foglio-config`와 StorageClass는 `foglio-web` Application 하나만 소유했다. 최종 보완에서 `foglio-platform`으로 옮겼다(10장). 같은 자원을 두 Application이 관리하는 충돌을 막는다.
   - 그래서 등록 순서는 Web → AI → Game, Frontend다(README 5장).
 - 이미지 digest와 Secret이 준비되기 전에는 등록하지 않는다. 파일 상단 주석과 README에 명시했다.
 
@@ -176,4 +176,203 @@ README 4장에 정리했다.
   - 특히 `--revision` Sync 거부, `foglio-web` 조회 거부
 - 저장소 연결(read-only token)로 Clone 성공. Push 불가
 - Application 등록 뒤 diff 확인(Sync 전)
-- Web Sync 뒤 `foglio-config`, StorageClass 생성
+- `foglio-platform` Sync 뒤 `foglio-config`, StorageClass 생성
+
+## 10. 최종 검수 보완 (2026-12-11)
+
+이 장이 위 2~9장보다 우선한다.
+
+| 커밋 | 내용 |
+|---|---|
+| `a56ea3c` | FGL-14 `ea32e11` 병합 |
+| `3caca52` | platform, install 수정, README |
+| `a1f2226` | FGL-14 증적 `d4cd7bb` 병합 |
+| 이 증적 커밋 | — |
+
+### 10.1 R2 ALB CIDR
+
+- 개인 IP는 Git에 추가하지 않았다. A PR #34도 수정하지 않았다.
+- `deploy/argocd/README.md` 7장에 B 로컬 관리안을 적었다. A에게 제안할 내용이다.
+  1. A가 `base/ingress` kustomization에서 `ingressclassparams.yaml`을 뺀다.
+  2. B가 AppProject `foglio`의 whitelist에서 `IngressClassParams`를 뺀다.
+  3. B가 저장소 밖 파일로 직접 `kubectl apply`한다.
+- 충돌과 OutOfSync가 생기지 않는 근거:
+  - 어떤 Application의 source에도 그 자원이 없다.
+  - whitelist에서 빠지므로 어떤 서비스 Application도 그 자원을 만들 수 없다.
+  - `kubectl`로 만든 자원에는 Argo CD tracking annotation이 없어 diff나 prune 대상이 아니다.
+  - orphaned resource 감시는 켜지 않았다.
+- 합의 전에는 A 파일에 `REPLACE_B_CIDR`가 남는다. 이 상태로는 `foglio-frontend`를 Sync하지 않는다(README 5장 6번).
+
+### 10.2 R4 공통 자원 소유권
+
+- 신규 `deploy/argocd/foglio-platform.yaml`
+  - sources: `deploy/k8s/base/common`(ConfigMap `foglio-config`), `deploy/k8s/storage`(StorageClass `foglio-gp3`)
+  - 수동 Sync
+- `foglio-web.yaml`은 `deploy/k8s/base/web` 하나만 source로 쓴다. 중복 소유 대상만 뺐다.
+  - Deployment, PVC `foglio-db`, ServiceAccount, `foglio-web-config`, Service는 그대로 `foglio-web`이 관리한다.
+- B만 Sync할 수 있다.
+  - `foglio-platform`은 B 전용 프로젝트에 있다.
+  - `argocd-rbac-cm`에 이 프로젝트 규칙이 없다. `policy.default`가 비어 있어 A는 조회와 Sync가 모두 거부된다(10.4 RBAC 검사).
+- Sync 순서는 README 5장이다: 프로젝트 → `foglio-platform` → Secret → Web(SES 조건 뒤) → AI → Game/Frontend → Monitoring.
+
+### 10.3 R5 Argo CD 보안과 프로젝트 분리
+
+**결정**
+
+| 프로젝트 | 대상 | 클러스터 범위 허용 | 비고 |
+|---|---|---|---|
+| `foglio` | 서비스 Application 5개(A 3개, B 2개) | Namespace, CRD, ClusterRole(Binding), Mutating/ValidatingWebhook, IngressClass, IngressClassParams | StorageClass 제거 |
+| `foglio-platform` (신규) | `foglio-platform` | StorageClass만. namespace 자원은 ConfigMap만 | B 전용 |
+
+**모니터링 자원을 별도 프로젝트로 옮기지 않은 이유**
+- 그러려면 A 파일 `deploy/monitoring/argocd-application.yaml`의 `project`를 바꿔야 한다. A 파일을 임의로 바꾸지 않는다.
+- 대신 아래 3가지로 통제한다.
+  1. A Application이 차트 버전을 `94.6.0`으로 고정한다. A에게 override 권한이 없고 `requireOverridePrivilegeForRevisionSync=true`라서, A는 Git에 있는 버전 외에는 Sync할 수 없다.
+  2. 최초 Sync와 버전 변경 뒤 첫 Sync는 B가 CRD, ClusterRole, webhook diff를 검토한 뒤 한다(README 5장 7번).
+  3. 버전과 values 변경 PR에 B 리뷰를 요구한다(아래 CODEOWNERS 도입안).
+- 남는 위험: 위 2번은 RBAC로 강제되지 않는 운영 규칙이다. A도 같은 프로젝트에서 Sync 권한이 있기 때문이다. 강제하려면 모니터링 전용 프로젝트를 만들고 A Sync를 막아야 하는데, A와 합의가 필요하다.
+
+**CODEOWNERS 도입안 (미적용)**
+- 기존 팀 규칙을 바꾸지 않으려고 `.github/CODEOWNERS` 파일은 만들지 않았다.
+- 도입하려면 팀 합의, 브랜치 보호의 "Require review from Code Owners" 설정(저장소 관리자)이 필요하다.
+
+```text
+# 클러스터 범위 자원과 Argo CD 권한: B 리뷰 필수
+/deploy/argocd/                    @<B GitHub ID>
+/deploy/k8s/cluster/               @<B GitHub ID>
+/deploy/k8s/storage/               @<B GitHub ID>
+/deploy/k8s/base/common/           @<B GitHub ID>
+/deploy/monitoring/                @Shin-E2 @<B GitHub ID>
+/deploy/k8s/base/ingress/          @Shin-E2 @<B GitHub ID>
+# 서비스별
+/deploy/k8s/base/web/              @<B GitHub ID>
+/deploy/k8s/base/ai/               @<B GitHub ID>
+/deploy/k8s/base/frontend/         @Shin-E2
+/deploy/k8s/base/game/             @Shin-E2
+/infrastructure/terraform/         @<B GitHub ID> @Shin-E2
+```
+
+- 여러 소유자를 쓰면 GitHub는 그중 한 명의 승인만 요구한다. 그래서 monitoring과 ingress에 "B 필수"를 강제하려면 B만 적거나 팀 규칙으로 정해야 한다.
+- `<B GitHub ID>`는 확정되지 않아 자리표시자로 두었다.
+
+`requireOverridePrivilegeForRevisionSync`, exec 끔, 익명 끔, override 미부여는 그대로 유지한다.
+
+### 10.4 R7 정적 검증
+
+검증 대상은 통합 트리다.
+- 임시 worktree에 이 브랜치를 놓았다. 이 브랜치에는 B #41, #44(FGL-14 최신)가 포함되어 있다.
+- 그 위에 A #34(`67f8a9c`)와 #37(`a413040`)을 병합했다.
+- worktree는 검사 뒤 삭제했고 커밋하지 않았다.
+
+| 항목 | 명령 | 결과 |
+|---|---|---|
+| 병합 충돌 | `git merge --no-commit origin/infra/FGL-15-k8s-a origin/infra/FGL-15-monitoring` | 충돌 0 |
+| 최신 main 충돌 | `git merge-tree --write-tree origin/main HEAD` (`833d53d`) | clean |
+| Kustomize 렌더 | `kubectl kustomize`: base/common, web, ai, frontend, game, ingress, storage, monitoring | 8개 모두 exit 0 |
+| Argo CD 원격 설치 렌더 | `kubectl kustomize deploy/argocd/install` (v3.6.6 `install.yaml`) | 1차 구성은 **실패**(아래). 수정 뒤 exit 0, 60개 리소스 |
+| 모니터링 차트 렌더 | `helm template kube-prometheus-stack ... --version 94.6.0 -f values.yaml --kube-version 1.37.0 --include-crds` | exit 0, 99개(CRD 10) |
+| 스키마 | `kubeconform v0.8.0 -kubernetes-version 1.37.0 -strict -ignore-missing-schemas` (기본 + datreeio CRDs-catalog) | 193개 중 Valid 179, **Invalid 1**, Skipped 13 |
+| 계약(FGL-14) | 1차 스크립트 | 75/75 PASS |
+| 프로젝트, 소유권, RBAC | 통합 스크립트 + `argocd admin settings rbac can --policy-file`(CLI v3.6.6) | **85/85 PASS** |
+
+**발견 1. Argo CD install patch 버그 (B, 수정함)**
+- 원격 렌더가 `no matches for Id ConfigMap.v1.[noGrp]/argocd-cm.argocd`로 실패했다.
+- 원인: 원본 ConfigMap에는 namespace가 없는데, patch 파일에는 `namespace: argocd`가 있었다.
+- 수정: patch마다 `target`(kind, name)을 지정했다.
+- 수정 뒤 확인:
+  - 렌더된 `argocd-cm`에 upstream 키(`resource.exclusions` 등)와 B 설정 4개가 함께 있다.
+  - `argocd-rbac-cm`에 정책이 있다.
+  - Service 9개는 모두 ClusterIP이고 Ingress는 없다.
+
+**발견 2. IngressClassParams 스키마 불일치 (A 파일, 수정하지 않음)**
+- kubeconform 결과: `spec.targetType`이 datreeio 카탈로그의 `eks.amazonaws.com/v1 IngressClassParams` 스키마에 없다.
+- 카탈로그 스키마 필드: certificateARNs, group, inboundCIDRs, ipAddressType, listeners, loadBalancerAttributes, namespaceSelector, scheme, sslPolicy, subnets, tags.
+- 카탈로그가 오래됐을 수 있어 확정이 아니다.
+- A에게 공유하고, 클러스터에서 `kubectl apply --dry-run=server`로 확인한다.
+
+**Skipped 13**
+- Argo CD CRD 3개와 Prometheus Operator CRD 10개(CustomResourceDefinition 객체 자체)다. kubeconform이 해당 스키마를 찾지 못해 건너뛰었다.
+- CRD 인스턴스(Application, AppProject, NodePool, Prometheus, ServiceMonitor 등)는 카탈로그 스키마로 검증되어 Valid다.
+
+**프로젝트와 소유권 검사 (85개 중 주요 항목)**
+- Application 6개: 모두 프로젝트가 정의되어 있고 수동 Sync다. destination과 repo가 허용 범위 안이다. path가 존재한다.
+- Application별 렌더 객체가 프로젝트 허용 범위 안이다.
+  - platform 2, web 5, ai 4, frontend 5, game 2, monitoring 100(차트 99 + 대시보드 1)
+  - monitoring 차트의 CRD, ClusterRole, webhook 종류가 모두 `foglio` whitelist에 있다.
+- **중복 소유 없음:** 185개 객체를 검사했다.
+  - 대상: Argo CD Application 6개 + B `kubectl` 관리분(NodePool, A RBAC, Argo CD 설치)
+  - `foglio-config`, `foglio-gp3`는 `foglio-platform`만 소유한다.
+  - PVC와 Web Deployment는 `foglio-web`만 소유한다.
+- `foglio-platform` 프로젝트는 StorageClass와 ConfigMap만 허용한다. `foglio` 프로젝트에서는 StorageClass가 빠졌다.
+
+**RBAC (`argocd admin settings rbac can`, 실제 v3.6.6 판정)**
+- 허용 Yes 10건:
+  - `hyeji`의 get, sync, logs get × frontend, game, monitoring (9건)
+  - projects get foglio (1건)
+- 거부 No 22건, 모두 기대대로:
+  - `hyeji`의 get, sync × foglio-web, foglio-ai, foglio-platform
+  - frontend에 대한 override, update, delete, create, action
+  - logs foglio-web, exec create
+  - projects get foglio-platform, projects update foglio
+  - repositories get/create, clusters get, accounts update, certificates, gpgkeys
+  - 권한 없는 사용자의 applications get, projects get
+- 참고: `get accounts`는 v3.6.6에서 유효한 action이 아니다(CLI 오류). 그래서 검사에서 뺐다.
+- `requireOverridePrivilegeForRevisionSync`는 RBAC가 아니라 서버 동작이다. CLI로는 A에게 override가 없다는 점만 확인했다. 실제 `--revision` Sync 거부는 클러스터에서 확인한다.
+
+**미수행과 원인**
+- `kubectl apply --dry-run=server`: 클러스터가 없다(Apply 금지).
+- Argo CD 실제 Sync diff와 SharedResourceWarning: Argo CD를 설치하지 않았다(금지).
+- kubeconform의 CRD 객체 13개: 공개 스키마가 없다.
+
+### 10.5 리소스 계획 (NodePool `foglio-workload` 4 vCPU / 16 GiB)
+
+렌더 결과에서 계산했다.
+
+| 묶음 | 요청 CPU | 요청 메모리 | 제한 CPU | 제한 메모리 |
+|---|---|---|---|---|
+| Web, AI, Frontend, Game | 850m | 1280Mi | 4000m | 3328Mi |
+| 모니터링 | 270m | 1024Mi | 2.3 vCPU 이상 | 2.8Gi 이상(reloader 제한 미포함) |
+| Argo CD v3.6.6(7개 워크로드) | **0** | **0** | 없음 | 없음 |
+| **요청 합계** | **1120m** | **약 2.25Gi** | | |
+
+- 모니터링 세부:
+  - 차트 렌더 260m / 992Mi
+  - Operator가 주입하는 prometheus config-reloader 10m / 32Mi
+  - node-exporter는 노드마다 20m / 32Mi가 늘어난다.
+- Argo CD 공식 매니페스트에는 requests와 limits가 없다(BestEffort). 메모리가 부족하면 가장 먼저 축출된다.
+- **계획:**
+  - Argo CD 예약치를 0.5 vCPU / 1Gi로 가정한다. 실측 전 계획값이다.
+  - 그러면 전체 약 1.6 vCPU / 3.3Gi로 상한 4 vCPU / 16Gi 안에 든다.
+  - 설치 직후 `kubectl top pods -n argocd`로 실측한다. 그 값으로 install에 requests patch를 넣을지 정한다.
+  - SSO를 쓰지 않으므로 dex를 0으로 줄일지도 함께 정한다. 이번에는 변경하지 않았다.
+- NodePool `limits`는 요청이 아니라 노드 용량 합계를 제한한다.
+  - 노드 1대(4 vCPU 이하)나 2 vCPU 노드 2대 구성이 가능하다.
+  - 실제 노드 크기는 Auto Mode가 고른다. allocatable과 Pending 여부는 클러스터에서 확인한다.
+- 제한 합계는 오버커밋(CPU 6 vCPU 이상)이다. 동시 부하 때 throttling이 생길 수 있다.
+
+### 10.6 A/B 협의 사항
+
+1. ALB CIDR 로컬 관리안(10.1). A의 kustomization 변경이 필요하다.
+2. IngressClassParams `targetType` 스키마 불일치 확인(A).
+3. PUBLIC_BASE_URL
+   - localhost와 ALB 중 시연 모드를 정해야 한다.
+   - ALB HTTP에서는 `Secure` 쿠키 때문에 로그인이 안 될 가능성이 있다(FGL-14 9.2).
+   - Frontend 이미지의 내부 URL 빌드 인자를 확인해야 한다(A).
+4. SES identity 결정(B), Terraform SES 변수 Plan과 A 검토.
+5. CODEOWNERS 도입 여부와 B GitHub ID, 브랜치 보호 설정(저장소 관리자).
+6. 모니터링 CRD 변경 Sync를 운영 규칙으로 둘지, 전용 프로젝트로 강제할지.
+7. Argo CD requests 실측 뒤 patch 여부, dex 축소 여부.
+
+### 10.7 실제 배포 전 차단 사항
+
+| 차단 | 해제 조건 |
+|---|---|
+| EKS 없음 | `tfplan-693170d` A 검토 + 승인 + Apply |
+| PR 미병합 | #41 → #44 → FGL-15 PR(아직 생성 안 함) 순서로 병합 |
+| 이미지 | 4개 서비스 digest가 `@sha256:REPLACE` 자리표시자 그대로다 |
+| Secret | 4종 생성 전(SECRETS.md) |
+| Web | SES 조건 미충족이면 기동 불가(`deploy/k8s/README.md` 1장) |
+| Frontend/ALB | `REPLACE_B_CIDR` 자리표시자, CIDR 방식 미합의 |
+| 시연 접속 | PUBLIC_BASE_URL 모드 미결정, ALB HTTP의 Secure 쿠키 문제 |
+| 저장소 연결 | 읽기 전용 토큰 미발급 |
+
