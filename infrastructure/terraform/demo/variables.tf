@@ -71,6 +71,22 @@ variable "ses_identity_arns" {
   }
 }
 
+variable "ses_sandbox_recipient_arns" {
+  description = "SES sandbox에서 OTP를 받을 인증된 수신 이메일 identity ARN 목록. sandbox는 수신 identity에도 SendEmail 권한을 요구한다. 실제 값은 로컬 tfvars로만 넘기고, production access 승인 뒤에는 비운다"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.ses_sandbox_recipient_arns : can(regex("^arn:aws:ses:ap-northeast-2:871528008257:identity/[^@*?\\s]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", a))])
+    error_message = "ses_sandbox_recipient_arns는 이 계정 서울 리전의 이메일 주소 identity ARN이어야 하고 도메인이나 와일드카드(*, ?)를 쓸 수 없다."
+  }
+
+  validation {
+    condition     = length(var.ses_sandbox_recipient_arns) == 0 || var.ses_from_address != ""
+    error_message = "ses_sandbox_recipient_arns는 ses_from_address와 ses_identity_arns가 지정된 경우에만 쓸 수 있다."
+  }
+}
+
 variable "kubernetes_version" {
   description = "EKS Kubernetes 버전. 2026-12-11 기준 서울 리전 기본·표준 지원 버전(표준 지원 종료 2027-12-01)으로 고정한다"
   type        = string

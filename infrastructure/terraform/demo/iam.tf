@@ -200,11 +200,12 @@ resource "aws_iam_role" "web_pod" {
 data "aws_iam_policy_document" "web_ses" {
   count = local.web_ses_enabled ? 1 : 0
 
+  # sandbox에서는 발신 identity와 함께 수신 identity도 권한 검사 대상이다. 발신 주소는 아래 조건으로 고정한다.
   statement {
     sid       = "SendOtpMail"
     effect    = "Allow"
     actions   = ["ses:SendEmail"]
-    resources = var.ses_identity_arns
+    resources = concat(var.ses_identity_arns, var.ses_sandbox_recipient_arns)
 
     condition {
       test     = "StringEquals"
