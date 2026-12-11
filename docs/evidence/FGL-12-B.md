@@ -6,6 +6,8 @@
 
 ## 1. 대상과 방법
 
+본 문서의 v1/v2는 main `eb06fc0`의 동일한 애플리케이션 소스와 의존성을 기준으로 Dockerfile 최적화 전후를 비교한 이미지다. ECR 배포 태그인 eks-v2/eks-v3와는 별개의 버전 구분이다.
+
 | 버전 | Dockerfile | 구성 |
 |---|---|---|
 | v1 (AS-IS, 비교용) | `services/{web,ai}/Dockerfile.v1` | 단일 단계, 전체 `python:3.12` 이미지, 소스 전체(`COPY . .`) 후 시스템 pip에 직접 설치 |
@@ -106,6 +108,18 @@ docker run --rm -v //var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58
 | foglio-web:eks-v3 | `eb06fc0` | `sha256:0579249386fb35209ad0ba617f784c84c352cb5de85ca728e87cdafa6dd707ea` | `sha256:3bbd3e1e255ddf6fca6e98f24856da20d8a29614430b9719bf9a0b42f376c7f3` | 89.1 MB |
 | foglio-ai:eks-v2 | `e9d6c7b` | `sha256:f3356d7a7c790572bcc6f2eb1d8f55dc36cf1a380bc43f2251183e55ca248121` | `sha256:c0b0456b25225fff25d9e1f5b076ea251ac5df4bbfbe16fa2fa44bc9c6ae5739` | 79.3 MB |
 | foglio-ai:eks-v3 | `eb06fc0` | `sha256:9aff2c7834dae35e600c7b89de0509f80ec2335fc9a224f486f68d643b04abd3` | `sha256:ad0988b6d56d7dcefc747e08de6879964d4607206ba28040d653bee835d93a1c` | 83.8 MB |
+
+비교용 AI v2(2장)와 ECR AI 이미지의 압축 크기 차이:
+
+- 비교용 AI v2의 압축 크기는 83.8 MB이며, 빌드 기준은 `eb06fc0`이다.
+- ECR eks-v2의 빌드 기준은 `e9d6c7b`이며 압축 크기는 79.3 MB이다.
+- ECR eks-v3의 빌드 기준은 `eb06fc0`이며 압축 크기는 83.8 MB이다.
+- 차이(약 4.5 MB)는 PR #43의 의존성 추가 때문이다. Dockerfile 차이가 아니다.
+  - `git diff e9d6c7b eb06fc0 -- services/ai/requirements.txt`: `openai==3.66.0` 1줄 추가(커밋 `2547338`, PR #43). Web `requirements.txt`는 변경 없음.
+  - 이미지 안 설치 패키지(`importlib.metadata`, 재빌드 없이 실행만 해서 확인): eks-v2 29개 → eks-v3 35개. 추가 6개는 `openai`, `httpx2`, `httpcore2`, `jiter`, `sniffio`, `truststore`이다. 고정하지 않은 하위 의존성 `botocore` 1.44.21 → 1.44.23, `idna` 3.21 → 3.22도 빌드 시점에 따라 바뀌었다.
+  - ECR amd64 manifest 레이어 비교(`aws ecr batch-get-image`): 기본 이미지 레이어 4개는 digest가 같다. venv 레이어가 35,970,105 → 40,447,822 B(+4.48 MB), 소스 레이어가 32,070 → 47,759 B(+15.7 KB)로 늘었다. 압축 해제 기준 `/opt/venv`는 95,592 KB → 129,076 KB이다.
+  - 비교용 AI v2(`fgl12-v2`, `sha256:8dad84a7…5da7`)는 eks-v3와 설치 패키지 목록이 같고, `/app` 파일 해시(`find /app -type f ! -name '*.pyc'`의 sha256 목록 해시)도 `be2fe174`로 같다. eks-v2는 `88623471`이다. 그래서 비교용 v2의 빌드 기준이 `eb06fc0`임을 확인했다.
+- 2장은 같은 소스 기준의 Dockerfile 최적화 비교이므로 기존 측정값과 감소율은 그대로 둔다.
 
 - v2와 v3는 내용이 다르다.
   - 앱 소스 해시: Web `893e4620` → `f04ddb24`, AI `36e16f9a` → `72e3b36b`.
