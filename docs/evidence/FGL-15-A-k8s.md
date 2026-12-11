@@ -105,7 +105,7 @@ B는 Web 및 AI의 대응 토큰과 헤더를 같은 값으로 맞추고 두 Ser
 
 ## 7. 오프라인 검증 명령과 실제 출력
 
-처음 검증일은 2026-12-10이고, 2026-12-11 11장 변경 뒤 같은 스크립트를 다시 실행했다(이미지 단언은 실제 ECR digest 형식으로 갱신). `kubectl kustomize deploy/k8s/base`는 종료 코드 0으로 7개 리소스를 렌더했다. 별도 스키마 검증이나 클러스터 요청은 수행하지 않았다. PyYAML 6.0.3으로 렌더 결과 전체를 파싱하고 다음 단언문을 실행했다.
+처음 검증일은 2026-12-10이고 2026-12-11 11장 변경 뒤 같은 스크립트를 다시 실행했다(이미지 단언은 실제 ECR digest 형식으로 갱신). `kubectl kustomize deploy/k8s/base`는 종료 코드 0으로 7개 리소스를 렌더했다. 별도 스키마 검증이나 클러스터 요청은 하지 않았다. PyYAML 6.0.3으로 렌더 결과 전체를 파싱하고 다음 단언문을 실행했다.
 
 ```bash
 kubectl kustomize deploy/k8s/base | python3 -c '
@@ -268,7 +268,7 @@ kubectl kustomize deploy/k8s/base/ingress
 | `kubectl kustomize deploy/k8s/base/game` | `Service/foglio-game`, `Deployment/foglio-game` | 0 |
 | `kubectl kustomize deploy/k8s/base/ingress` | `Ingress/foglio`, `IngressClass/foglio-alb` | 0 |
 
-이번 검증은 로컬 YAML 파싱과 렌더만 수행했다. 클러스터 연결, 리소스 적용, Argo CD Sync, CRD 스키마 검증과 실제 RBAC 검증은 수행하지 않았다. 이미지와 CIDR 자리표시자 교체, ConfigMap과 Secret 준비, B의 최초 diff 검토 및 Sync는 배포 전 남은 작업이다. CIDR 관리 방식은 11장으로 확정했다. Application 선언만으로 배포 완료를 뜻하지 않는다.
+이번 검증은 로컬 YAML 파싱과 렌더만 했다. 클러스터 연결, 리소스 적용, Argo CD Sync, CRD 스키마 검증과 실제 RBAC 검증은 수행하지 않았다. 이미지와 CIDR 자리표시자 교체, ConfigMap과 Secret 준비, B의 최초 diff 검토 및 Sync는 배포 전 남은 작업이다. CIDR 관리 방식은 11장으로 확정했다. Application 선언만으로 배포 완료를 뜻하지 않는다.
 
 ## 10. ECR push와 이미지 digest (2026-12-11)
 
@@ -294,10 +294,10 @@ aws ecr describe-image-scan-findings --repository-name foglio-game --image-id im
 
 ## 11. ALB 허용 CIDR 관리 방식 (2026-12-11)
 
-PR #45 `deploy/argocd/README.md` 7장의 제안에 A가 동의해 바꿨다. 개인 IP를 Git에 남기지 않고, IP가 바뀌어도 커밋과 Sync 없이 반영하기 위해서다.
+PR #45 `deploy/argocd/README.md` 7장의 제안에 A가 동의해 바꿨다. 개인 IP를 Git에 남기지 않고 IP가 바뀌어도 커밋과 Sync 없이 반영하기 위해서다.
 
 - `deploy/k8s/base/ingress/ingressclassparams.yaml`을 지우고 Kustomization에서 뺐다. IngressClass `foglio-alb`의 `spec.parameters` 이름 참조는 그대로 둔다.
-- B는 AppProject `foglio`의 `clusterResourceWhitelist`에서 `IngressClassParams`를 빼고, 저장소 밖 파일을 `foglio-frontend` 첫 Sync보다 먼저 `kubectl apply`로 적용한다.
+- B는 AppProject `foglio`의 `clusterResourceWhitelist`에서 `IngressClassParams`를 빼고 저장소 밖 파일을 `foglio-frontend` 첫 Sync보다 먼저 `kubectl apply`로 적용한다.
 - params가 없는 상태에서 Frontend를 Sync하면 IngressClass가 없는 params를 가리켜 ALB가 만들어지지 않는다.
 - A의 IP가 바뀌면 B에게 알리고, B가 파일을 고쳐 다시 적용한다.
 
