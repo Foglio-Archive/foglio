@@ -1,0 +1,14 @@
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: foglio-alb
+  labels:
+    app.kubernetes.io/name: foglio-alb
+    app.kubernetes.io/part-of: foglio
+spec:
+  controller: eks.amazonaws.com/alb
+  parameters:
+    apiGroup: eks.amazonaws.com
+    kind: IngressClassParams
+    name: foglio-alb
+    scope: Cluster

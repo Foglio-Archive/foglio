@@ -1,0 +1,18 @@
+# Game 이미지 변경을 main 기준 수동 Sync로 반영한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: foglio-game
+  namespace: argocd
+spec:
+  project: foglio
+  source:
+    repoURL: https://github.com/Foglio-Archive/foglio.git
+    targetRevision: main
+    path: deploy/k8s/base/game
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: foglio
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

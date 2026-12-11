@@ -1,0 +1,43 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  namespace: foglio
+  name: foglio
+  labels:
+    app.kubernetes.io/name: foglio
+    app.kubernetes.io/part-of: foglio
+  annotations:
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+spec:
+  ingressClassName: foglio-alb
+  rules:
+  - http:
+      paths:
+      - path: /api/ai
+        pathType: Prefix
+        backend:
+          service:
+            name: foglio-ai
+            port:
+              number: 8000
+      - path: /api/game
+        pathType: Prefix
+        backend:
+          service:
+            name: foglio-game
+            port:
+              number: 8000
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: foglio-web
+            port:
+              number: 8000
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: foglio-frontend
+            port:
+              number: 3000

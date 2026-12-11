@@ -1,0 +1,22 @@
+# ALB 경로를 Frontend 배포와 함께 관리한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: foglio-frontend
+  namespace: argocd
+spec:
+  project: foglio
+  sources:
+    - repoURL: https://github.com/Foglio-Archive/foglio.git
+      targetRevision: main
+      path: deploy/k8s/base/frontend
+    - repoURL: https://github.com/Foglio-Archive/foglio.git
+      targetRevision: main
+      path: deploy/k8s/base/ingress
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: foglio
+  syncPolicy:
+    # Namespace를 준비하고 수동 Sync로 배포 증적을 남긴다.
+    syncOptions:
+      - CreateNamespace=true
