@@ -1,0 +1,22 @@
+# B(FGL-15) 플랫폼 공통 자원 전용 AppProject. 여러 서비스가 함께 쓰는 자원을 서비스 Application과 분리한다.
+# - 관리 대상: StorageClass foglio-gp3, ConfigMap foglio-config(Application foglio-platform 하나)
+# - argocd-rbac-cm에 이 프로젝트 규칙이 없으므로 A(hyeji)는 조회와 Sync를 할 수 없다. B는 admin으로 Sync한다.
+# - 허용 종류를 StorageClass와 ConfigMap으로만 좁혀, 경로가 바뀌어도 다른 자원이 섞여 배포되지 않게 한다.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: foglio-platform
+  namespace: argocd
+spec:
+  description: Foglio shared platform resources (B only)
+  sourceRepos:
+    - https://github.com/Foglio-Archive/foglio.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: foglio
+  clusterResourceWhitelist:
+    - group: storage.k8s.io
+      kind: StorageClass
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap

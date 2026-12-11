@@ -1,0 +1,23 @@
+# B(FGL-15) 공통 자원 Application. 다른 Application보다 먼저 B가 수동 Sync한다.
+# foglio-config(Web/AI/Game/Frontend 공통 env)와 StorageClass foglio-gp3(Web PVC)를 단독 관리한다.
+# 다른 Application의 source에 deploy/k8s/base/common, deploy/k8s/storage를 넣지 않는다(중복 소유 금지).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: foglio-platform
+  namespace: argocd
+spec:
+  project: foglio-platform
+  sources:
+    - repoURL: https://github.com/Foglio-Archive/foglio.git
+      targetRevision: main
+      path: deploy/k8s/base/common
+    - repoURL: https://github.com/Foglio-Archive/foglio.git
+      targetRevision: main
+      path: deploy/k8s/storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: foglio
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
