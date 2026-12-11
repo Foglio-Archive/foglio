@@ -194,6 +194,7 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
           <Poster title={movie.title} posterUrl={movie.poster_url} posterPath={movie.poster_path} genreIds={movie.genre_ids} sizes="(max-width: 1023px) 260px, 402px" className={styles.poster} />
         </div>
         <div className={styles.body} data-measure="ticket-body">
+          <div className={styles.bodyScroll}>
           <div className={styles.ticketNumber}><span>FOGLIO MOVIE TICKET</span><span>NO. {String(movie.id).padStart(6, "0")}</span></div>
           <header className={styles.heading}>
             <div className={styles.titles}>
@@ -285,6 +286,7 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
             </section>
           </div>
           <SimilarSection id={movie.id} />
+          </div>
         </div>
       </article>
       <Modal open={trailerOpen} wide title={`${movie.title} 예고편`} onClose={() => setTrailerOpen(false)}>

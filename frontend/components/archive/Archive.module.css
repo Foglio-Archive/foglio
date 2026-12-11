@@ -43,18 +43,20 @@
 .ticketBrand, .ticketNumber, .ticketOriginal, .ticketFields { position: absolute; font-family: var(--font-ticket); line-height: 1; }
 .ticketBrand { left: 6.05%; top: 6%; font-size: 3.553cqw; line-height: 1; }
 .ticketNumber { left: 73.42%; top: 7.56%; font-size: 3.816cqw; white-space: nowrap; }
-.ticketTitle { position: absolute; left: 6.05%; top: 26%; width: 44.6%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.053cqw; line-height: 1.2; font-weight: 700; }
-.ticketOriginal { left: 6.05%; top: 38.89%; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.816cqw; text-transform: uppercase; }
-.ticketPoster { position: absolute; left: 54.08%; top: 26%; width: 39.61%; height: 63.33%; }
+.ticketTitle { position: absolute; left: 6.05%; top: 26%; width: 53.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.053cqw; line-height: 1.2; font-weight: 700; }
+.ticketOriginal { left: 6.05%; top: 38.89%; width: 53.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.816cqw; text-transform: uppercase; }
+/* 포스터 비율(2:3)에 가깝게 칸을 맞춰 위아래가 거의 잘리지 않게 하고, 오른쪽 절반이 비어 보이지 않게 조금 넓힌다. */
+.ticketPoster { position: absolute; right: 6.31%; top: 22.5%; height: 73%; aspect-ratio: 18 / 25; }
 .ticketPoster > div { height: 100%; border-radius: 2.895cqw; }
-.ticketFields { left: 6.05%; top: 54.45%; width: 45.4%; display: grid; grid-template-columns: 1fr 1fr; row-gap: 2.9cqw; column-gap: 2.5cqw; text-transform: uppercase; }
+.ticketFields { left: 6.05%; top: 54.45%; width: 53.9%; display: grid; grid-template-columns: 1fr 1fr; row-gap: 2.9cqw; column-gap: 2.5cqw; text-transform: uppercase; }
 .ticketFields dt { font-size: 3.158cqw; }
 .ticketFields > div { min-width: 0; }
 .ticketFields dd { margin-top: .3cqw; font-size: 3.684cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .divider { position: absolute; left: 6.05%; top: 20.89%; width: 86.97%; height: .445%; }
-.shortDivider { top: 48.89%; width: 45.4%; }
-.verticalDivider { left: 27.63%; top: 53.78%; width: .263%; height: 28.67%; }
-.barcode { position: absolute; left: 4.605%; top: 89.33%; display: flex; width: 43.65%; height: 5.11%; gap: .21cqw; color: var(--color-ink-muted); }
+/* 왼쪽 정보 영역(점선, 정보 칸, 바코드)은 포스터 왼쪽 끝(약 62.6%) 바로 앞까지 쓴다. */
+.shortDivider { top: 48.89%; width: 53.9%; }
+.verticalDivider { left: 31.85%; top: 53.78%; width: .263%; height: 28.67%; }
+.barcode { position: absolute; left: 4.605%; top: 89.33%; display: flex; width: 55.4%; height: 5.11%; gap: .21cqw; color: var(--color-ink-muted); }
 .barcode span { background: currentColor; }
 .ticketStamp { position: absolute; left: 71.15%; top: 52.67%; width: 27.68% !important; height: auto !important; aspect-ratio: 1; }
 .collection { position: relative; min-width: 0; padding: 16px 0 48px; }
