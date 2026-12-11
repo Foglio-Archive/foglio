@@ -5,7 +5,8 @@
 **전제**
 - EKS 생성
 - NodePool `foglio-workload` Ready
-- general-purpose는 비활성화하지 않는다(사용자 결정, 2026-12-11). 대신 `foglio-workload`에 `weight: 50`을 줘 먼저 선택되게 한다.
+- general-purpose 비활성화는 이 PR이 아니라 별도 FGL-13 Terraform PR #46에서 다룬다(A 검토와 승인 전에는 Apply하지 않음). 그 전까지 `foglio-workload`에 `weight: 50`을 줘 먼저 선택되게 한다.
+- **general-purpose가 켜져 있는 동안 `foglio-workload`의 4 vCPU / 16Gi 상한은 전체 노드 비용 상한이 아니다.** 상한을 넘는 Pod는 general-purpose 노드로 넘칠 수 있다.
 
 | 파일 | 소유 | 내용 |
 |---|---|---|
@@ -83,7 +84,7 @@ kubectl -n argocd port-forward svc/argocd-server 8080:443
 4. `foglio-web`: SES 조건(`deploy/k8s/README.md` 1장)을 마친 뒤 등록 → B Sync
 5. `foglio-ai` → B Sync
 6. `foglio-game`, `foglio-frontend`(A Application)
-   - `foglio-frontend`는 IngressClassParams에 `REPLACE_B_CIDR`가 남아 있으면 Sync하지 않는다(7장).
+   - `foglio-frontend`는 7.1의 순서(IngressClassParams 검증과 적용 등)를 마친 뒤에만 Sync한다.
 7. `foglio-monitoring`
    - 최초 Sync와 차트 버전(`targetRevision`)이 바뀐 뒤의 첫 Sync는 B가 한다. CRD, ClusterRole, webhook diff를 검토한 뒤 Sync한다.
    - 처음에는 A에게 `foglio-monitoring` Sync 권한이 없다(`argocd-rbac-cm`에서 주석 처리). B 최초 Sync가 끝나면 그 줄을 되살리는 PR을 올리고, A 리뷰 뒤 `argocd-rbac-cm`을 다시 적용한다.
@@ -115,27 +116,40 @@ kubectl -n argocd port-forward svc/argocd-server 8080:443
 | 거부 | `argocd app get foglio-platform` |
 | 거부 | `argocd proj get foglio-platform` |
 
-## 7. ALB 허용 CIDR: B 로컬 관리안 (A 합의 전, 미적용)
+## 7. ALB 허용 CIDR: B 로컬 관리 (A/B 합의 완료)
 
-개인 IP를 Git에 두지 않으면서 Argo CD와 충돌하지 않게 하는 제안이다. A PR #34는 수정하지 않았다. 아래 1번은 A가 직접 하는 변경이다.
+합의: PR #34 `de91613`(A), PR #45 A 코멘트(2026-12-11). 개인 IP는 Git, PR, 증적에 두지 않는다.
 
-**핵심:** IngressClassParams `foglio-alb`를 어떤 Application도 관리하지 않게 하고, B가 저장소 밖 파일로 직접 적용한다.
+| 자원 | 관리 |
+|---|---|
+| IngressClass `foglio-alb`, Ingress `foglio` | Argo CD `foglio-frontend`(A Application) |
+| IngressClassParams `foglio-alb` | **B가 `kubectl apply`로 직접**. 어떤 Application에도 넣지 않고, AppProject 허용 목록에도 없다 |
+| StorageClass `foglio-gp3` | Argo CD `foglio-platform` |
+| NodePool `foglio-workload`, Kubernetes RBAC(`deploy/k8s/cluster`) | B가 `kubectl apply`로 직접 |
 
-- Argo CD는 자기 tracking annotation이 붙은 자원만 Application 자원으로 본다.
-- 그래서 `kubectl apply`로 만든 IngressClassParams는 어느 Application의 diff에도 잡히지 않는다. OutOfSync나 prune 대상이 되지 않는다.
-- 두 프로젝트 모두 orphaned resource 감시를 켜지 않았다.
+- 파일 위치: `$HOME/.foglio-secrets/ingressclassparams.yaml`(저장소 밖). 형식은 PR #34 증적(`docs/evidence/FGL-15-A-k8s.md`) 11장을 따른다.
+  - `apiVersion: eks.amazonaws.com/v1`, `kind: IngressClassParams`, `name: foglio-alb`
+  - `scheme: internet-facing`, `ipAddressType: ipv4`, `targetType: ip`
+  - `inboundCIDRs`: A, B 공인 IPv4 `/32` 2개
+  - `idle_timeout.timeout_seconds: 120`
+- 충돌이 없는 이유: Argo CD는 자기 tracking annotation이 붙은 자원만 관리한다. `kubectl`로 만든 이 자원은 어느 Application의 diff, OutOfSync, prune에도 잡히지 않는다. orphaned resource 감시도 켜지 않았다.
+- IP가 바뀌면 파일을 고쳐 다시 `kubectl apply`한다. 커밋과 Sync는 필요 없다. A의 IP가 바뀌면 A가 B에게 알린다.
 
-| 단계 | 담당 | 내용 |
+### 7.1 Frontend 최초 Sync 전 확인 순서
+
+| 순서 | 확인 | 명령과 기준 |
 |---|---|---|
-| 1 | A | `deploy/k8s/base/ingress/kustomization.yaml`에서 `ingressclassparams.yaml`을 빼고 파일을 지운다. IngressClass `foglio-alb`의 `spec.parameters`(이름 참조)는 그대로 둔다 |
-| 2 | B | `project-foglio.yaml`의 `clusterResourceWhitelist`에서 `IngressClassParams`를 뺀다. 어떤 서비스 Application도 이 자원을 만들거나 덮어쓸 수 없게 된다 |
-| 3 | B | 저장소 밖 `$HOME/.foglio-secrets/ingressclassparams.yaml`에 A /32와 B /32를 넣는다. 나머지 spec은 A 원본과 같게 유지한다 |
-| 4 | B | `foglio-frontend` Sync 전에 `kubectl apply -f $HOME/.foglio-secrets/ingressclassparams.yaml` |
-| 5 | B | IP가 바뀌면 3~4를 반복한다. 커밋과 Sync는 필요 없다 |
+| 1 | IngressClassParams 로컬 파일 검증 | 자리표시자(`REPLACE`, `<A_CIDR>`, `<B_CIDR>`) 없음. `0.0.0.0/0` 없음. CIDR은 정확히 A/B 합의 `/32` 2개. `kubectl explain ingressclassparams.spec --api-version=eks.amazonaws.com/v1`로 필드 확인. `kubectl apply --dry-run=server -f <파일>` 통과 |
+| 2 | B가 IngressClassParams 적용 | `kubectl apply -f $HOME/.foglio-secrets/ingressclassparams.yaml` 후 `kubectl get ingressclassparams foglio-alb` |
+| 3 | IngressClass 참조 이름 확인 | Git의 `ingressclass.yaml` `spec.parameters`가 `eks.amazonaws.com` / `IngressClassParams` / `foglio-alb` / `scope: Cluster`인지 |
+| 4 | 백엔드 Service 준비 | `foglio-web`, `foglio-ai`, `foglio-game` Service와 Endpoint(Ready Pod) 존재 |
+| 5 | Frontend Application diff 검토 | `argocd app diff foglio-frontend`. IngressClassParams가 diff에 **없어야** 한다 |
+| 6 | Frontend 수동 Sync | `argocd app sync foglio-frontend` |
+| 7 | ALB 생성과 TargetGroup Health | `kubectl -n foglio get ingress foglio`(주소 할당). `aws elbv2 describe-target-health`로 4개 TargetGroup healthy |
+| 8 | 실제 Security Group 허용 IP | ALB SG 인바운드 80이 A/B `/32` 2개뿐인지 `aws ec2 describe-security-groups`로 확인(값은 기록하지 않는다) |
 
-- 순서: 1과 2를 같은 시기에 main에 병합한다. 4는 `foglio-frontend` 첫 Sync보다 먼저 한다.
-  - 4가 늦으면 IngressClass가 존재하지 않는 params를 가리키므로 Ingress가 ALB를 만들지 못한다.
-- 1·2 전에는 A 파일의 `REPLACE_B_CIDR`가 남아 있다. 이 상태로는 `foglio-frontend`를 Sync하지 않는다.
-- A의 CIDR도 같은 파일로 옮겨지므로, A IP가 바뀌면 B에게 알려야 한다.
-- 비용: 없음. ALB는 IngressClassParams가 있을 때 한 번 만들어진다.
+### 7.2 HTTP ALB의 용도
 
+- HTTP ALB는 **비인증 라우팅 검증**(`/`, `/api/*` 경로 분기, 헬스체크)과 **외부 경로 차단 검증**(`/internal`, `/metrics` 미노출, 허용 IP 외 접근 차단)에만 쓴다.
+- 인증(로그인, OTP) 시연은 Chrome에서 `http://localhost:3000`(Frontend port-forward, B 담당)으로 한다.
+- `PUBLIC_BASE_URL` 변경, Secure 쿠키 해제, `APP_ENV` 변경은 하지 않는다.
