@@ -38,14 +38,14 @@ Web `Settings`(`services/web/app/core/config.py` `_guard_non_local`)는 producti
 | Game `core/origin.py` | `Origin` 검사 |
 | Frontend | 코드에서 읽지 않는다. A 매니페스트가 env로 넘기기만 한다 |
 
-허용 출처는 하나뿐이다. **localhost 시연과 ALB 접속은 동시에 쓸 수 없다.** 시연 방식을 하나 정하고 그 주소를 넣는다.
+허용 출처는 하나뿐이다. **localhost 시연과 ALB 접속은 동시에 쓸 수 없다.** 시연은 `localhost:3000`으로 확정했다(UPD-022 9장). Frontend 터널(port-forward)은 B가 담당한다.
 
 ### 2.2 모드별 값
 
 | 모드 | `PUBLIC_BASE_URL` | 접속 | 조건 |
 |---|---|---|---|
-| localhost(현재) | `http://localhost:3000` | `kubectl -n foglio port-forward svc/foglio-frontend 3000:3000` | 로컬 포트가 반드시 3000이어야 한다. 브라우저는 localhost를 보안 컨텍스트로 보므로 `Secure` 쿠키가 저장된다 |
-| ALB | ALB 주소의 origin(예: `http://<ALB DNS>`) | ALB 80 포트(허용 CIDR만) | 주소는 ALB가 생긴 뒤에야 알 수 있다 |
+| **localhost(확정, UPD-022 9장)** | `http://localhost:3000` | `kubectl -n foglio port-forward svc/foglio-frontend 3000:3000` | 로컬 포트가 반드시 3000이어야 한다. 브라우저는 localhost를 보안 컨텍스트로 보므로 `Secure` 쿠키가 저장된다 |
+| ALB(현재 미사용) | ALB 주소의 origin(예: `http://<ALB DNS>`) | ALB 80 포트(허용 CIDR만) | 주소는 ALB가 생긴 뒤에야 알 수 있다 |
 
 - localhost 모드에서는 브라우저의 `/api` 요청이 Frontend의 Next.js rewrite로 백엔드에 간다.
   - rewrite 목적지는 빌드 시점에 고정된다. 그래서 Frontend 이미지는 `WEB/AI/GAME_INTERNAL_URL`을 `http://foglio-*.foglio.svc.cluster.local:8000`으로 빌드해야 한다(A 확인 필요).

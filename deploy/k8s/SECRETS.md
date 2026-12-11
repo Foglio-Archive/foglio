@@ -24,7 +24,7 @@
 ## 2. 생성 절차
 
 전제:
-- EKS 생성과 general-purpose 비활성화를 마친 뒤 진행한다.
+- EKS `foglio-eks` ACTIVE(2026-12-11 10:43 KST)와 namespace 생성(2026-12-11) 뒤 진행한다. general-purpose 비활성화는 하지 않기로 했다(사용자 결정).
 - namespace `foglio`, `monitoring`이 있어야 한다.
 - B 관리자 kubeconfig를 사용한다.
 
