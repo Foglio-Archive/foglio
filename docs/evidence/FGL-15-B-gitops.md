@@ -467,3 +467,131 @@ README 4장에 정리했다.
 - 이번 작업(namespace, RBAC, dry-run)으로 늘어난 AWS 비용은 없다.
 - Argo CD와 모니터링을 설치하면 Auto Mode 노드가 1대 이상 생긴다. 노드 요금과 Auto Mode 관리비가 이때부터 붙는다.
 
+## 12. PR #45 최종 수정 (2026-12-11)
+
+이 장이 앞 장보다 우선한다.
+
+### 12.1 기준 상태(실측)
+
+| 항목 | 상태 |
+|---|---|
+| main | `86dbf8f`. 이 브랜치와 충돌 없음(`git merge-tree`) |
+| EKS | `foglio-eks` ACTIVE(1.37). NodePool `system`, `general-purpose`, `foglio-workload` |
+| PR #41 | 병합 완료 `3d2b8b7` |
+| ECR | `foglio-frontend`, `foglio-web`, `foglio-ai`, `foglio-game` 생성 완료 |
+| Namespace, A RBAC | `foglio`, `monitoring`, `argocd`와 `a-operator-rbac.yaml` 적용 완료(11.3) |
+| PR #34(A) | OPEN, head `21d93c9`, APPROVED(B). `de91613`에서 `ingressclassparams.yaml` 삭제, Ingress kustomization 참조 삭제, IngressClass `spec.parameters`는 유지 |
+| PR #44(FGL-14) | OPEN, head `8824024`, 리뷰 결정 없음(A 코멘트만). **미병합이므로 FGL-14 의존 관계를 유지한다**(이 브랜치가 FGL-14를 포함) |
+| PR #37(A) | OPEN, head `a413040`, 리뷰 결정 없음 |
+| PR #46(FGL-13 general-purpose 비활성화) | OPEN, Apply 안 함 |
+| Argo CD | **미설치** |
+| `foglio-platform`, Monitoring | **미배포** |
+| SES | **미설정**(identity, Web Role 권한 모두 없음) |
+
+### 12.2 R1 IngressClassParams 소유권
+
+- A의 #34 변경에 맞춰 `deploy/argocd/project-foglio.yaml`의 `clusterResourceWhitelist`에서 `eks.amazonaws.com/IngressClassParams`를 뺐다(`0cc8552`).
+- 최종 관리 주체
+
+| 자원 | 관리 |
+|---|---|
+| IngressClass, Ingress | Argo CD `foglio-frontend` |
+| IngressClassParams | B가 `kubectl apply`로 직접(저장소 밖 파일) |
+| StorageClass, 공통 ConfigMap | Argo CD `foglio-platform` |
+| NodePool, Kubernetes RBAC | B가 `kubectl apply`로 직접 |
+
+### 12.3 R2 로컬 IngressClassParams 검증 (`$HOME/.foglio-secrets/ingressclassparams.yaml`)
+
+값은 출력하지 않고 일치 여부만 검사했다.
+
+| 검사 | 결과 |
+|---|---|
+| `eks.amazonaws.com/v1`, `IngressClassParams`, `foglio-alb` | PASS |
+| `scheme: internet-facing`, `ipAddressType: ipv4`, `targetType: ip` | PASS |
+| `idle_timeout.timeout_seconds: 120` | PASS |
+| 자리표시자(`REPLACE`, `<A_CIDR>`, `<B_CIDR>`) 없음 | PASS |
+| `0.0.0.0/0` 없음, 모두 `/32` | PASS |
+| 서로 다른 공인 IPv4 `/32` 정확히 2개 | PASS |
+| A 값 = A가 합의한 값(#34 이전 Git 값 = Notion UPD-022 10-5) | PASS |
+| B 값 = 현재 B 공인 IP(`checkip.amazonaws.com`) | PASS |
+| `/32` 집합 = EKS API 허용 목록(로컬 tfvars `eks_public_access_cidrs`) | PASS |
+| `kubectl explain ingressclassparams.spec --api-version=eks.amazonaws.com/v1` | `scheme`, `ipAddressType`, `targetType`, `inboundCIDRs`, `loadBalancerAttributes` 모두 있음 |
+| `kubectl apply --dry-run=server -f <파일>` | `created (server dry run)` |
+
+- 실제 `kubectl apply`는 하지 않았다. `kubectl get ingressclassparams` 결과는 `No resources found`다.
+- kubeconform은 이 파일을 Invalid(`targetType` not allowed)로 본다. 이는 datreeio 공개 스키마가 오래됐기 때문이다. 실제 EKS CRD(`kubectl explain`)와 서버 측 dry-run을 기준으로 유효하다고 판단한다.
+
+### 12.4 R3 README
+
+- 7장을 "합의 완료"로 바꿨다.
+- 7.1장: Frontend 최초 Sync 전 8단계 확인 순서(params 파일 검증 → B 적용 → IngressClass 참조 → 백엔드 Service → diff → 수동 Sync → ALB·TargetGroup Health → SG 허용 IP)
+- 7.2장: HTTP ALB는 비인증 라우팅과 외부 경로 차단 검증에만 쓴다. 인증 시연은 Chrome `localhost:3000`으로 한다. `PUBLIC_BASE_URL`, Secure 쿠키, `APP_ENV`는 바꾸지 않는다.
+
+### 12.5 R5, R6 (파일 변경 없음)
+
+- 보안 설정은 그대로다. v3.6.6, ClusterIP, port-forward, 익명 금지, exec 금지, revision Sync에 override 필요, A에게 override·repo·cluster 권한 없음, `foglio-platform` 접근 불가, monitoring Sync 거부(B 최초 Sync 전).
+- NodePool `foglio-workload` 상한 4 vCPU / 16Gi, `weight: 50`도 그대로다.
+- general-purpose 비활성화는 #46에서 다룬다. 이 PR에는 Terraform 변경이 없다.
+- README에 "general-purpose가 켜져 있는 동안 커스텀 NodePool 상한은 전체 노드 비용 상한이 아니다"를 명시했다.
+
+### 12.6 R7 통합 검증
+
+대상 트리: 이 브랜치(`0cc8552`, FGL-14 `8824024` 포함) + A #34(`21d93c9`) + #37(`a413040`). 임시 worktree에서 만들었고 커밋하지 않았다.
+
+| # | 검증 | 결과 |
+|---|---|---|
+| 0 | 병합 충돌 / main(`86dbf8f`) 충돌 | 0 / clean |
+| 1 | `kubectl kustomize` 8개(common, web, ai, frontend, game, ingress, storage, monitoring) | 모두 exit 0. ingress는 2개(IngressClass, Ingress) |
+| 2 | Argo CD 설치(`deploy/argocd/install`, 원격 v3.6.6) | exit 0, 60개 |
+| 2b | `helm template kube-prometheus-stack 94.6.0 --include-crds` | exit 0, 99개 |
+| 3~4, 7 | 통합 검사(프로젝트·Application 참조, 소유권, RBAC) | **96/96 PASS**(기존 85 + 신규 11) |
+| 5 | kubeconform v0.8.0(1.37, strict) | 192개: Valid 179, **Invalid 0**, Skipped 13(CRD 정의) |
+| 6 | `foglio-eks` 서버 측 dry-run | 아래 표 |
+| 8 | Secret, 공인 IP 커밋 검사 | 실제 A/B IP: 브랜치 트리 0, main 이후 커밋 diff 0. 키·토큰·이메일 패턴 0. tfvars, tfstate, plan, .env, .db 파일 0 |
+| 9 | 이미지 digest | frontend, game: ECR digest 고정(A #34). **web, ai: `@sha256:REPLACE` 자리표시자** |
+
+신규 검사 11개:
+- IngressClassParams `foglio-alb`를 소유하는 Application이 없다(B 로컬 파일만 있음).
+- 어떤 AppProject도 IngressClassParams를 허용하지 않는다.
+- IngressClass `parameters`가 `eks.amazonaws.com`/`IngressClassParams`/`foglio-alb`/`Cluster`를 가리킨다.
+- Git ingress kustomization에 ingressclassparams가 없다.
+- 루트 `deploy/k8s/base`를 Application path로 쓰지 않는다.
+- Namespace 객체를 소유하는 Application이나 B 매니페스트가 없다(`CreateNamespace`만 사용).
+- Application별 리소스 종류(5건):
+  - platform: ConfigMap, StorageClass
+  - web: Deployment, Service, PVC, ServiceAccount, ConfigMap
+  - ai: Deployment, Service, ServiceAccount, ConfigMap
+  - frontend: Deployment, Service, IngressClass, Ingress
+  - game: Deployment, Service
+- RBAC 기대값 갱신: `hyeji`의 monitoring sync는 거부로 옮겼다.
+
+중복 소유: 185개 객체에서 0건이다. 대상은 Application 6개, B `kubectl` 관리분(NodePool, A RBAC, Argo CD 설치), B 로컬 IngressClassParams다.
+
+RBAC(`argocd admin settings rbac can`, v3.6.6):
+- 허용 9건: frontend/game/monitoring get, frontend/game sync, frontend/game/monitoring logs, projects get foglio
+- 거부 23건: monitoring sync, web/ai/platform get·sync, override, update, delete, create, action, exec, logs web, platform 프로젝트 조회, 프로젝트 수정, repositories, clusters, accounts, certificates, gpgkeys, 권한 없는 사용자
+
+서버 측 dry-run(`foglio-eks`):
+
+| 대상 | 결과 |
+|---|---|
+| common, storage, web, ai, frontend, game, ingress, monitoring 대시보드 | 모두 created (server dry run) |
+| NodePool(weight 50) | configured (server dry run). 실제 적용 전 |
+| A RBAC | unchanged (server dry run). 적용된 상태와 같음 |
+| Argo CD 설치 | 60개 serverside-applied (server dry run), exit 0 |
+| 로컬 IngressClassParams | created (server dry run) |
+| AppProject, Application | 미수행. Argo CD CRD 설치 전이다 |
+
+참고: 모니터링 차트 렌더에는 차트가 만드는 ServiceAccount token Secret(`kube-prometheus-stack-prometheus-token`) 1개가 있다. 실제 비밀값이 아니라 Kubernetes가 채우는 토큰 Secret이다. B와 A 매니페스트에는 Secret이 없다.
+
+### 12.7 실제 설치 전 남은 조건
+
+| 조건 | 상태 |
+|---|---|
+| PR 병합 순서 #44 → #45 → #34 → #37(A 제안) | #44, #45는 A 승인 전 |
+| NodePool `weight: 50` 적용 | #45 병합 뒤, Argo CD 설치 전 |
+| Argo CD 설치, 저장소 연결, AppProject, hyeji | #45 병합 뒤 |
+| IngressClassParams 실제 적용 | Frontend 최초 Sync 직전(README 7.1) |
+| `grafana-admin` Secret, Monitoring 최초 Sync | #37 병합 뒤, B 수행 |
+| 앱 배포 | SES identity와 Web Role 권한, Web/AI Secret, Web/AI 이미지 digest 해소 전에는 하지 않는다 |
+
