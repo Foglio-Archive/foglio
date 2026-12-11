@@ -1,0 +1,20 @@
+# FGL-12 비교용 최초 이미지(v1). 정상 실행되는 단순한 형태로, 개선 이미지(Dockerfile)와 소스, lockfile, 플랫폼이 같다.
+# 차이는 빌드 방식만: 단일 단계, 전체 node 이미지, 개발 의존성과 소스를 모두 포함한 채 `next start`로 실행.
+FROM node:24
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000
+ARG WEB_INTERNAL_URL=http://web:8000
+ARG AI_INTERNAL_URL=http://ai:8000
+ARG GAME_INTERNAL_URL=http://game:8000
+ENV WEB_INTERNAL_URL=$WEB_INTERNAL_URL \
+    AI_INTERNAL_URL=$AI_INTERNAL_URL \
+    GAME_INTERNAL_URL=$GAME_INTERNAL_URL
+RUN chown node:node /app
+USER node
+COPY --chown=node:node . .
+RUN npm ci && npm run build
+ENV NODE_ENV=production
+EXPOSE 3000
+CMD ["npx", "next", "start"]
