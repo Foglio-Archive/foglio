@@ -1,0 +1,26 @@
+# B(FGL-15) foglio-web Application. 이미지 digest와 Secret이 준비되기 전에는 등록하거나 Sync하지 않는다.
+# 자동 Sync 없음: 수동 Sync로 배포 증적을 남긴다. A는 이 Application에 Sync 권한이 없다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: foglio-web
+  namespace: argocd
+spec:
+  project: foglio
+  sources:
+  - repoURL: https://github.com/Foglio-Archive/foglio.git
+    targetRevision: main
+    path: deploy/k8s/base/web
+  # 공통 ConfigMap(foglio-config)과 StorageClass는 Web Application 하나만 소유한다(중복 관리 금지).
+  - repoURL: https://github.com/Foglio-Archive/foglio.git
+    targetRevision: main
+    path: deploy/k8s/base/common
+  - repoURL: https://github.com/Foglio-Archive/foglio.git
+    targetRevision: main
+    path: deploy/k8s/storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: foglio
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=true
