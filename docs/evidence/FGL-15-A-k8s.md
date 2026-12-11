@@ -30,7 +30,7 @@ UPD-022 원문 행의 별도 대조는 미확인이다. A/B 범위는 이번 작
 | `game/deployment.yaml` | `foglio-game`, 8000, Recreate, 실행 UID 10001, worker 1 |
 | `game/service.yaml` | ClusterIP 8000, Game target group readiness 경로 |
 | `game/kustomization.yaml` | Game Deployment와 Service 조합 |
-| `ingress/ingressclassparams.yaml` | internet-facing, ipv4, IP target, 허용 CIDR 자리표시자, idle timeout 120초 |
+| (저장소 밖) IngressClassParams `foglio-alb` | internet-facing, ipv4, IP target, 허용 CIDR, idle timeout 120초. 11장 참고 |
 | `ingress/ingressclass.yaml` | `foglio-alb` 클래스와 `eks.amazonaws.com/alb` 컨트롤러 연결 |
 | `ingress/ingress.yaml` | HTTP 80, 클래스 지정, 4개 Prefix 경로 |
 | `ingress/kustomization.yaml` | Ingress 관련 3개 리소스 조합 |
@@ -84,7 +84,7 @@ docker build --platform linux/amd64 \
 
 경로 변경은 없으며 `/internal` 및 `/metrics` 전용 규칙을 만들지 않았다. 도메인과 인증서가 없어 HTTP 80만 지정하고 `certificateARNs`, TLS 및 HTTPS 리스너는 설정하지 않았다.
 
-AWS 공식 IngressClassParams 참조에서 `targetType: ip`, `inboundCIDRs`를 지원함을 확인했다. `inboundCIDRs`는 Ingress의 `alb.ingress.kubernetes.io/inbound-cidrs`보다 우선한다. 이 구현은 클래스 필드를 사용하며 Ingress annotation 방식의 Auto Mode 지원 여부는 미확인으로 남긴다. 2026-12-11 기준 A의 `/32`를 넣었고 B 항목 `REPLACE_B_CIDR`만 남았다. 자리표시자는 유효한 CIDR이 아니므로 그대로 배포하면 안 된다.
+AWS 공식 IngressClassParams 참조에서 `targetType: ip`, `inboundCIDRs`를 지원함을 확인했다. `inboundCIDRs`는 Ingress의 `alb.ingress.kubernetes.io/inbound-cidrs`보다 우선한다. 이 구현은 클래스 필드를 사용하며 Ingress annotation 방식의 Auto Mode 지원 여부는 미확인으로 남긴다. 허용 CIDR 값은 저장소 밖 파일로 관리한다(11장).
 
 서비스별 `alb.ingress.kubernetes.io/healthcheck-path`에 Frontend `/health/ready`, Game `/api/health/ready`를 지정했다. [AWS ALB 안내](https://docs.aws.amazon.com/eks/latest/userguide/auto-configure-alb.html)와 관련 예제를 확인했지만 Auto Mode의 Service별 해당 annotation 적용은 공식 문서에서 확정하지 못했으므로 미확인이다. 실제 target group에 경로가 반영되는지 배포 담당자가 확인해야 한다. 단일 Ingress 전체에 동일 healthcheck 경로를 설정하면 Frontend와 FastAPI 경로 차이를 표현할 수 없으므로 추가하지 않았다.
 
@@ -105,20 +105,21 @@ B는 Web 및 AI의 대응 토큰과 헤더를 같은 값으로 맞추고 두 Ser
 
 ## 7. 오프라인 검증 명령과 실제 출력
 
-검증일은 2026-12-10이다. `kubectl kustomize deploy/k8s/base`는 종료 코드 0으로 8개 리소스를 렌더했다. 별도 스키마 검증이나 클러스터 요청은 수행하지 않았다. PyYAML 6.0.3으로 렌더 결과 전체를 파싱하고 다음 단언문을 실행했다.
+처음 검증일은 2026-12-10이고, 2026-12-11 11장 변경 뒤 같은 스크립트를 다시 실행했다(이미지 단언은 실제 ECR digest 형식으로 갱신). `kubectl kustomize deploy/k8s/base`는 종료 코드 0으로 7개 리소스를 렌더했다. 별도 스키마 검증이나 클러스터 요청은 수행하지 않았다. PyYAML 6.0.3으로 렌더 결과 전체를 파싱하고 다음 단언문을 실행했다.
 
 ```bash
 kubectl kustomize deploy/k8s/base | python3 -c '
 import json
+import re
 import sys
 import yaml
 
 # 렌더 결과 전체의 소유 범위와 배포 계약을 함께 확인한다.
 docs = list(yaml.safe_load_all(sys.stdin))
 objects = {(d["kind"], d["metadata"]["name"]): d for d in docs}
-expected = {("Namespace", "foglio"), ("IngressClassParams", "foglio-alb"), ("IngressClass", "foglio-alb"), ("Ingress", "foglio")}
+expected = {("Namespace", "foglio"), ("IngressClass", "foglio-alb"), ("Ingress", "foglio")}
 expected |= {(kind, "foglio-" + name) for kind in ("Deployment", "Service") for name in ("frontend", "game")}
-assert len(docs) == len(objects) == 8 and set(objects) == expected
+assert len(docs) == len(objects) == 7 and set(objects) == expected
 for (kind, name), obj in objects.items():
     meta = obj["metadata"]
     assert meta["labels"]["app.kubernetes.io/part-of"] == "foglio"
@@ -135,7 +136,7 @@ for name, port, uid, prefix, strategy in [("frontend", 3000, 1000, "", "RollingU
     assert pod["nodeSelector"] == {"kubernetes.io/os": "linux", "kubernetes.io/arch": "amd64"}
     assert pod["securityContext"] == {"runAsNonRoot": True, "runAsUser": uid, "seccompProfile": {"type": "RuntimeDefault"}}
     assert container["securityContext"] == {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}
-    assert container["image"] == "REPLACE_ECR/" + full + "@sha256:REPLACE"
+    assert re.fullmatch(r"[0-9]{12}\.dkr\.ecr\.ap-northeast-2\.amazonaws\.com/" + full + r"@sha256:[0-9a-f]{64}", container["image"])
     assert container["ports"] == [{"name": "http", "containerPort": port, "protocol": "TCP"}]
     assert container["resources"] == {"requests": {"cpu": "200m", "memory": "256Mi"}, "limits": {"cpu": "1000m", "memory": "768Mi"}}
     for key, path, period, failures in [("startupProbe", "live", 5, 30), ("readinessProbe", "ready", 5, 3), ("livenessProbe", "live", 10, 3)]:
@@ -156,9 +157,7 @@ for name, port, uid, prefix, strategy in [("frontend", 3000, 1000, "", "RollingU
     service = objects["Service", full]
     assert service["metadata"]["annotations"]["alb.ingress.kubernetes.io/healthcheck-path"] == prefix + "/health/ready"
     assert service["spec"] == {"type": "ClusterIP", "selector": deploy["selector"]["matchLabels"], "ports": [{"name": "http", "port": port, "targetPort": "http", "protocol": "TCP"}]}
-params = objects["IngressClassParams", "foglio-alb"]
-assert params["apiVersion"] == "eks.amazonaws.com/v1"
-assert params["spec"] == {"scheme": "internet-facing", "ipAddressType": "ipv4", "targetType": "ip", "inboundCIDRs": ["116.44.51.227/32", "REPLACE_B_CIDR"], "loadBalancerAttributes": [{"key": "idle_timeout.timeout_seconds", "value": "120"}]}
+assert ("IngressClassParams", "foglio-alb") not in objects
 assert objects["IngressClass", "foglio-alb"]["spec"] == {"controller": "eks.amazonaws.com/alb", "parameters": {"apiGroup": "eks.amazonaws.com", "kind": "IngressClassParams", "name": "foglio-alb", "scope": "Cluster"}}
 ingress = objects["Ingress", "foglio"]
 assert ingress["spec"]["ingressClassName"] == "foglio-alb"
@@ -167,10 +166,10 @@ assert set(ingress["metadata"]["annotations"]) == {"alb.ingress.kubernetes.io/li
 assert set(ingress["spec"]) == {"ingressClassName", "rules"}
 rule, = ingress["spec"]["rules"]
 assert rule["http"]["paths"] == [{"path": path, "pathType": "Prefix", "backend": {"service": {"name": "foglio-" + name, "port": {"number": port}}}} for path, name, port in [("/api/ai", "ai", 8000), ("/api/game", "game", 8000), ("/api", "web", 8000), ("/", "frontend", 3000)]]
-print("PASS: 8 YAML documents; A-owned kinds/names and namespace scopes")
+print("PASS: 7 YAML documents; A-owned kinds/names and namespace scopes")
 print("PASS: 2 Deployments and 2 Services; ports, probes, resources, strategies, security and env")
-print("PASS: Auto Mode class/params, HTTP listener and 4 ordered Prefix routes")
-print("PASS: image/CIDR placeholders retained; no B-owned resources generated")
+print("PASS: Auto Mode class (params kept out of Git), HTTP listener and 4 ordered Prefix routes")
+print("PASS: ECR digest images; no B-owned resources generated")
 print("LIMIT: offline assertions only; no CRD schema or cluster/AWS validation")
 '
 ```
@@ -178,10 +177,10 @@ print("LIMIT: offline assertions only; no CRD schema or cluster/AWS validation")
 실제 출력과 종료 코드는 다음과 같다.
 
 ```text
-PASS: 8 YAML documents; A-owned kinds/names and namespace scopes
+PASS: 7 YAML documents; A-owned kinds/names and namespace scopes
 PASS: 2 Deployments and 2 Services; ports, probes, resources, strategies, security and env
-PASS: Auto Mode class/params, HTTP listener and 4 ordered Prefix routes
-PASS: image/CIDR placeholders retained; no B-owned resources generated
+PASS: Auto Mode class (params kept out of Git), HTTP listener and 4 ordered Prefix routes
+PASS: ECR digest images; no B-owned resources generated
 LIMIT: offline assertions only; no CRD schema or cluster/AWS validation
 exit code: 0
 ```
@@ -194,9 +193,9 @@ exit code: 0
   - 기반 인프라의 ECR 저장소는 태그 변경이 불가능한(`IMMUTABLE`) 설정이다. 같은 태그로 다른 이미지를 다시 올리면 push가 실패하므로 `eks-v2`, `eks-v3`처럼 빌드마다 고유 태그를 쓴다.
   - Deployment에는 태그가 아니라 ECR이 돌려준 digest를 적는다. `aws ecr describe-images --repository-name foglio-frontend --image-ids imageTag=eks-v3 --query 'imageDetails[0].imageDigest'`로 확인한 값을 사용한다.
 - 2026-12-11 기준 배포 계약은 PR #41의 AppProject `foglio`와 RBAC를 따른다. A의 EKS 접근 정책은 `AmazonEKSViewPolicy`이며 A에게 리소스 apply나 Secret 조회 및 변경 권한은 없다. 모든 배포는 AppProject `foglio` 소속 Application을 통해 진행한다.
-- A는 Frontend와 Game의 Application을 저장소에 선언한다. B가 Application을 등록하고 diff를 검토한 뒤 최초 Sync를 수행한다. 이때 `CreateNamespace=true`로 준비하는 `Namespace`와 Frontend Application이 소유하는 `IngressClass`, `IngressClassParams`도 함께 확인한다. `deploy/k8s/base/namespace.yaml`과 루트 Kustomization의 참조는 유지한다.
+- A는 Frontend와 Game의 Application을 저장소에 선언한다. B가 Application을 등록하고 diff를 검토한 뒤 최초 Sync를 수행한다. 이때 `CreateNamespace=true`로 준비하는 `Namespace`와 Frontend Application이 소유하는 `IngressClass`도 함께 확인한다. `deploy/k8s/base/namespace.yaml`과 루트 Kustomization의 참조는 유지한다.
 - A의 Argo CD 권한은 `foglio/foglio-frontend`, `foglio/foglio-game`, `foglio/foglio-monitoring` Application의 조회, 수동 Sync, 로그 조회와 프로젝트 `foglio` 조회로 제한된다. 이후 이미지 변경은 `eks-v2 -> eks-v3`처럼 새 태그에 대응하는 digest를 Deployment에 반영하고 PR 병합 후 `main`에서 수동 Sync한다. 자동 Sync는 설정하지 않으며 수동 Sync 결과를 강사 미션 증적으로 남긴다.
-- ALB 허용 IP는 2026-12-11 팀 합의로 Git에 둔다. Argo CD가 `main`을 그대로 읽기 때문에 자리표시자가 남으면 Sync가 실패하고, 저장소는 비공개다. A의 /32는 넣었고 B는 `REPLACE_B_CIDR`를 자기 /32로 바꿔야 한다. 접속 장소가 바뀌면 같은 파일을 PR로 고친 뒤 Sync한다.
+- ALB 허용 IP는 Git에 두지 않는다(2026-12-11 PR #45 README 7장 안에 A 동의). IngressClassParams는 어떤 Application도 관리하지 않고 B가 저장소 밖 파일로 적용한다. 자세한 내용은 11장에 있다.
 - Service별 ALB healthcheck annotation의 Auto Mode 적용과 CRD 스키마는 미확인이다. 공식 참조와 배포 대상의 지원 버전을 대조해야 한다.
 - ConfigMap과 Secret의 이름, 키, Game/Web/AI 토큰 및 헤더 일치를 B가 확인해야 한다.
 - HTTP로 발급된 ALB 주소에서 로그인 쿠키가 동작하는지 별도 확인이 필요하다. 이번 작업에서는 Web의 쿠키 정책이나 공개 URL 값을 변경하지 않았다.
@@ -208,7 +207,7 @@ exit code: 0
 
 | 파일 | 소스 경로와 소유 리소스 |
 | --- | --- |
-| `deploy/argocd/foglio-frontend.yaml` | `spec.sources`로 `deploy/k8s/base/frontend`와 `deploy/k8s/base/ingress`를 함께 관리한다. Deployment, Service, Ingress, IngressClass, IngressClassParams를 소유한다 |
+| `deploy/argocd/foglio-frontend.yaml` | `spec.sources`로 `deploy/k8s/base/frontend`와 `deploy/k8s/base/ingress`를 함께 관리한다. Deployment, Service, Ingress, IngressClass를 소유한다 |
 | `deploy/argocd/foglio-game.yaml` | `spec.source.path`는 `deploy/k8s/base/game`이다. Game Deployment와 Service를 소유한다 |
 
 `deploy/argocd/.gitkeep`은 유지했다. `deploy/k8s/base/namespace.yaml` 파일과 루트 Kustomization의 참조도 유지 여부를 단언문으로 확인했다.
@@ -267,9 +266,9 @@ kubectl kustomize deploy/k8s/base/ingress
 | --- | --- | --- |
 | `kubectl kustomize deploy/k8s/base/frontend` | `Service/foglio-frontend`, `Deployment/foglio-frontend` | 0 |
 | `kubectl kustomize deploy/k8s/base/game` | `Service/foglio-game`, `Deployment/foglio-game` | 0 |
-| `kubectl kustomize deploy/k8s/base/ingress` | `IngressClassParams/foglio-alb`, `Ingress/foglio`, `IngressClass/foglio-alb` | 0 |
+| `kubectl kustomize deploy/k8s/base/ingress` | `Ingress/foglio`, `IngressClass/foglio-alb` | 0 |
 
-이번 검증은 로컬 YAML 파싱과 렌더만 수행했다. 클러스터 연결, 리소스 적용, Argo CD Sync, CRD 스키마 검증과 실제 RBAC 검증은 수행하지 않았다. 이미지와 CIDR 자리표시자 교체, ConfigMap과 Secret 준비, B의 최초 diff 검토 및 Sync는 배포 전 남은 작업이다. CIDR을 로컬 사본에서만 바꾸는 기존 절차와 `main` 기반 배포를 연결할 방법은 B와 확정해야 한다. Application 선언만으로 배포 완료를 뜻하지 않는다.
+이번 검증은 로컬 YAML 파싱과 렌더만 수행했다. 클러스터 연결, 리소스 적용, Argo CD Sync, CRD 스키마 검증과 실제 RBAC 검증은 수행하지 않았다. 이미지와 CIDR 자리표시자 교체, ConfigMap과 Secret 준비, B의 최초 diff 검토 및 Sync는 배포 전 남은 작업이다. CIDR 관리 방식은 11장으로 확정했다. Application 선언만으로 배포 완료를 뜻하지 않는다.
 
 ## 10. ECR push와 이미지 digest (2026-12-11)
 
@@ -293,3 +292,33 @@ aws ecr describe-images --repository-name foglio-frontend --query 'imageDetails[
 aws ecr describe-image-scan-findings --repository-name foglio-game --image-id imageDigest=<플랫폼 매니페스트 digest> --query 'imageScanFindings.findingSeverityCounts'
 ```
 
+## 11. ALB 허용 CIDR 관리 방식 (2026-12-11)
+
+PR #45 `deploy/argocd/README.md` 7장의 제안에 A가 동의해 바꿨다. 개인 IP를 Git에 남기지 않고, IP가 바뀌어도 커밋과 Sync 없이 반영하기 위해서다.
+
+- `deploy/k8s/base/ingress/ingressclassparams.yaml`을 지우고 Kustomization에서 뺐다. IngressClass `foglio-alb`의 `spec.parameters` 이름 참조는 그대로 둔다.
+- B는 AppProject `foglio`의 `clusterResourceWhitelist`에서 `IngressClassParams`를 빼고, 저장소 밖 파일을 `foglio-frontend` 첫 Sync보다 먼저 `kubectl apply`로 적용한다.
+- params가 없는 상태에서 Frontend를 Sync하면 IngressClass가 없는 params를 가리켜 ALB가 만들어지지 않는다.
+- A의 IP가 바뀌면 B에게 알리고, B가 파일을 고쳐 다시 적용한다.
+
+저장소 밖 파일은 아래 형식을 따른다. `<A_CIDR>`, `<B_CIDR>`는 각자의 `/32` 주소다.
+
+```yaml
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: foglio-alb
+  labels:
+    app.kubernetes.io/name: foglio-alb
+    app.kubernetes.io/part-of: foglio
+spec:
+  scheme: internet-facing
+  ipAddressType: ipv4
+  targetType: ip
+  inboundCIDRs:
+  - <A_CIDR>
+  - <B_CIDR>
+  loadBalancerAttributes:
+  - key: idle_timeout.timeout_seconds
+    value: '120'
+```
