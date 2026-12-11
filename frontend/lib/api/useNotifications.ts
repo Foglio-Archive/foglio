@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { createNotificationsClient, type NotificationsClient } from "./notifications";
 import { isApiError } from "./errors";
+import { SESSION_CLEARED_EVENT } from "./session-events";
 import type { NotificationPage } from "@/lib/types/notification";
 
 type State = {
@@ -29,6 +30,8 @@ export function useNotifications(mockScenario: string | null) {
   const versionRef = useRef(0);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
+  // 401이나 로그아웃 뒤에는 자동 재조회를 멈춰 만료된 세션으로 요청을 반복하지 않는다.
+  const authBlockedRef = useRef(false);
 
   // 同기 참조를 먼저 갱신해 같은 프레임의 중복 클릭도 차단한다.
   const update = useCallback((next: State) => {
@@ -54,9 +57,16 @@ export function useNotifications(mockScenario: string | null) {
       const items = append && previous.data
         ? [...previous.data.items, ...data.items.filter((item) => !previous.data!.items.some((old) => old.id === item.id))]
         : data.items;
+      authBlockedRef.current = false;
       update({ ...stateRef.current, data: { ...data, items }, loading: false, error: null });
     } catch (error) {
       if (!mountedRef.current || controller.signal.aborted || version !== versionRef.current) return;
+      // 인증이 끊기면 이전 목록과 미확인 배지를 지워 다른 세션의 알림이 남지 않게 한다.
+      if (isApiError(error) && error.status === 401) {
+        authBlockedRef.current = true;
+        update({ ...stateRef.current, data: null, loading: false, error: loadError(error) });
+        return;
+      }
       update({ ...stateRef.current, loading: false, error: loadError(error) });
     }
   }, [mockScenario, update]);
@@ -65,11 +75,19 @@ export function useNotifications(mockScenario: string | null) {
   useEffect(() => {
     mountedRef.current = true;
     const refreshVisible = () => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible" && !authBlockedRef.current) void load();
+    };
+    // 로그아웃 즉시 진행 중 조회를 끊고 배지를 비운다.
+    const clearSession = () => {
+      authBlockedRef.current = true;
+      versionRef.current += 1;
+      requestRef.current?.abort();
+      update({ ...stateRef.current, data: null, loading: false, error: null });
     };
     void load();
     window.addEventListener("focus", refreshVisible);
     document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener(SESSION_CLEARED_EVENT, clearSession);
     const timer = window.setInterval(refreshVisible, 60_000);
     return () => {
       mountedRef.current = false;
@@ -78,8 +96,9 @@ export function useNotifications(mockScenario: string | null) {
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener(SESSION_CLEARED_EVENT, clearSession);
     };
-  }, [load]);
+  }, [load, update]);
 
   // 단건과 전체 변경을 직렬화해 롤백이 다른 변경을 덮어쓰지 않도록 한다.
   const markRead = async (id?: string) => {

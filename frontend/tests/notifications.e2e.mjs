@@ -232,3 +232,51 @@ export async function verifyNotificationsContract(page, { fixture, baseURL = "ht
   await page.unroute("**/api/me/notifications**");
   return { passed: checks.length, checks, methods: requests.map((request) => request.method) };
 }
+
+// 세션 만료(401)와 로그아웃 뒤 자동 재조회 중단, 배지 초기화를 실제 HTTP 클라이언트로 확인한다.
+export async function verifyNotificationsAuth(page, { fixture, baseURL = "http://127.0.0.1:3211" } = {}) {
+  const checks = [];
+  let status = 200;
+  let gets = 0;
+  const data = structuredClone(fixture);
+  data.unread_count = 3;
+  // 화면 진입 확인(proxy)은 세션 쿠키만 보므로 시험용 값을 넣고, 서버는 Web에 닿지 않는 주소로 띄운다.
+  await page.context().addCookies([{ name: "foglio_session", value: "test", url: baseURL }]);
+  await page.clock.install({ time: new Date("2026-12-11T01:00:00Z") });
+  await page.route("**/api/me/notifications**", async (route) => {
+    if (route.request().method() !== "GET") return route.fulfill({ status: 405, json: {} });
+    gets += 1;
+    if (status === 401) return route.fulfill({ status: 401, json: { error: { code: "AUTH_REQUIRED", message: "로그인이 필요합니다." } } });
+    return route.fulfill({ json: data });
+  });
+  const bell = page.getByRole("button", { name: /^알림(?:,|$)/ });
+  // 실패 시 검증 이름을 남겨 실제 실패 지점을 재현한다.
+  const check = (value, name) => {
+    if (!value) throw new Error(name);
+    checks.push(name);
+  };
+  await page.goto(baseURL);
+  await page.waitForFunction(() => document.querySelector('button[aria-label^="알림"]')?.getAttribute("aria-label") === "알림, 읽지 않은 알림 3개");
+  check(true, "로그인 상태 배지 3개");
+  status = 401;
+  await page.clock.runFor(60_100);
+  await page.waitForFunction(() => document.querySelector('button[aria-label^="알림"]')?.getAttribute("aria-label") === "알림");
+  check(await bell.getAttribute("aria-label") === "알림", "401 뒤 배지 초기화");
+  const afterExpire = gets;
+  await page.clock.runFor(180_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  check(gets === afterExpire, "401 뒤 polling과 포커스 재조회 중단");
+  status = 200;
+  await page.goto(baseURL);
+  await page.waitForFunction(() => document.querySelector('button[aria-label^="알림"]')?.getAttribute("aria-label") === "알림, 읽지 않은 알림 3개");
+  check(true, "다시 진입하면 조회 재개");
+  await page.evaluate(() => window.dispatchEvent(new Event("foglio:session-cleared")));
+  await page.waitForFunction(() => document.querySelector('button[aria-label^="알림"]')?.getAttribute("aria-label") === "알림");
+  const afterLogout = gets;
+  await page.clock.runFor(120_000);
+  check(gets === afterLogout, "로그아웃 이벤트 뒤 배지 초기화와 polling 중단");
+  await page.clock.resume();
+  await page.unroute("**/api/me/notifications**");
+  await page.context().clearCookies();
+  return { passed: checks.length, checks };
+}
