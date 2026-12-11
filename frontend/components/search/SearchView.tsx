@@ -51,6 +51,8 @@ export function SearchView() {
     router.push(`${pathname}${writeQuery(next, params)}`, { scroll: keepPage });
   };
 
+  const hasFilters = query.scope === "my_ott" || query.genreIds.length > 0 || query.sort !== "popular";
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     update({ q: draft });
@@ -87,7 +89,11 @@ export function SearchView() {
       ) : data && data.items.length === 0 ? (
         <>
           <p className={styles.count}>{data.total === 0 ? "검색 결과 0편" : "이 페이지에 표시할 영화가 없어요."}</p>
-          <EmptyState message={query.q ? `"${query.q}"에 맞는 영화가 없어요. 검색어나 필터를 바꿔 보세요.` : "조건에 맞는 영화가 없어요. 필터를 바꿔 보세요."} />
+          {/* Figma WF-05 No Results: 필터가 걸려 있을 때만 검색어는 두고 필터와 정렬을 처음 값으로 돌리는 버튼을 보여 준다. */}
+          <EmptyState
+            message={query.q ? `"${query.q}"에 맞는 영화가 없어요. 검색어나 필터를 바꿔 보세요.` : "조건에 맞는 영화가 없어요. 필터를 바꿔 보세요."}
+            action={hasFilters ? <button type="button" className={styles.link} onClick={() => update({ scope: "all", genreIds: [], providerCodes: [], sort: "popular" })}>필터 초기화</button> : undefined}
+          />
         </>
       ) : data ? (
         <>
