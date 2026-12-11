@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: foglio
+  name: foglio-web
+  labels:
+    app.kubernetes.io/name: foglio-web
+    app.kubernetes.io/part-of: foglio
+spec:
+  # SQLite 단일 작성자: replica 1, Recreate로 이전 Pod가 볼륨을 놓은 뒤 새 Pod를 띄운다.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: foglio-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: foglio-web
+        app.kubernetes.io/part-of: foglio
+    spec:
+      serviceAccountName: foglio-web
+      terminationGracePeriodSeconds: 60
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        # EBS 볼륨을 앱 사용자 그룹이 쓸 수 있게 한다.
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: web
+        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-web@sha256:REPLACE
+        ports:
+        - name: http
+          containerPort: 8000
+          protocol: TCP
+        # Dockerfile CMD: prestart(저장소 확인, alembic upgrade, seed 확인) 뒤 uvicorn 1 worker.
+        envFrom:
+        - configMapRef:
+            name: foglio-config
+        - configMapRef:
+            name: foglio-web-config
+        - secretRef:
+            name: foglio-web-secrets
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+        # prestart의 migration 시간을 포함해 최대 150초 기다린다.
+        startupProbe:
+          httpGet:
+            path: /api/health/live
+            port: http
+          periodSeconds: 5
+          failureThreshold: 30
+          timeoutSeconds: 3
+        # migration head와 DB 연결을 확인한다. 외부 TMDB는 호출하지 않는다.
+        readinessProbe:
+          httpGet:
+            path: /api/health/ready
+            port: http
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /api/health/live
+            port: http
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 3
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: foglio-db
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi

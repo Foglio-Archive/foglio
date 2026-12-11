@@ -1,0 +1,13 @@
+# B(FGL-14) 4개 서비스 공통 설정. A Frontend/Game(PR #34)도 이 이름과 키를 참조한다.
+# PUBLIC_BASE_URL은 Web/AI/Game CSRF Origin 검사의 유일한 허용 출처다. 현재 값은 localhost:3000 port-forward 시연용.
+# ALB 주소로 바꾸는 절차와 조건은 deploy/k8s/README.md 2장. 주소가 확정되기 전에는 바꾸지 않는다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: foglio
+  name: foglio-config
+  labels:
+    app.kubernetes.io/part-of: foglio
+data:
+  APP_ENV: production
+  PUBLIC_BASE_URL: http://localhost:3000
