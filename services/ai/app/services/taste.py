@@ -20,7 +20,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.clients import bedrock
+from app.clients import llm
 from app.clients.web import WebError
 from app.core.config import settings
 from app.core.errors import ApiError
@@ -248,11 +248,23 @@ def reason(movie: dict, ctx: dict) -> str:
     top = [g["id"] for g in ctx["report"]["genres"][:3]]
     own = movie["genre_ids"]
     if hit := [g for g in own if g in top and g in names]:
-        return f"많이 본 {names[hit[0]]} 장르와 이어지는 작품이에요."
+        return f"많이 본 {'·'.join(names[g] for g in hit[:2])} 장르와 이어지는 작품이에요."
     preferred = set(ctx["preferences"]["genre_ids"])
     if hit := [g for g in own if g in preferred and g in names]:
         return f"선호 장르인 {names[hit[0]]} 작품이에요."
     return "아직 보지 않은 작품 중 취향에 가까운 작품이에요."
+
+
+def reasons(movies: list[dict], ctx: dict) -> list[str]:
+    """One reason per movie. A sentence that repeats an earlier one gets the movie's own release
+    year (FGL-09-B-R3: three identical reasons); without one it stays as it is, never padded."""
+    out: list[str] = []
+    for movie in movies:
+        text = reason(movie, ctx)
+        if text in out and movie.get("release_year"):
+            text = text.replace("작품이에요.", f"{movie['release_year']}년 작품이에요.")
+        out.append(text)
+    return out
 
 
 def analyze(job: Chat, year: int | None, revision: str) -> dict:
@@ -270,14 +282,16 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
         job.check(MIN_CALL_SECONDS)
         payload = json.dumps(model_input(ctx, year, candidates), ensure_ascii=False)
         try:
-            response = bedrock.converse(
+            response = llm.converse(
                 [{"role": "user", "content": [{"text": payload}]}],
                 [{"text": SYSTEM_PROMPT}],
+                feature="taste",
+                deadline=job.deadline,
                 temperature=settings.taste_temperature,
                 max_tokens=settings.taste_max_tokens,
             )
-        except bedrock.BedrockError as exc:
-            log.warning("bedrock error request_id=%s code=%s", job.request_id, exc)
+        except llm.ModelError as exc:
+            log.warning("model error request_id=%s code=%s", job.request_id, exc)
             raise ApiError(*AI_DOWN) from None
         job.model_calls += 1
         usage = response.get("usage") or {}
@@ -307,7 +321,9 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
             chosen.append(movie)
         chosen = chosen[:MAX_RECOMMENDATIONS]
         picked = len(chosen)
-        recommendations = [{**m, "reason": reason(m, ctx)} for m in chosen]
+        recommendations = [
+            {**m, "reason": r} for m, r in zip(chosen, reasons(chosen, ctx), strict=True)
+        ]
 
         if context(job, year)["revision"] != revision:
             raise ApiError(*REPORT_CHANGED)  # the records changed during the analysis
@@ -325,7 +341,7 @@ def analyze(job: Chat, year: int | None, revision: str) -> dict:
             "taste request_id=%s model=%s prompt=%s outcome=%s model_calls=%d web_queries=%d "
             "input_tokens=%d output_tokens=%d candidates=%d discarded=%d recommendations=%d "
             "interpretation=%s seconds=%.2f",
-            job.request_id, settings.bedrock_model_id, PROMPT_VERSION, outcome, job.model_calls,
+            job.request_id, llm.model_label("taste"), PROMPT_VERSION, outcome, job.model_calls,
             job.tool_calls, job.input_tokens, job.output_tokens, len(candidates), job.discarded,
             picked, source, time.monotonic() - started,
         )  # fmt: skip

@@ -206,6 +206,26 @@ def test_detail_and_providers(user, fake_tmdb):  # W-07, W-11
         ("wavve", ("rent",), False)}  # fmt: skip
 
 
+def test_providers_use_foglio_catalog_names(user, fake_tmdb):  # R2 O-08, O-09
+    kr = {"flatrate": [{"provider_id": 337, "provider_name": "Disney Plus"},
+                       {"provider_id": 350, "provider_name": "Apple TV"},
+                       {"provider_id": 999, "provider_name": "Coupang Play"}],
+          "rent": [{"provider_id": 356, "provider_name": "wavve"}]}  # fmt: skip
+    fake_tmdb.route("/movie/5/watch/providers", {"results": {"KR": kr}})
+    got = call(user, "POST", QUERY, body={"action": "providers", "movie_id": 5}).json()
+    assert [(p["code"], p["name"]) for p in got["providers"]] == [
+        ("disney_plus", "디즈니+"), ("apple_tv", "애플 TV+"), ("wavve", "웨이브"),
+        (None, "Coupang Play")]  # fmt: skip
+    # coupang_play has no verified TMDB mapping: never a code, so never an OTT claim.
+    res = call(user, "POST", QUERY, body={"action": "discover", "provider_codes": ["coupang_play"]})
+    assert (res.status_code, code(res)) == (400, "INVALID_QUERY")
+    # The public detail API keeps its own (TMDB) names: only Kino's internal answer changes.
+    details(fake_tmdb, 5)
+    fake_tmdb.route("/movie/5/watch/providers", {"results": {"KR": kr}})
+    public = user.get("/api/movies/5").json()["providers"]
+    assert "Disney Plus" in [p["name"] for p in public]
+
+
 def test_upcoming_is_the_home_section_rule(user, fake_tmdb, clock):  # W-07 (server-side)
     fake_tmdb.route("/movie/upcoming", tmdb_page([tmdb_movie(i) for i in (21, 22, 23)]))
     fake_tmdb.route("/movie/21/release_dates", kr_dates((3, "2026-12-24")))

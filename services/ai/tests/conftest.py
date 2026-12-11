@@ -9,6 +9,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.api import chat as chat_api
 from app.clients import bedrock
@@ -210,6 +211,18 @@ def events():
     yield new
     for event in made:
         event.set()
+
+
+@pytest.fixture(autouse=True)
+def bedrock_provider(monkeypatch):
+    """Every test starts on Bedrock with no OpenAI key, whatever a local .env says: no test
+    can reach the real OpenAI API (tests that need the OpenAI path fake its client)."""
+    from app.clients import openai_api
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ai_provider", "bedrock")
+    monkeypatch.setattr(settings, "openai_api_key", SecretStr(""))
+    monkeypatch.setattr(openai_api, "_client", None)
 
 
 @pytest.fixture(autouse=True)

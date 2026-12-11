@@ -82,7 +82,10 @@ def detail(db: Session, user: User, movie_id: int) -> dto.MovieFacts:
 
 
 def providers(db: Session, user: User, movie_id: int) -> dto.MovieProviders:
-    """KR offers; a TMDB failure is status "unavailable", never an empty "no OTT" answer."""
+    """KR offers; a TMDB failure is status "unavailable", never an empty "no OTT" answer.
+
+    Mapped offers carry the catalog name (넷플릭스, 디즈니+ ...) that the rest of Foglio shows
+    instead of TMDB's provider_name; unmapped offers keep TMDB's name (FGL-09-B-R2)."""
     offers = movies._safe(movies.kr_watch_providers, movie_id)
     found, status = movies.availability(
         offers,
@@ -90,6 +93,8 @@ def providers(db: Session, user: User, movie_id: int) -> dto.MovieProviders:
         movies.subscribed_codes(db, user),
         movies.image_bases(),
     )
+    names = {p.code: p.name for p in db.scalars(select(Provider))}
+    found = [p.model_copy(update={"name": names[p.code]}) if p.code in names else p for p in found]
     return dto.MovieProviders(movie_id=movie_id, providers=found, providers_status=status)
 
 

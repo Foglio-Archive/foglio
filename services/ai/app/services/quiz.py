@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from app.clients import bedrock
+from app.clients import llm
 from app.core.config import settings
 from app.core.errors import ApiError
 
@@ -184,14 +184,16 @@ def generate(request: GenerateRequest, request_id: str, deadline: float) -> dict
         if deadline - time.monotonic() < 3:
             raise ApiError(*UNAVAILABLE)
         try:
-            response = bedrock.converse(
+            response = llm.converse(
                 [{"role": "user", "content": [{"text": model_input(request)}]}],
                 [{"text": SYSTEM_PROMPT}],
+                feature="quiz",
+                deadline=deadline,
                 temperature=settings.quiz_temperature,
                 max_tokens=settings.quiz_max_tokens,
             )
-        except bedrock.BedrockError as exc:
-            log.warning("bedrock error request_id=%s code=%s", request_id, exc)
+        except llm.ModelError as exc:
+            log.warning("model error request_id=%s code=%s", request_id, exc)
             raise ApiError(*UNAVAILABLE) from None
         usage = response.get("usage") or {}
         blocks = ((response.get("output") or {}).get("message") or {}).get("content") or []
@@ -217,7 +219,7 @@ def generate(request: GenerateRequest, request_id: str, deadline: float) -> dict
         log.info(
             "quiz request_id=%s model=%s prompt=%s outcome=%s facts=%d input_tokens=%d "
             "output_tokens=%d seconds=%.2f",
-            request_id, settings.bedrock_model_id, PROMPT_VERSION, outcome, len(request.facts),
+            request_id, llm.model_label("quiz"), PROMPT_VERSION, outcome, len(request.facts),
             int(usage.get("inputTokens") or 0), int(usage.get("outputTokens") or 0),
             time.monotonic() - started,
         )  # fmt: skip

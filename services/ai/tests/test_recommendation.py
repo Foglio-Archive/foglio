@@ -106,10 +106,24 @@ def test_my_ott_only_drops_other_otts(client, model, web):  # R-09
     available(web, 2, NETFLIX)
     available(web, 3, DISNEY)
     pool = [candidate(i) for i in (1, 2, 3)]
-    events = run(client, model, web, pick(1, 2, 3, only_my_ott=True), candidates=pool)
+    events = run(
+        client,
+        model,
+        web,
+        pick(1, 2, 3, only_my_ott=True),
+        candidates=pool,
+        question="내 OTT에서만 추천해줘",
+    )
     assert ids(events) == [2] and cards(events)[0]["category"] == "my_ott"
     available(web, 2, DISNEY)
-    events = run(client, model, web, pick(1, 2, 3, only_my_ott=True), candidates=pool)
+    events = run(
+        client,
+        model,
+        web,
+        pick(1, 2, 3, only_my_ott=True),
+        candidates=pool,
+        question="내 OTT에서만 추천해줘",
+    )
     assert cards(events) == [] and text_of(events) == TEXT["none_my_ott"]
 
 
@@ -162,12 +176,14 @@ def test_direct_questions_ignore_the_quality_filter(client, model, web):  # R-17
 
 
 def test_twenty_candidates_at_most(client, model, web, on_netflix):  # R-18
+    # One list call leaves 5 of the 20 slots free (R2); the 20-title cap over the request is
+    # covered in test_r2_quality.py (P-07).
     events = run(
-        client, model, web, pick(21, 22, 1), candidates=[candidate(i) for i in range(1, 26)]
+        client, model, web, pick(21, 22, 16, 1), candidates=[candidate(i) for i in range(1, 26)]
     )
     assert ids(events) == [1]
     view = model.calls[1][0][-1]["content"][0]["toolResult"]["content"][0]["json"]
-    assert len(view["movies"]) == 20 and view["has_next"] is False and "상한" in view["note"]
+    assert len(view["movies"]) == 15 and "15편까지" in view["note"] and view["has_next"] is False
 
 
 def test_five_cards_at_most(client, model, web):  # R-19

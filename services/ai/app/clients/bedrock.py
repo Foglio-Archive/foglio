@@ -43,26 +43,67 @@ def client() -> Any:
         return _client
 
 
+def model_for(feature: str) -> str:
+    """BEDROCK_<FEATURE>_MODEL_ID (chat, taste, quiz) or the shared BEDROCK_MODEL_ID. Rolling
+    back is an environment change: unset the feature variable or set the Nova id (R3)."""
+    return getattr(settings, f"bedrock_{feature}_model_id") or settings.bedrock_model_id
+
+
+def is_openai(model_id: str) -> bool:
+    """OpenAI GPT on Bedrock: global./us. inference profile or the bare id."""
+    return model_id.startswith("openai.") or ".openai." in model_id
+
+
+def is_nova_v1(model_id: str) -> bool:
+    """Amazon Nova v1 (Pro, Lite, Micro, Premier), not Nova 2."""
+    return "amazon.nova-" in model_id and "amazon.nova-2" not in model_id
+
+
+NOVA_V1_MIN_TOKENS = 2048
+
+
+def inference(model_id: str, temperature: float, max_tokens: int) -> dict:
+    """Request fields per model family; a setting a model does not take is never sent.
+
+    Nova 2: maxTokens + temperature. Nova v1 (Nova Pro): greedy decoding (temperature 0,
+    topK 1) and at least 2048 tokens, as the AWS Nova tool-use troubleshooting guide advises
+    against ModelErrorException (R3 live: 11 in 45 Nova Pro turns at temperature 0.5).
+    OpenAI GPT (GPT-6 Luna): maxTokens and the reasoning effort in additionalModelRequestFields
+    (model card: none/low/medium/high/xhigh/max, default medium); no temperature."""
+    if is_nova_v1(model_id):
+        return {
+            "inferenceConfig": {"maxTokens": max(max_tokens, NOVA_V1_MIN_TOKENS), "temperature": 0},
+            "additionalModelRequestFields": {"inferenceConfig": {"topK": 1}},
+        }
+    if is_openai(model_id):
+        return {
+            "inferenceConfig": {"maxTokens": max_tokens},
+            "additionalModelRequestFields": {
+                "reasoning": {"effort": settings.bedrock_reasoning_effort}
+            },
+        }
+    return {"inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature}}
+
+
 def converse(
     messages: list[dict],
     system: list[dict],
     tool_config: dict | None = None,
     *,
+    feature: str = "chat",
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> dict:
-    """One Converse call on the shared client. Each feature passes its own inference
-    settings (Kino 0.5/1024, taste 0.3/1024, quiz 0.2/2048); the client is never reconfigured
-    per request. Without tool_config no tools are offered (taste, quiz)."""
-    request = {
-        "modelId": settings.bedrock_model_id,
-        "messages": messages,
-        "system": system,
-        "inferenceConfig": {
-            "maxTokens": max_tokens or settings.kino_max_tokens,
-            "temperature": settings.kino_temperature if temperature is None else temperature,
-        },
-    }
+    """One Converse call on the shared client. Each feature picks its model (model_for) and passes
+    its own settings (Kino 0.5/1024, taste 0.3/1024, quiz 0.2/2048); the client is never
+    reconfigured per request. Without tool_config no tools are offered (taste, quiz)."""
+    model_id = model_for(feature)
+    request = {"modelId": model_id, "messages": messages, "system": system}
+    request |= inference(
+        model_id,
+        settings.kino_temperature if temperature is None else temperature,
+        max_tokens or settings.kino_max_tokens,
+    )
     if tool_config is not None:
         request["toolConfig"] = tool_config
     try:

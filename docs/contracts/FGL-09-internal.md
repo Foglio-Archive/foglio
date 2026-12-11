@@ -53,6 +53,7 @@
 - `recommendable`은 Web의 `quality.recommendable()` 결과(R5, 투표 100건)다. AI는 이 판정을 다시 구현하지 않는다.
 - `discover`는 공개 `/api/movies`와 같은 TMDB 조건을 쓴다. 다만 사용자의 구독으로 제한하지 않는다(다른 OTT 후보용). `provider_codes`가 있으면 KR·flatrate 조건이 붙는다.
 - `providers`는 KR 제공 정보다. TMDB 실패 시 실패 응답 대신 `providers_status: "unavailable"`을 돌려준다(`empty`와 구분).
+- `providers`의 `name`은 카탈로그에 매핑된 제공처(`code`가 있는 항목)면 `providers` 테이블의 표시 이름(넷플릭스, 디즈니+, 웨이브 …)이다. 매핑되지 않은 제공처는 TMDB `provider_name` 그대로다 (FGL-09-B-R2). 공개 `/api/movies/{id}`의 `providers[].name`은 바꾸지 않았다. 필드와 형식은 같다.
 - `upcoming`은 홈 upcoming 섹션 1페이지(10편)와 같은 규칙이다. 모델 도구가 아니라 AI 서버가 `upcoming` 의도에서 직접 부른다.
 - TMDB 오류는 공개 API와 같다: 404 `NOT_FOUND`, 502 `UPSTREAM_ERROR`, 503 `UPSTREAM_UNAVAILABLE`. 잘못된 장르·OTT 코드는 400 `INVALID_QUERY`.
 

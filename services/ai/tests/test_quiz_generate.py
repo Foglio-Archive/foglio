@@ -93,7 +93,7 @@ def test_five_verified_questions(game, model):
     res = post(game)
     assert res.status_code == 200
     assert res.json() == {"questions": [expected(f) for f in FACTS[:5]]}
-    assert model.options == [{"temperature": 0.2, "max_tokens": 2048}]
+    assert model.options == [{"feature": "quiz", "temperature": 0.2, "max_tokens": 2048}]
     messages, system, tool_config = model.calls[0]
     assert tool_config is None and system == [{"text": quiz.SYSTEM_PROMPT}]
     sent = json.loads(messages[0]["content"][0]["text"])
