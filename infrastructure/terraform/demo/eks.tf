@@ -27,9 +27,11 @@ resource "aws_eks_cluster" "main" {
     bootstrap_cluster_creator_admin_permissions = false
   }
 
+  # general-purpose는 끄고 앱·모니터링·Argo CD는 커스텀 NodePool foglio-workload(4 vCPU / 16 GiB 상한)로만 띄운다.
+  # foglio-workload Ready 확인 뒤 적용한다(deploy/k8s/cluster/nodepool-foglio-workload.yaml).
   compute_config {
     enabled       = true
-    node_pools    = ["general-purpose", "system"]
+    node_pools    = ["system"]
     node_role_arn = aws_iam_role.eks_node.arn
   }
 
