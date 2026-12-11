@@ -1,5 +1,5 @@
-# B(FGL-15) foglio-ai Application. 이미지 digest와 Secret이 준비되기 전에는 등록하거나 Sync하지 않는다.
-# 자동 Sync 없음: 수동 Sync로 배포 증적을 남긴다. A는 이 Application에 Sync 권한이 없다.
+# B(FGL-15) foglio-ai Application. foglio-platform Sync 뒤, 이미지 digest와 Secret이 준비된 다음에만 등록하고 Sync한다.
+# 자동 Sync 없음: 수동 Sync로 배포 증적을 남긴다. A는 이 Application에 권한이 없다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -7,8 +7,8 @@ metadata:
   namespace: argocd
 spec:
   project: foglio
-  sources:
-  - repoURL: https://github.com/Foglio-Archive/foglio.git
+  source:
+    repoURL: https://github.com/Foglio-Archive/foglio.git
     targetRevision: main
     path: deploy/k8s/base/ai
   destination:
@@ -16,4 +16,4 @@ spec:
     namespace: foglio
   syncPolicy:
     syncOptions:
-    - CreateNamespace=true
+      - CreateNamespace=true

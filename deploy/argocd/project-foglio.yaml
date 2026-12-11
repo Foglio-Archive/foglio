@@ -1,7 +1,10 @@
 # B(FGL-13-B-06) Foglio AppProject. 미적용: Argo CD 설치 뒤 B가 적용한다.
 # Application 이름 계약: foglio-frontend, foglio-game, foglio-monitoring(A 선언), foglio-web, foglio-ai(B 선언).
-# 클러스터 범위 자원은 모니터링 차트, Ingress, StorageClass(foglio-web Application, B만 Sync)에 필요한 종류만 허용한다.
-# 최초 Sync는 B가 diff를 검토한 뒤 수행한다. NodePool, A RBAC(deploy/k8s/cluster)은 Argo CD 밖에서 B가 직접 적용한다.
+# 클러스터 범위 자원은 모니터링 차트(CRD, ClusterRole, webhook)와 Ingress에 필요한 종류만 허용한다.
+# StorageClass와 공통 ConfigMap은 B 전용 프로젝트 foglio-platform이 관리한다(project-foglio-platform.yaml).
+# NodePool, A RBAC(deploy/k8s/cluster)은 Argo CD 밖에서 B가 직접 적용한다.
+# 모니터링 최초 Sync와 차트 버전 변경 Sync는 B가 diff를 검토한 뒤 수행한다(README 5장).
+# IngressClassParams는 A와 CIDR 협의(README 7장)가 끝나면 이 목록에서 빼고 B가 Argo CD 밖에서 관리한다.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -34,5 +37,3 @@ spec:
       kind: IngressClass
     - group: eks.amazonaws.com
       kind: IngressClassParams
-    - group: storage.k8s.io
-      kind: StorageClass

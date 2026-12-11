@@ -7,6 +7,13 @@ kind: Kustomization
 namespace: argocd
 resources:
 - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/install.yaml
+# install.yaml 원본 ConfigMap에는 namespace가 없어 patch의 namespace(argocd)로는 대상을 못 찾는다. 이름으로 지정한다.
 patches:
 - path: argocd-cm.yaml
+  target:
+    kind: ConfigMap
+    name: argocd-cm
 - path: argocd-rbac-cm.yaml
+  target:
+    kind: ConfigMap
+    name: argocd-rbac-cm
