@@ -5,7 +5,7 @@
 **전제**
 - EKS 생성
 - NodePool `foglio-workload` Ready
-- general-purpose 비활성화(FGL-13-B-06)
+- general-purpose는 비활성화하지 않는다(사용자 결정, 2026-12-11). 대신 `foglio-workload`에 `weight: 50`을 줘 먼저 선택되게 한다.
 
 | 파일 | 소유 | 내용 |
 |---|---|---|
@@ -86,7 +86,8 @@ kubectl -n argocd port-forward svc/argocd-server 8080:443
    - `foglio-frontend`는 IngressClassParams에 `REPLACE_B_CIDR`가 남아 있으면 Sync하지 않는다(7장).
 7. `foglio-monitoring`
    - 최초 Sync와 차트 버전(`targetRevision`)이 바뀐 뒤의 첫 Sync는 B가 한다. CRD, ClusterRole, webhook diff를 검토한 뒤 Sync한다.
-   - 같은 버전의 재Sync는 A도 할 수 있다. A는 override 권한이 없어 다른 버전이나 revision으로 Sync할 수 없다.
+   - 처음에는 A에게 `foglio-monitoring` Sync 권한이 없다(`argocd-rbac-cm`에서 주석 처리). B 최초 Sync가 끝나면 그 줄을 되살리는 PR을 올리고, A 리뷰 뒤 `argocd-rbac-cm`을 다시 적용한다.
+   - 그 뒤 같은 버전의 재Sync는 A도 할 수 있다. A는 override 권한이 없어 다른 버전이나 revision으로 Sync할 수 없다.
 
 공통 자원 소유 규칙:
 - `deploy/k8s/base/common`, `deploy/k8s/storage`는 `foglio-platform`만 source로 쓴다.
@@ -100,6 +101,7 @@ kubectl -n argocd port-forward svc/argocd-server 8080:443
 |---|---|
 | 허용 | `argocd app get foglio-frontend` |
 | 허용 | `argocd app sync foglio-game` |
+| 거부(B 최초 Sync 전) | `argocd app sync foglio-monitoring` |
 | 허용 | `argocd app logs foglio-monitoring` |
 | 거부 | `argocd app get foglio-web` |
 | 거부 | `argocd app sync foglio-frontend --revision <다른 SHA>` (override 필요) |

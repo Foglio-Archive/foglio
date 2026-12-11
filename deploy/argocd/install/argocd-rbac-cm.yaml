@@ -23,7 +23,8 @@ data:
     p, role:a-operator, applications, get, foglio/foglio-monitoring, allow
     p, role:a-operator, applications, sync, foglio/foglio-frontend, allow
     p, role:a-operator, applications, sync, foglio/foglio-game, allow
-    p, role:a-operator, applications, sync, foglio/foglio-monitoring, allow
+    # foglio-monitoring Sync는 B 최초 Sync(CRD, ClusterRole, webhook 검토) 뒤 별도 PR로 이 줄을 추가해 연다.
+    # p, role:a-operator, applications, sync, foglio/foglio-monitoring, allow
     p, role:a-operator, logs, get, foglio/foglio-frontend, allow
     p, role:a-operator, logs, get, foglio/foglio-game, allow
     p, role:a-operator, logs, get, foglio/foglio-monitoring, allow

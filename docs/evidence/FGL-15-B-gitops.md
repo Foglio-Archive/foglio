@@ -376,3 +376,94 @@ README 4장에 정리했다.
 | 시연 접속 | PUBLIC_BASE_URL 모드 미결정, ALB HTTP의 Secure 쿠키 문제 |
 | 저장소 연결 | 읽기 전용 토큰 미발급 |
 
+## 11. 실제 클러스터 반영 (2026-12-11)
+
+### 11.1 상태 정정
+
+이전 장보다 이 장이 우선한다.
+
+| 항목 | 이전 기록 | 현재(실측) |
+|---|---|---|
+| EKS | 미생성 | `foglio-eks` **ACTIVE**(1.37), FGL-13 Apply 43/0/0, 운영 시작 2026-12-11 10:43:29 KST |
+| PR #41 | 미병합 | **병합 완료** `3d2b8b7`. 이 브랜치에 최신 main `86dbf8f` 병합(`1ea3531`), 충돌 없음 |
+| ECR | 미생성 | 저장소 4개 생성 |
+| 시연 모드 | 미확정 | **localhost:3000 확정**(UPD-022 9장). Frontend 터널은 B 담당 |
+| general-purpose | 비활성화 예정 | **비활성화하지 않음**(사용자 결정). 관련 Terraform 변경(`infra/FGL-13-apply-b`의 `fc367be`)은 push하지 않았고 Apply하지 않았다 |
+
+### 11.2 general-purpose 유지에 따른 조치
+
+- NodePool `general-purpose`, `foglio-workload` 모두 `weight`가 없었다. 이 상태에서는 Karpenter가 어느 풀을 고를지 보장되지 않는다.
+- `deploy/k8s/cluster/nodepool-foglio-workload.yaml`에 `weight: 50`을 추가했다. 같은 조건이면 이 풀이 먼저 선택된다.
+  - `kubectl apply --dry-run=server` 결과 `configured (server dry run)`
+  - `kubectl diff` 결과 `+ weight: 50`
+  - **아직 적용하지 않았다.** 이 PR 병합 뒤, Argo CD 설치 전에 적용한다.
+- 한계: `foglio-workload`의 4 vCPU / 16Gi 상한을 넘는 요청은 general-purpose로 넘칠 수 있다. 상한은 더 이상 강제 비용 상한이 아니다.
+
+### 11.3 Namespace와 A RBAC (적용함)
+
+| 단계 | 결과 |
+|---|---|
+| namespace `foglio`, `monitoring`, `argocd` | `--dry-run=server` 통과 뒤 `kubectl create namespace`로 생성 |
+| `foglio` 라벨 | A `namespace.yaml`(PR #34)과 같은 라벨(`app.kubernetes.io/name`, `part-of`=foglio)을 붙였다. 이 namespace를 관리하는 Application은 없다(A 파일은 `base/kustomization.yaml`에만 있고, Application source가 아니다). Application의 `CreateNamespace=true`는 이미 있으면 아무것도 하지 않는다 |
+| `deploy/k8s/cluster/a-operator-rbac.yaml`(main) | `--dry-run=server` 6개 통과 뒤 적용. ClusterRole/Binding `foglio-a-node-view`, Role/RoleBinding `foglio-a-portforward`(monitoring, argocd) |
+
+**A 권한 사전 점검**
+- 방법: `kubectl auth can-i --as=arn:aws:iam::871528008257:user/foglio-hyeji --as-group=foglio-a-operators`
+- 이 방식은 RBAC 그룹 권한만 판정한다. EKS Access Policy(`AmazonEKSViewPolicy`)는 반영되지 않는다. 그래서 `get pods`는 여기서 no로 나오고, 실제 허용 여부는 A 신원으로만 확인할 수 있다.
+
+| 기대 | 결과 |
+|---|---|
+| 허용 | `get nodes` yes / `create pods --subresource=portforward -n monitoring` yes / 같은 권한 `-n argocd` yes |
+| 거부 | Secret get(foglio, monitoring, argocd), `list secrets -A`, exec(foglio, monitoring), `delete pvc`, `delete pods`, `patch/create deployments`, `delete namespaces`, `update configmaps`, port-forward `-n foglio`: 모두 no |
+
+**A가 자기 프로필로 직접 확인할 항목(미수행)**
+- 허용: `kubectl auth whoami`, `get pods -A`, `get nodes`, `logs`, port-forward(monitoring, argocd)
+- 거부: `get secret`, `exec`, `delete pvc`, `apply`
+
+### 11.4 IngressClassParams (실제 EKS)
+
+- `kubectl explain ingressclassparams.spec --api-version=eks.amazonaws.com/v1`의 필드에 **`targetType <string>`(enum instance, ip)이 있다.**
+  - 실제 EKS Auto Mode CRD는 이 필드를 지원한다. 10.4 발견 2는 공개 스키마가 오래된 탓이므로, A 파일에서 필드를 빼지 않는다.
+  - 그 밖의 필드: certificateARNs, group, inboundCIDRs, ipAddressType, ipamConfiguration, listeners, loadBalancerAttributes, loadBalancerName, minimumLoadBalancerCapacity, namespaceSelector, prefixListsIDs, scheme, sslPolicy, subnets, tags
+- `kubectl apply --dry-run=server`
+  - A 원본(`REPLACE_B_CIDR` 포함): **created (server dry run)**. API 서버는 CIDR 형식을 검증하지 않는다. 그래서 자리표시자로 Sync해도 Kubernetes 단계에서는 막히지 않고, ALB 생성 단계에서야 실패하거나 잘못 반영된다. "자리표시자가 남으면 Sync 금지" 규칙을 사람이 지켜야 한다.
+  - 저장소 밖 로컬 파일(`$HOME/.foglio-secrets/ingressclassparams.yaml`, A/B `/32` 2개): created (server dry run)
+- 실제 적용과 Argo CD 외부 관리 전환은 A 합의 뒤에 한다(README 7장). 적용하지 않았다.
+
+### 11.5 서버 측 dry-run 요약
+
+| 대상 | 결과 |
+|---|---|
+| B `common`, `storage`, `web`, `ai`, A `frontend`, `game`, `ingress`, monitoring 대시보드 | 모두 created (server dry run) |
+| Argo CD 설치(`kubectl apply -n argocd --server-side --force-conflicts --dry-run=server -k deploy/argocd/install`) | exit 0, 60개 `serverside-applied (server dry run)` |
+| NodePool weight | configured (server dry run) |
+| AppProject, Application | 미수행. Argo CD CRD가 설치 전이라 서버가 종류를 모른다 |
+
+### 11.6 RBAC 조정: 모니터링 최초 Sync
+
+- `argocd-rbac-cm`에서 `role:a-operator`의 `applications, sync, foglio/foglio-monitoring`을 주석으로 막았다. B 최초 Sync 전에 A가 CRD, ClusterRole, webhook을 먼저 적용할 수 없게 하기 위해서다. 조회와 로그 권한은 유지한다.
+- B 최초 Sync 뒤 그 줄을 되살리는 PR을 올린다(README 5장 7번).
+- `argocd admin settings rbac can`(v3.6.6) 결과:
+  - `hyeji`의 sync `foglio/foglio-monitoring`: **No**
+  - get, logs get `foglio-monitoring`: Yes
+  - sync frontend, game: Yes
+  - override frontend: No
+  - get `foglio-platform`: No
+
+### 11.7 아직 하지 않은 것과 이유
+
+| 항목 | 이유 |
+|---|---|
+| Argo CD 실제 설치, 저장소 연결, AppProject, hyeji 계정 | 지시서 7장 "검토 및 병합된 설치 설정 사용". 이 PR이 A 리뷰와 병합 전이다 |
+| `foglio-platform` Sync | Argo CD 설치 뒤 |
+| Monitoring 설치 | PR #37 미병합, A 리뷰 없음. `grafana-admin` Secret 미생성 |
+| NodePool weight 적용 | 이 PR 병합 뒤, Argo CD 설치 전 |
+| 앱 Application Sync | 금지. 차단 사항(SES, Secret, 이미지 digest, CIDR) 미해소 |
+
+### 11.8 비용 (2026-12-11 실측 기준)
+
+- 노드: 0대. 아직 Pod가 없다.
+- 시간당 고정비는 FGL-13-B-07 7장 추정 약 0.164 USD다(EKS 0.10 + NAT 0.059 + NAT IPv4 0.005).
+- 이번 작업(namespace, RBAC, dry-run)으로 늘어난 AWS 비용은 없다.
+- Argo CD와 모니터링을 설치하면 Auto Mode 노드가 1대 이상 생긴다. 노드 요금과 Auto Mode 관리비가 이때부터 붙는다.
+

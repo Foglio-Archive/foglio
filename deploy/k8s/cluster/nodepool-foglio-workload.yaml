@@ -7,6 +7,8 @@ kind: NodePool
 metadata:
   name: foglio-workload
 spec:
+  # general-purpose를 끄지 않기로 했으므로(2026-12-11) 가중치로 이 풀을 먼저 고른다. 상한을 넘으면 general-purpose로 넘칠 수 있다.
+  weight: 50
   template:
     spec:
       nodeClassRef:
