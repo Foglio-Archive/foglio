@@ -1,7 +1,7 @@
 # B(FGL-13-B-06) A(foglio-hyeji) Kubernetes 최소 권한. 미적용: EKS 생성 뒤 B가 적용하고 A 신원으로 검증한다.
 # A Access Entry: AmazonEKSViewPolicy(cluster, Secret 제외 조회, Pod 로그·Event 포함) + Group foglio-a-operators.
-# 여기서는 ViewPolicy에 없는 것만 더한다: Node 조회, monitoring/argocd port-forward.
-# foglio namespace port-forward, Secret, exec, attach, 쓰기 verb, impersonate는 주지 않는다.
+# 여기서는 ViewPolicy에 없는 것만 더한다: Node 조회, monitoring/argocd/foglio port-forward.
+# foglio port-forward는 Frontend 확인용으로 상준 승인 후 추가(FGL-16-B). Secret, exec, attach, 쓰기 verb, impersonate는 주지 않는다.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -63,6 +63,30 @@ kind: RoleBinding
 metadata:
   name: foglio-a-portforward
   namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: foglio-a-portforward
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: foglio-a-operators
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: foglio-a-portforward
+  namespace: foglio
+rules:
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: foglio-a-portforward
+  namespace: foglio
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
