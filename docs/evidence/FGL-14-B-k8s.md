@@ -219,3 +219,34 @@ origin/main `833d53d`에서 확인한 사용처:
 - 1.37.0 스키마는 기본 위치에서 받았고, CRD 스키마는 datreeio CRDs-catalog에서 받았다.
 - 통합 결과(A 포함)는 FGL-15 증적 3장에 있다.
 
+## 10. 실제 클러스터 반영 (2026-12-11)
+
+### 10.1 상태 정정
+
+이전 장의 "클러스터 없음", "PR #41 미병합" 등의 표현은 아래 최신 상태로 대체한다.
+
+| 항목 | 이전 기록 | 현재(실측) |
+|---|---|---|
+| EKS | 미생성 | `foglio-eks` **ACTIVE**, 1.37. FGL-13 Apply 43 add / 0 change / 0 destroy. 운영 시작 2026-12-11 10:43:29 KST |
+| PR #41 | 미병합 | **병합 완료**. 병합 커밋 `3d2b8b7` |
+| ECR | 미생성 | `foglio-frontend`, `foglio-web`, `foglio-ai`, `foglio-game` **4개 생성**. 계정에는 FGL 외 `hello-web`도 있다(이 작업과 무관, 미변경) |
+| 시연 모드 | 미확정 | **`localhost:3000` 확정**(UPD-022 9장). `PUBLIC_BASE_URL=http://localhost:3000` 유지. Frontend 터널은 B 담당 |
+| NodePool | 초안 | `foglio-workload` Ready. `general-purpose`, `system` 유지 |
+| general-purpose 비활성화 | 계획 | **하지 않음**(사용자 결정, 2026-12-11) |
+
+Notion UPD-022 8-2, 9, 10-5~10-8 합의는 그대로 유지한다.
+
+### 10.2 서버 측 dry-run
+
+`kubectl apply --dry-run=server -k`를 `foglio-eks`에서 실행했다. 대상은 FGL-15 브랜치(이 PR 포함)에 A #34(`f4bdde8`), #37(`a413040`)을 임시 병합한 트리다.
+
+| 경로 | 결과 |
+|---|---|
+| `base/common` | ConfigMap 1개 created (server dry run) |
+| `storage` | StorageClass 1개 created (server dry run) |
+| `base/web` | ServiceAccount, ConfigMap, Service, PVC, Deployment created (server dry run) |
+| `base/ai` | ServiceAccount, ConfigMap, Service, Deployment created (server dry run) |
+| A `base/frontend`, `base/game`, `base/ingress` | 모두 created (server dry run) |
+
+1차 증적 3장의 "스키마 검증 미수행"은 이 결과로 해소됐다. 실제 적용은 하지 않았다. Web, AI, Frontend, Game은 이미지와 Secret이 준비될 때까지 Sync하지 않는다.
+
