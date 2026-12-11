@@ -62,10 +62,11 @@ def roles_of(films: list[dict]) -> list[str]:
     return [r for r in TAB_ROLES if r in have] or (["other"] if have else [])
 
 
-def filmography(person_id: int) -> list[dict]:
-    """One entry per movie: {movie, roles, characters, jobs}; adult titles removed (cached)."""
+def filmography(person_id: int, ttl: int = TTL_DETAIL) -> list[dict]:
+    """One entry per movie: {movie, roles, characters, jobs}; adult titles removed (cached).
+    ttl=0 reads TMDB fresh and leaves the shared cache alone (release notification batch)."""
     data = tmdb.get(
-        f"/person/{person_id}/movie_credits", {"language": LANGUAGE}, TTL_DETAIL, check=credits_body
+        f"/person/{person_id}/movie_credits", {"language": LANGUAGE}, ttl, check=credits_body
     )
     by_movie: dict[int, dict] = {}
 
