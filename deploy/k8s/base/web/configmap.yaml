@@ -9,6 +9,7 @@ metadata:
     app.kubernetes.io/part-of: foglio
 data:
   DATABASE_URL: sqlite:////data/foglio.db
+  # production에서 ses가 아니거나 SES_FROM_EMAIL(Secret)이 비면 Web이 기동하지 않는다(deploy/k8s/README.md 1장).
   MAIL_PROVIDER: ses
   SES_REGION: ap-northeast-2
   # ALB/프록시 신뢰 경계 검증 전에는 끈다(05 설계 FGL-04 보완).
