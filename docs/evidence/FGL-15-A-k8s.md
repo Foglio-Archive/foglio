@@ -190,7 +190,7 @@ exit code: 0
 
 ## 8. 배포 전 확인할 사항
 
-- 실제 ECR 저장소와 linux/amd64 이미지 digest를 확정해야 한다. 두 이미지의 `REPLACE_ECR`, `sha256:REPLACE`를 교체해야 한다.
+- 실제 ECR 저장소와 linux/amd64 이미지 digest를 확정해야 한다. 2026-12-11에 두 Deployment의 자리표시자를 실제 digest로 교체했다(10장). 7장의 이미지 단언은 교체 전 결과다.
   - 기반 인프라의 ECR 저장소는 태그 변경이 불가능한(`IMMUTABLE`) 설정이다. 같은 태그로 다른 이미지를 다시 올리면 push가 실패하므로 `eks-v2`, `eks-v3`처럼 빌드마다 고유 태그를 쓴다.
   - Deployment에는 태그가 아니라 ECR이 돌려준 digest를 적는다. `aws ecr describe-images --repository-name foglio-frontend --image-ids imageTag=eks-v3 --query 'imageDetails[0].imageDigest'`로 확인한 값을 사용한다.
 - 2026-12-11 기준 배포 계약은 PR #41의 AppProject `foglio`와 RBAC를 따른다. A의 EKS 접근 정책은 `AmazonEKSViewPolicy`이며 A에게 리소스 apply나 Secret 조회 및 변경 권한은 없다. 모든 배포는 AppProject `foglio` 소속 Application을 통해 진행한다.
@@ -270,3 +270,26 @@ kubectl kustomize deploy/k8s/base/ingress
 | `kubectl kustomize deploy/k8s/base/ingress` | `IngressClassParams/foglio-alb`, `Ingress/foglio`, `IngressClass/foglio-alb` | 0 |
 
 이번 검증은 로컬 YAML 파싱과 렌더만 수행했다. 클러스터 연결, 리소스 적용, Argo CD Sync, CRD 스키마 검증과 실제 RBAC 검증은 수행하지 않았다. 이미지와 CIDR 자리표시자 교체, ConfigMap과 Secret 준비, B의 최초 diff 검토 및 Sync는 배포 전 남은 작업이다. CIDR을 로컬 사본에서만 바꾸는 기존 절차와 `main` 기반 배포를 연결할 방법은 B와 확정해야 한다. Application 선언만으로 배포 완료를 뜻하지 않는다.
+
+## 10. ECR push와 이미지 digest (2026-12-11)
+
+B의 Terraform Apply로 ECR 저장소가 생긴 뒤 A 이미지 3개를 push했다. 저장소는 `IMMUTABLE`이고 push할 때 기본 스캔이 돈다. 이미지는 모두 `linux/amd64`이며 태그는 인덱스 digest를 가리킨다.
+
+| 저장소:태그 | 기준 커밋 | 인덱스 digest | 기본 스캔 |
+| --- | --- | --- | --- |
+| `foglio-frontend:eks-v2` | `9dd0124` | `sha256:cae17f7838fd9fcc0aa39bca9a8679dade640dd2085c1e5549ece4a0f8c9308d` | 완료, 발견 0건 |
+| `foglio-frontend:eks-v3` | `833d53d`(취향 분석 화면 포함) | `sha256:4588a11845528df7a0ae2ed803d81c855e06fae8cef33d9d5d5fc5f02b45c1ff` | 완료, 발견 0건 |
+| `foglio-game:eks-v2` | `207c196` | `sha256:45c58a4b0ebd1217bc90ca1ec27a08425e8403771bf59ab6702bb8c208d1dd54` | 완료, HIGH 16, MEDIUM 11, LOW 3 |
+
+- `833d53d`와 `207c196` 사이에 `frontend`, `services/game` 변경은 없다(`git diff --stat` 결과 없음).
+- Deployment 최초 값은 두 서비스 모두 `eks-v2`다. Argo CD 수동 Sync 미션에서는 Frontend digest를 `eks-v3`로 바꾸는 PR을 병합하고 나서 Sync한다. 이전 버전 재실행은 다시 `eks-v2` digest로 돌려 확인한다.
+- Game HIGH 16건은 모두 베이스 이미지 `python:3.12-slim`(Debian 13)의 OS 패키지다(openssl 9, util-linux 4, glibc 2, perl 1). 애플리케이션 의존성에서 나온 항목은 없고 CRITICAL은 없다. 시연 기간에는 이대로 쓴다. Debian 수정판이 나오면 베이스 이미지 digest를 올려 다시 빌드한다.
+- Deployment 이미지 주소는 B의 Web, AI Deployment(PR #44)와 같은 형식으로 계정 레지스트리를 그대로 적었다. Argo CD가 `main`을 읽어 배포하므로 자리표시자를 남길 수 없다.
+
+확인 명령:
+
+```bash
+aws ecr describe-images --repository-name foglio-frontend --query 'imageDetails[].[imageTags[0],imageDigest]' --output text
+aws ecr describe-image-scan-findings --repository-name foglio-game --image-id imageDigest=<플랫폼 매니페스트 digest> --query 'imageScanFindings.findingSeverityCounts'
+```
+
