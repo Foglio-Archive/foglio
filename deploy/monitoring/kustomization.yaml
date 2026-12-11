@@ -1,0 +1,14 @@
+# 필수 지표 대시보드 JSON을 ConfigMap으로 만든다.
+# Grafana sidecar가 grafana_dashboard=1 라벨을 보고 자동으로 읽어 들인다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: foglio-monitoring
+configMapGenerator:
+  - name: foglio-required-dashboard
+    files:
+      - dashboards/foglio-required.json

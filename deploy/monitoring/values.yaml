@@ -1,0 +1,162 @@
+# kube-prometheus-stack values (chart 94.6.0 기준)
+# 목적: 강사 MISSION 07 필수 지표 7개를 작은 비용으로 수집하고, Grafana는 port-forward로만 연다.
+# 설치: deploy/monitoring/install.sh (차트 버전 고정은 그 스크립트의 CHART_VERSION)
+
+# 클러스터 규모가 작아 경보 발송은 쓰지 않는다. 지표 확인은 Grafana 화면으로 한다.
+alertmanager:
+  enabled: false
+
+# EKS는 컨트롤 플레인(etcd, scheduler, controller-manager)을 노출하지 않는다.
+# Auto Mode는 kube-proxy, CoreDNS를 노드 안 시스템 구성요소로 운영해 파드로 보이지 않는다.
+# 켜 두면 수집 대상이 계속 down으로 남아 "미수집"과 "이상"을 구분하기 어려워지므로 끈다.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+# API 서버 지표는 시계열 수가 많아 메모리를 크게 쓴다. 필수 지표에 필요 없어 끈다.
+kubeApiServer:
+  enabled: false
+
+defaultRules:
+  create: true
+  rules:
+    # 위에서 끈 구성요소와 Windows 노드용 규칙은 만들지 않는다.
+    alertmanager: false
+    etcd: false
+    kubeApiserverAvailability: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    windows: false
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  prometheusConfigReloader:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
+
+prometheus:
+  # 외부 공개 금지: Service는 ClusterIP, Ingress 없음
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: false
+  prometheusSpec:
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+    # 시연과 전후 비교에 필요한 기간만 보관한다.
+    retention: 2d
+    retentionSize: 4GB
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1536Mi
+    # Auto Mode는 Karpenter 기반으로 노드를 통합(consolidation)할 수 있다.
+    # 노드가 교체되면 emptyDir 데이터가 사라지므로, 관측 기간 동안 파드를 옮기지 않도록 표시한다.
+    podMetadata:
+      annotations:
+        karpenter.sh/do-not-disrupt: "true"
+    # 기본은 emptyDir(노드 임시 디스크). 파드가 재시작되면 수집 이력이 사라진다.
+    # 이력을 남겨야 하면 README의 "gp3 PVC로 바꾸기"를 따라 volumeClaimTemplate으로 바꾼다.
+    storageSpec:
+      emptyDir:
+        sizeLimit: 5Gi
+
+grafana:
+  # 관리자 계정은 저장소에 두지 않고 install.sh가 만든 Secret에서 읽는다.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: false
+  # 기본 Kubernetes 대시보드도 함께 둔다. 필수 지표 대시보드는 dashboards/ 아래 JSON을 sidecar가 읽는다.
+  defaultDashboardsEnabled: true
+  defaultDashboardsTimezone: browser
+  sidecar:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: monitoring
+  # 대시보드는 Git의 JSON이 기준이므로 Grafana 화면에서 저장한 변경은 영속하지 않는다.
+  persistence:
+    enabled: false
+  podAnnotations:
+    karpenter.sh/do-not-disrupt: "true"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # helm test용 파드는 쓰지 않는다.
+  testFramework:
+    enabled: false
+  grafana.ini:
+    analytics:
+      check_for_updates: false
+      reporting_enabled: false
+    auth.anonymous:
+      enabled: false
+    users:
+      allow_sign_up: false
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 192Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 96Mi
+  prometheus:
+    monitor:
+      # node-exporter 지표에 노드 이름(node 라벨)을 붙여 대시보드에서 노드별로 묶는다.
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
