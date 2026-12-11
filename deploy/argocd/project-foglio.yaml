@@ -1,0 +1,35 @@
+# B(FGL-13-B-06) Foglio AppProject. 미적용: Argo CD 설치 뒤 B가 적용한다.
+# Application 이름 계약: foglio-frontend, foglio-game, foglio-monitoring(A 선언), foglio-web, foglio-ai(B 선언).
+# 클러스터 범위 자원은 모니터링 차트와 Ingress에 필요한 종류만 허용한다. 최초 Sync는 B가 검토 후 수행한다.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: foglio
+  namespace: argocd
+spec:
+  description: Foglio demo applications
+  sourceRepos:
+    - https://github.com/Foglio-Archive/foglio.git
+    - https://prometheus-community.github.io/helm-charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: foglio
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+    - group: networking.k8s.io
+      kind: IngressClass
+    - group: eks.amazonaws.com
+      kind: IngressClassParams
