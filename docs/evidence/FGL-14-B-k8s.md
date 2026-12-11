@@ -61,7 +61,7 @@ A 파일(PR #34의 `namespace.yaml`, `base/kustomization.yaml`, frontend, game, 
 ### 2.4 AI (FGL-14-B-04)
 
 - 포트 8000. Probe는 Web과 같은 경로다(AI `health.py`는 설정만 확인하고 Bedrock을 호출하지 않는다).
-- 자원: 요청 200m / 256Mi, 제한 1000m / 768Mi. `RollingUpdate`, replica 1, 종료 유예 60초(SSE).
+- 자원: 요청 200m / 256Mi, 제한 1000m / 768Mi. `RollingUpdate`, replica 1, 종료 유예 120초(Kino SSE `kino_deadline_seconds` 90초 + Web 세션 확인 최대 5초 + 여유).
 - 현재 main의 AI Provider는 Bedrock뿐이다(`bedrock_region`, `bedrock_model_id`, OpenAI 설정 없음).
   - ConfigMap: `BEDROCK_MODEL_ID=global.amazon.nova-2-lite-v1:0`, `BEDROCK_REGION=ap-northeast-2`. PR #41 IAM 정책과 같은 모델이다(MISSION 05 경로 유지).
   - 미병합 OpenAI 전환 브랜치는 반영하지 않았다.
