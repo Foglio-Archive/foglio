@@ -24,8 +24,8 @@ export function ArtistPortrait({ name, url, sizes }: { name: string; url: string
   </div>;
 }
 
-// 변경 실패 시 기존 상태를 유지하고 중복 클릭을 막는다.
-export function FavoriteArtistButton({ id, name, favorite }: { id: number; name: string; favorite: boolean }) {
+// 변경 실패 시 기존 상태를 유지하고 중복 클릭을 막는다. labeled는 필모그래피 머리의 글자 있는 테두리 버튼.
+export function FavoriteArtistButton({ id, name, favorite, labeled = false }: { id: number; name: string; favorite: boolean; labeled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const show = useToast();
   async function toggle() {
@@ -39,8 +39,9 @@ export function FavoriteArtistButton({ id, name, favorite }: { id: number; name:
       setBusy(false);
     }
   }
-  return <button type="button" className={styles.favorite} aria-label={`${name} 좋아하는 아티스트 ${favorite ? "해제" : "등록"}`} aria-pressed={favorite} disabled={busy} onClick={toggle}>
+  return <button type="button" className={labeled ? styles.favoriteLabeled : styles.favorite} aria-label={`${name} 좋아하는 아티스트 ${favorite ? "해제" : "등록"}`} aria-pressed={favorite} disabled={busy} onClick={toggle}>
     <svg viewBox="0 0 24 24" aria-hidden="true" fill={favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" /></svg>
+    {labeled && <span aria-hidden="true">좋아하는 아티스트</span>}
     <span className="sr-only">{busy ? "변경 중" : favorite ? "좋아요 해제" : "좋아요 등록"}</span>
   </button>;
 }
