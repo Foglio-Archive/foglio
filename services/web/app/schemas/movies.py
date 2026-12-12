@@ -19,6 +19,17 @@ class Page[T](BaseModel):
     truncated: bool
 
 
+class MatchedPerson(BaseModel):
+    id: int
+    name: str
+
+
+class SearchPage[T](Page[T]):
+    """GET /api/movies: the person a q was read as (FGL-16-B), else null."""
+
+    matched_person: MatchedPerson | None = None
+
+
 class MovieSummary(BaseModel):
     id: int
     title: str

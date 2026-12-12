@@ -76,3 +76,21 @@ AI는 모델 도구 `search_person_movies(name, role, sort, page)`로 위 `perso
 
 - 프롬프트: 제목·인물 이름의 맞춤법과 띄어쓰기를 바로잡아 도구를 부르고, 결과가 없으면 영문 원제로 한 번 더 찾는다.
 - `search_movies` 결과가 0편이면 도구 결과에 `hint`(맞춤법·띄어쓰기 수정 또는 영문 원제로 다시 찾으라는 안내)를 붙인다. 도구 호출 상한(요청당 5회)은 그대로다.
+
+## 7. 공개 `GET /api/movies` 검색 — 배우·감독 이름으로 찾기
+
+`q`가 있을 때만 바뀐다. 쿼리 파라미터는 그대로다.
+
+- TMDB `/search/person`(ko-KR, 성인 제외, 내부 `person` 동작과 같은 요청·캐시) 1위의 `name` 또는 `original_name`이 `q`와 **공백을 모두 빼고 대소문자를 무시해** 같을 때만 인물 검색으로 본다. 그래서 `톰크루즈`도 `톰 크루즈`와 맞고, `기생충`·`인터스텔라` 같은 제목 검색은 그대로다.
+- 맞으면 그 인물의 출연·연출 작품(공개 인물 화면과 같은 `movie_credits` 캐시, 그 밖의 스태프 참여·성인 작품 제외)을 먼저, 그 뒤에 기존 제목 검색 결과를 영화 ID 중복 없이 잇는다.
+- 장르·OTT(`scope`, `provider_codes`) 필터와 `sort`는 두 묶음에 각각 지금 규칙대로 적용하고(인물 작품도 OTT는 작품별 KR flatrate 재확인), 이어 붙인 목록을 `page`·`page_size`로 나눈다. OTT 필터가 있을 때 인물 작품은 인기순 상위 100편까지만 확인하며, 그보다 많거나 일부 확인이 실패하면 `truncated: true`, `total: null`이다.
+- 인물 검색·필모그래피·OTT 확인이 모두 실패하는 등 인물 쪽 TMDB 호출이 실패하면 조용히 제목 검색만 돌려준다(`matched_person: null`). 제목 검색 실패는 지금처럼 502/503이다.
+
+응답은 기존 `Page<MovieSummary>`에 최상위 필드 하나를 더한다.
+
+```json
+{"items": [], "page": 1, "page_size": 20, "total": 0, "total_pages": 0, "has_next": false,
+ "truncated": false, "matched_person": {"id": 500, "name": "톰 크루즈"}}
+```
+
+- `matched_person`: `{id, name} | null`. `name`은 TMDB ko-KR 표시 이름(`name`, 없으면 `original_name`). `q`가 없거나 인물로 판단하지 않았으면 `null`이다. `GET /api/me/watchlist` 등 다른 목록 응답은 바뀌지 않는다.

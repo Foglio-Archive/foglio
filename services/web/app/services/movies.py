@@ -398,6 +398,23 @@ def _flatrate_match(movie_id: int, provider_ids: set[int]) -> bool:
     return any(p["provider_id"] in provider_ids for p in flatrate)  # shape checked in kr_entry
 
 
+def _filtered(
+    candidates: list[dict], genre_ids: list[int], provider_ids: list[int] | None
+) -> tuple[list[dict], bool]:
+    """Genre (OR) and per-title KR flatrate filter: (kept, some checks failed)."""
+    if genre_ids:
+        candidates = [m for m in candidates if set(m["genre_ids"]) & set(genre_ids)]
+    if not provider_ids:
+        return candidates, False
+    wanted = set(provider_ids)
+    checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), candidates))
+    errors = [c for c in checks if isinstance(c, TmdbError)]
+    if errors and len(errors) == len(checks):
+        raise errors[0]  # nothing verified: an outage, not "no titles on your OTT"
+    # some unknown: return the verified ones, flagged as partial
+    return [m for m, ok in zip(candidates, checks, strict=True) if ok is True], bool(errors)
+
+
 def _candidates(
     path: str,
     params: dict,
@@ -428,17 +445,7 @@ def _candidates(
     else:
         truncated = True  # more upstream pages exist than we scanned
     candidates = [m for m in movies.values() if not m["adult"]]
-    if genre_ids:
-        candidates = [m for m in candidates if set(m["genre_ids"]) & set(genre_ids)]
-    failed = False
-    if provider_ids:
-        wanted = set(provider_ids)
-        checks = list(_pool.map(lambda m: _safe(_flatrate_match, m["id"], wanted), candidates))
-        errors = [c for c in checks if isinstance(c, TmdbError)]
-        if errors and len(errors) == len(checks):
-            raise errors[0]  # nothing verified: an outage, not "no titles on your OTT"
-        failed = bool(errors)  # some unknown: return the verified ones, flagged as partial
-        candidates = [m for m, ok in zip(candidates, checks, strict=True) if ok is True]
+    candidates, failed = _filtered(candidates, genre_ids, provider_ids)
     result = (sort_movies(candidates, sort), truncated or failed)
     if not failed:  # a partial result from an outage is not cached; next request retries
         cache.set(key, result, TTL_LIST)
@@ -525,6 +532,50 @@ def _safe(fn: Callable, *args: Any) -> Any:
         return exc
 
 
+PERSON_OTT_CHECKS = 100  # same bound as a 5-page title scan
+
+
+def _squash(value: str) -> str:
+    return "".join(value.split()).casefold()
+
+
+def person_match(q: str) -> dto.MatchedPerson | None:
+    """The top TMDB person for q when its name equals q ignoring spaces and case (FGL-16-B):
+    "톰크루즈" is Tom Cruise, a title like "기생충" stays a title search. Same request (and
+    cache) as the internal person action."""
+    params = {"query": q, "language": LANGUAGE, "include_adult": "false"}
+    found = [r for r in results(get_list("/search/person", params, 1)) if r.get("id")]
+    if not found:
+        return None
+    top = found[0]  # TMDB orders matches by popularity
+    names = [n for n in (text(top.get("name")), text(top.get("original_name"))) if n]
+    if not any(_squash(n) == _squash(q) for n in names):
+        return None
+    return dto.MatchedPerson(id=positive_int(top.get("id")), name=names[0])
+
+
+def _person_movies(
+    q: str, genre_ids: list[int], provider_ids: list[int] | None, sort: str
+) -> tuple[dto.MatchedPerson | None, list[dict], bool]:
+    """(person, their acted or directed movies filtered and sorted, partial). Any TMDB failure
+    on this side means "not a person search": the title search still answers."""
+    from app.services import people  # people imports this module
+
+    try:
+        person = person_match(q)
+        if person is None:
+            return None, [], False
+        films = [f["movie"] for f in people.filmography(person.id)
+                 if {"actor", "director"} & set(f["roles"])]  # fmt: skip
+        capped = bool(provider_ids) and len(films) > PERSON_OTT_CHECKS
+        if capped:  # each title costs a KR flatrate check
+            films = sort_movies(films, "popular")[:PERSON_OTT_CHECKS]
+        films, failed = _filtered(films, genre_ids, provider_ids)
+    except TmdbError:
+        return None, [], False
+    return person, sort_movies(films, sort), capped or failed
+
+
 def search(
     db: Session,
     user: User,
@@ -536,7 +587,7 @@ def search(
     sort: str,
     page: int,
     page_size: int,
-) -> dto.Page[dto.MovieSummary]:
+) -> dto.SearchPage[dto.MovieSummary]:
     q = (q or "").strip()
     genres = parse_csv_ints(genre_ids, "genre_ids", limit=19)
     if genres:
@@ -545,7 +596,7 @@ def search(
             raise invalid_query("genre_ids", "알 수 없는 장르입니다.")
     provider_ids = flatrate_ids(db, user, scope, parse_csv_codes(provider_codes, "provider_codes"))
     if provider_ids == []:
-        return dto.Page(**page_of([], page, page_size, truncated=False))
+        return dto.SearchPage(**page_of([], page, page_size, truncated=False))
 
     if q:
         path = "/search/movie"
@@ -571,10 +622,17 @@ def search(
 
     if q or provider_ids:  # needs server-side filtering: bounded scan, honest totals
         candidates, truncated = _candidates(path, params, genres, provider_ids, sort)
+        person = None
+        if q:  # the person's movies first, then the title matches not already listed
+            person, own, partial = _person_movies(q, genres, provider_ids, sort)
+            ids = {m["id"] for m in own}
+            candidates = own + [m for m in candidates if m["id"] not in ids]
+            truncated = truncated or partial
         fields = page_of(candidates, page, page_size, truncated)
-        return dto.Page(**{**fields, "items": summaries(db, user, fields["items"])})
+        items = summaries(db, user, fields["items"])
+        return dto.SearchPage(**{**fields, "items": items}, matched_person=person)
     movies, fields = upstream_page(path, params, page, page_size)
-    return dto.Page(items=summaries(db, user, movies), **fields)
+    return dto.SearchPage(items=summaries(db, user, movies), **fields)
 
 
 # --- detail ---------------------------------------------------------------------------------

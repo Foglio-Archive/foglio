@@ -128,7 +128,8 @@ def test_catalog_still_open_before_onboarding(mail, fake_tmdb):
 def test_default_list_uses_discover_popularity(client, fake_tmdb):
     fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(157336)]))
     res = client.get("/api/movies")
-    assert res.status_code == 200 and set(res.json()) == PAGE_KEYS
+    assert res.status_code == 200 and set(res.json()) == PAGE_KEYS | {"matched_person"}
+    assert res.json()["matched_person"] is None
     assert res.headers["Cache-Control"] == "no-store"
     item = res.json()["items"][0]
     assert set(item) == SUMMARY_KEYS
@@ -339,6 +340,89 @@ def test_title_search_with_genre_and_sort_post_processing(client, fake_tmdb):
     assert [m["id"] for m in rating["items"]] == [3, 5, 1, 4]  # < 20 votes last
 
 
+# --- search: actor / director name (FGL-16-B) -----------------------------------------------
+
+
+def tom_cruise(fake, name="톰 크루즈", original_name="Tom Cruise"):
+    fake.route("/search/person", tmdb_page([
+        {"id": 500, "name": name, "original_name": original_name},
+        {"id": 501, "name": "톰 크루즈 주니어"}]))  # fmt: skip
+    fake.route("/person/500/movie_credits", {
+        "cast": [tmdb_movie(1, popularity=5.0, genre_ids=[28], character="Ethan"),
+                 tmdb_movie(2, popularity=9.0, genre_ids=[18], character="Maverick"),
+                 tmdb_movie(3, adult=True, character="x")],
+        "crew": [tmdb_movie(4, popularity=7.0, genre_ids=[28], job="Director"),
+                 tmdb_movie(5, popularity=8.0, job="Producer")]})  # fmt: skip
+
+
+def ids_of(body) -> list[int]:
+    return [m["id"] for m in body["items"]]
+
+
+@pytest.mark.parametrize("q", ["톰 크루즈", "톰크루즈", " 톰  크루즈 ", "tomcruise", "TOM CRUISE"])
+def test_person_name_lists_their_movies_first(client, fake_tmdb, q):
+    tom_cruise(fake_tmdb)
+    titles = [tmdb_movie(2, popularity=9.0), tmdb_movie(90, popularity=50.0)]
+    fake_tmdb.route("/search/movie", tmdb_page(titles))
+    body = client.get("/api/movies", params={"q": q}).json()
+    # acted/directed by popularity (producer and adult left out), then new title hits only
+    assert ids_of(body) == [2, 4, 1, 90] and body["total"] == 4
+    assert body["matched_person"] == {"id": 500, "name": "톰 크루즈"}
+    assert fake_tmdb.params("/search/person")[0]["query"] == q.strip()
+
+
+def test_title_search_is_unchanged_when_the_top_person_differs(client, fake_tmdb):
+    fake_tmdb.route("/search/person", tmdb_page([{"id": 7, "name": "기생충 연구가"}]))
+    fake_tmdb.route("/search/movie", tmdb_page([tmdb_movie(496243)]))
+    body = client.get("/api/movies?q=기생충").json()
+    assert ids_of(body) == [496243] and body["matched_person"] is None
+    assert fake_tmdb.count("/person/7/movie_credits") == 0
+    fake_tmdb.route("/search/person", tmdb_page([]))
+    body = client.get("/api/movies?q=인터스텔라").json()
+    assert body["matched_person"] is None
+
+
+def test_person_search_applies_genre_sort_and_paging(client, fake_tmdb):
+    tom_cruise(fake_tmdb)
+    fake_tmdb.route("/search/movie", tmdb_page([tmdb_movie(90, genre_ids=[28]),
+                                                tmdb_movie(91, genre_ids=[18])]))  # fmt: skip
+    body = client.get("/api/movies?q=톰 크루즈&genre_ids=28").json()
+    assert ids_of(body) == [4, 1, 90]  # drama 2 and 91 filtered on both sides
+    first = client.get("/api/movies?q=톰 크루즈&page_size=2").json()
+    second = client.get("/api/movies?q=톰 크루즈&page_size=2&page=2").json()
+    assert ids_of(first) == [2, 4] and first["has_next"] is True
+    assert ids_of(second) == [1, 91] and second["has_next"] is True
+    assert second["matched_person"] == {"id": 500, "name": "톰 크루즈"}
+
+
+def test_person_search_checks_ott_per_title(client, fake_tmdb, verified_netflix):
+    tom_cruise(fake_tmdb)
+    fake_tmdb.route("/search/movie", tmdb_page([tmdb_movie(90)]))
+    for movie_id, offer in ((1, flatrate_on(8)), (2, flatrate_on(356)), (4, flatrate_on(8)),
+                            (90, flatrate_on(8))):  # fmt: skip
+        fake_tmdb.route(f"/movie/{movie_id}/watch/providers", offer)
+    body = client.get("/api/movies?q=톰크루즈&scope=my_ott&provider_codes=netflix").json()
+    assert ids_of(body) == [4, 1, 90] and body["truncated"] is False
+
+
+@pytest.mark.parametrize("broken", ["/search/person", "/person/500/movie_credits"])
+def test_person_lookup_failure_falls_back_to_title_search(client, fake_tmdb, broken):
+    tom_cruise(fake_tmdb)
+    fake_tmdb.route(broken, (500, {}))
+    fake_tmdb.route("/search/movie", tmdb_page([tmdb_movie(90)]))
+    res = client.get("/api/movies?q=톰 크루즈")
+    assert res.status_code == 200
+    assert ids_of(res.json()) == [90] and res.json()["matched_person"] is None
+
+
+def test_matched_person_uses_original_name_when_name_is_missing(client, fake_tmdb):
+    tom_cruise(fake_tmdb, name=None)
+    fake_tmdb.route("/search/movie", tmdb_page([]))
+    body = client.get("/api/movies?q=Tom Cruise").json()
+    assert body["matched_person"] == {"id": 500, "name": "Tom Cruise"}
+    assert ids_of(body) == [2, 4, 1]
+
+
 def test_title_search_with_my_ott_checks_each_candidate(client, fake_tmdb, verified_netflix):
     fake_tmdb.route(
         "/search/movie",
@@ -389,7 +473,7 @@ def test_my_ott_verified_but_none_available_is_normal_empty(client, fake_tmdb, v
     assert response.status_code == 200
     assert response.json() | {"items": None} == {
         "items": None, "page": 1, "page_size": 20, "total": 0, "total_pages": 0,
-        "has_next": False, "truncated": False,
+        "has_next": False, "truncated": False, "matched_person": None,
     }  # fmt: skip
 
 
