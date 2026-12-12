@@ -14,7 +14,7 @@
 .menu a[aria-current="page"] .menuIcon { background: var(--color-accent); }
 .archive { min-width: 0; padding: 16px 0 48px; }
 .archiveHeader h1 { width: fit-content; font-size: 30px; line-height: 1.2; font-weight: 700; }
-.archiveHeader p { width: fit-content; margin-top: 15px; color: var(--color-ink-muted); }
+.archiveHeader p { width: fit-content; margin-top: 8px; color: var(--color-ink-muted); font-size: 16px; line-height: 26px; }
 .collectionLink { display: flex; align-items: center; justify-content: center; gap: 4px; width: 232px; height: 55px; margin-top: 20px; border: 1px solid var(--color-line); border-radius: 9px; background: var(--color-ticket-surface); font-size: 22px; font-weight: 700; }
 .collectionLink strong { color: var(--color-accent); font-size: 44px; line-height: 1; }
 .collectionLink:hover { border-color: var(--color-accent); }
@@ -43,15 +43,15 @@
 .ticketBrand, .ticketNumber, .ticketOriginal, .ticketFields { position: absolute; font-family: var(--font-ticket); line-height: 1; }
 .ticketBrand { left: 6.05%; top: 6%; font-size: 3.553cqw; line-height: 1; }
 .ticketNumber { left: 73.42%; top: 7.56%; font-size: 3.816cqw; white-space: nowrap; }
-.ticketTitle { position: absolute; left: 6.05%; top: 26%; width: 53.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.053cqw; line-height: 1.2; font-weight: 700; }
-.ticketOriginal { left: 6.05%; top: 38.89%; width: 53.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.816cqw; text-transform: uppercase; }
+.ticketTitle { position: absolute; left: 6.05%; top: 26%; width: 53.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(6.053cqw * var(--fit, 1)); line-height: 1.2; font-weight: 700; }
+.ticketOriginal { left: 6.05%; top: 38.89%; width: 53.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(3.816cqw * var(--fit, 1)); text-transform: uppercase; }
 /* 포스터 비율(2:3)에 가깝게 칸을 맞춰 위아래가 거의 잘리지 않게 하고, 오른쪽 절반이 비어 보이지 않게 조금 넓힌다. */
 .ticketPoster { position: absolute; right: 6.31%; top: 22.5%; height: 73%; aspect-ratio: 18 / 25; }
 .ticketPoster > div { height: 100%; border-radius: 2.895cqw; }
 .ticketFields { left: 6.05%; top: 54.45%; width: 53.9%; display: grid; grid-template-columns: 1fr 1fr; row-gap: 2.9cqw; column-gap: 2.5cqw; text-transform: uppercase; }
 .ticketFields dt { font-size: 3.158cqw; }
 .ticketFields > div { min-width: 0; }
-.ticketFields dd { margin-top: .3cqw; font-size: 3.684cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticketFields dd { margin-top: .3cqw; font-size: calc(3.684cqw * var(--fit, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .divider { position: absolute; left: 6.05%; top: 20.89%; width: 86.97%; height: .445%; }
 /* 왼쪽 정보 영역(점선, 정보 칸, 바코드)은 포스터 왼쪽 끝(약 62.6%) 바로 앞까지 쓴다. */
 .shortDivider { top: 48.89%; width: 53.9%; }
@@ -111,8 +111,9 @@
   .menuIcon { width: 30.5859375px; height: 30.5859375px; }
   .archive { padding-top: 63.2578125px; }
   .archiveHeader { position: relative; max-width: 1089.46px; padding-left: 46.40625px; }
-  .archiveHeader h1 { font-size: 51.6796875px; line-height: 62px; }
-  .archiveHeader p { margin-top: 14.9921875px; font-size: 25.3125px; line-height: 30px; }
+  /* 취향 리포트·좋아하는 아티스트 머리(Taste.module.css .header)와 같은 크기 */
+  .archiveHeader h1 { font-size: 48.515625px; line-height: 58px; }
+  .archiveHeader p { margin-top: 7.390625px; font-size: 22.1484375px; }
   .collectionLink { position: absolute; right: 0; top: 63.28125px; margin: 0; }
   .archiveStage { max-width: 940px; margin-top: 31.73px; margin-left: min(6.48%, 84.375px); }
   .pager { margin-top: 29.13px; margin-left: 218.32px; }
@@ -138,8 +139,7 @@
 }
 @media (min-width: 1024px) and (max-width: 1599px) {
   .archiveHeader { padding-left: 0; }
-  .archiveHeader h1 { font-size: 36px; }
-  .archiveHeader p { max-width: 65%; font-size: 18px; }
+  .archiveHeader p { max-width: 65%; }
   .collectionLink { width: 200px; font-size: 18px; }
   .archiveStage { width: 90%; margin-left: 0; }
   .pager { margin-left: auto; margin-right: auto; }
