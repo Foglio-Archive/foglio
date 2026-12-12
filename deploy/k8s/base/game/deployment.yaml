@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/part-of: foglio
 spec:
   # 세션이 메모리에 있으므로 replica와 worker를 1로 유지하고 교체 시 세션 소실을 허용한다.
-  replicas: 2
+  replicas: 1
   strategy:
     type: Recreate
   selector:
