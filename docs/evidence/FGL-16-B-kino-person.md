@@ -100,3 +100,17 @@ services/web$ python -m pytest -q -p no:cacheprovider   → 896 passed (322.75s)
 ```
 
 통합(`docker compose`)과 실제 모델·TMDB 확인은 이 작업에서 하지 않았다(별도 진행).
+
+### 17·18번 재검증과 통합 (메인 세션)
+
+```text
+services/web$ ruff check . → All checks passed!; ruff format --check . → 91 files already formatted; python -m pytest -q -p no:cacheprovider → 896 passed
+services/ai$  ruff check . → All checks passed!; ruff format --check . → 46 files already formatted; python -m pytest -q -p no:cacheprovider → 344 passed
+foglio-verify$ git -c user.name=sangjun merge --no-edit fix/FGL-16-ui-polish-b fix/FGL-16-kino-person-b
+foglio-verify$ MSYS_NO_PATHCONV=1 MOCK_MAIL_DIR=/data/mock-mail docker compose -p foglio --env-file ../foglio/.env up --build -d
+frontend 3000, web 8000, ai 8001, game 8002 /api/health/live, /api/health/ready → 모두 200
+POST /api/ai/search/suggest (쿠키 없음, 같은 출처) → 401 AUTH_REQUIRED; 다른 출처 직접 호출(8001, Origin 없음) → CSRF_REJECTED
+GET /api/movies?q=톰크루즈 (쿠키 없음) → 401 AUTH_REQUIRED
+```
+
+로그인 쿠키가 필요해서 실제 TMDB 인물 일치("톰크루즈")와 실제 모델 추천어 응답은 확인하지 못했다. 비밀번호는 입력하지 않았다.
