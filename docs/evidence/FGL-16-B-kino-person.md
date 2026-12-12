@@ -114,3 +114,16 @@ GET /api/movies?q=톰크루즈 (쿠키 없음) → 401 AUTH_REQUIRED
 ```
 
 로그인 쿠키가 필요해서 실제 TMDB 인물 일치("톰크루즈")와 실제 모델 추천어 응답은 확인하지 못했다. 비밀번호는 입력하지 않았다.
+
+### FGL-16 B 남은 작업 (A~D)
+
+- A("톰크루즈" 띄어쓰기 보정, `person_match`): 작업 중 사용자 요청으로 취소했다. 구현과 테스트를 커밋 전에 모두 되돌렸으므로 이 브랜치의 코드와 계약 문서는 바뀌지 않았다.
+- B~D: 프론트엔드만 바꿨다. 프로필 이미지 선택, 홈 추천 줄 화살표, 푸터 간격이다(FE 증적 `FGL-16-B-ui-polish.md` 참고). 백엔드는 바꾸지 않았다.
+
+회귀 확인(코드 변경 없음):
+
+```text
+services/web$ ruff check . → All checks passed!; ruff format --check . → 91 files already formatted; python -m pytest -q -p no:cacheprovider → 896 passed
+services/ai$  ruff check . → All checks passed!; ruff format --check . → 46 files already formatted; python -m pytest -q -p no:cacheprovider → 344 passed
+foglio-verify$ 두 브랜치 merge 후 docker compose -p foglio ... up --build -d → frontend 3000, web 8000, ai 8001, game 8002 live·ready 8개 모두 200
+```
