@@ -1,0 +1,81 @@
+# M07 EKS Bedrock 호출 실패 진단 Job. 운영 AI가 쓰는 것과 같은 리전·모델로 한 번 호출해 본다.
+# 1) 자격 증명 확인(STS GetCallerIdentity) 2) Bedrock Converse(최대 8토큰) 결과와 오류 코드를 출력하고 끝난다.
+# 자격 증명 값은 출력하지 않는다. 정적 AWS 키를 넣지 않는다. 운영 Secret·ConfigMap·PVC를 쓰지 않는다.
+# 이미지는 운영 AI eks-v4(boto3 포함) 재사용, 새 이미지 push 없음.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: foglio-drill-m07-bedrock
+  labels:
+    app.kubernetes.io/name: foglio-drill-m07
+    app.kubernetes.io/part-of: foglio-drill
+    foglio.dev/drill-id: m07-bedrock
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: foglio-drill-m07
+        app.kubernetes.io/part-of: foglio-drill
+        foglio.dev/drill-id: m07-bedrock
+    spec:
+      restartPolicy: Never
+      serviceAccountName: foglio-drill-m07
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: bedrock-probe
+        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-ai@sha256:4e83a27f2ebc4f155485a426f10777ffb7153ef4001ed99f59d6ac7772907c80
+        env:
+        - name: AWS_REGION
+          value: ap-northeast-2
+        - name: BEDROCK_MODEL_ID
+          value: global.amazon.nova-2-lite-v1:0
+        command: ["python", "-c"]
+        args:
+        - |
+          import os, sys
+          import boto3
+          from botocore.exceptions import BotoCoreError, ClientError
+          region, model = os.environ["AWS_REGION"], os.environ["BEDROCK_MODEL_ID"]
+          print("pod_identity_env", "AWS_CONTAINER_CREDENTIALS_FULL_URI" in os.environ, flush=True)
+          def err(e):
+              code = e.response["Error"]["Code"] if isinstance(e, ClientError) else type(e).__name__
+              return f"{code}: {str(e)[:300]}"
+          try:
+              who = boto3.client("sts", region_name=region).get_caller_identity()
+              print("sts ok arn", who["Arn"], flush=True)
+          except (BotoCoreError, ClientError) as e:
+              print("sts fail", err(e), flush=True)
+          try:
+              r = boto3.client("bedrock-runtime", region_name=region).converse(
+                  modelId=model,
+                  messages=[{"role": "user", "content": [{"text": "Say OK"}]}],
+                  inferenceConfig={"maxTokens": 8},
+              )
+              print("bedrock ok stop", r["stopReason"], flush=True)
+          except (BotoCoreError, ClientError) as e:
+              print("bedrock fail", err(e), flush=True)
+              sys.exit(1)
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
