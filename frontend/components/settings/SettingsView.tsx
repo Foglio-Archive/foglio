@@ -12,7 +12,7 @@ import { getMe, logout } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { getSettings, saveSettings, type SettingsDraft } from "@/lib/api/settings";
 import { GENRES } from "@/lib/design/genres";
-import { PROVIDERS } from "@/lib/design/providers";
+import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { ProviderCode, User } from "@/lib/types/auth";
 import styles from "./Settings.module.css";
 
@@ -228,7 +228,7 @@ export function SettingsView() {
               className={styles.ottChip}
               onClick={() => update({ provider_codes: toggle<ProviderCode>(draft.provider_codes, provider.code) })}
             >
-              <Image src={`/ott/${provider.code}.png`} alt="" width={34} height={21} unoptimized className={styles.ottLogo} />
+              <Image src={ottLogoSrc(provider.code)} alt="" width={34} height={21} unoptimized className={styles.ottLogo} />
               {!wordmark && <span>{provider.name}</span>}
             </button>
           );

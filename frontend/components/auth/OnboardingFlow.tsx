@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { completeOnboarding, getMe } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { GENRES } from "@/lib/design/genres";
-import { PROVIDERS } from "@/lib/design/providers";
+import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { ProviderCode } from "@/lib/types/auth";
 import styles from "./AuthScreens.module.css";
 
@@ -32,7 +32,7 @@ function ChoiceCard({ label, selected, onToggle, providerCode, disabled }: {
       className={styles.choice}
     >
       {providerCode && (
-        <Image src={`/ott/${providerCode}.png`} alt="" width={54} height={34} unoptimized
+        <Image src={ottLogoSrc(providerCode)} alt="" width={54} height={34} unoptimized
           className={`${styles.providerLogo} ${providerCode === "prime_video" ? styles.wordmark : ""}`} />
       )}
       {!wordmarkOnly && <span className={styles.choiceLabel}>{label}</span>}

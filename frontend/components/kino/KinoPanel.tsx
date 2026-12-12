@@ -6,7 +6,7 @@ import { useEffect, useId, useRef } from "react";
 
 import { Poster } from "@/components/movie/Poster";
 import { findGenre } from "@/lib/design/genres";
-import { PROVIDERS } from "@/lib/design/providers";
+import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { KinoCategory, KinoRecommendation } from "@/lib/types/kino";
 import type { useKinoChat } from "./useKinoChat";
 import styles from "./KinoPanel.module.css";
@@ -30,7 +30,7 @@ function Recommendation({ item, onNavigate }: { item: KinoRecommendation; onNavi
       <div className={styles.providers}>{providers.map((provider) => {
         const known = PROVIDERS.find((entry) => entry.code === provider.code);
         return <span key={provider.provider_id} className={styles.provider}>
-          {known && <Image src={`/ott/${known.code}.png`} width={30} height={18} alt="" />}
+          {known && <Image src={ottLogoSrc(known.code)} width={30} height={18} alt="" />}
           {provider.name}
         </span>;
       })}</div>

@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { isApiError } from "@/lib/api/errors";
 import { useCatalog } from "@/lib/api/useCatalog";
 import { deleteWatchlist, getWatchlist, recordErrorMessage } from "@/lib/api/records";
-import { PROVIDERS } from "@/lib/design/providers";
+import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { WatchlistItem, WatchlistPage, WatchlistQuery, WatchlistSort } from "@/lib/types/archive";
 import type { ProviderCode } from "@/lib/types/auth";
 
@@ -79,7 +79,7 @@ function Providers({ item }: { item: WatchlistItem }) {
   return (
     <ul aria-label={`시청 가능한 OTT: ${label}`} title={label} className="mt-[5px] flex h-[23px] items-center gap-1.5 overflow-hidden">
       {item.providers.slice(0, 4).map((provider) => {
-        const logo = provider.code && LOGO_CODES.has(provider.code) ? `/ott/${provider.code}.png` : provider.logo_url;
+        const logo = provider.code && LOGO_CODES.has(provider.code) ? ottLogoSrc(provider.code) : provider.logo_url;
         return (
           <li key={provider.provider_id} className={`flex h-[23px] shrink-0 items-center rounded px-1 ${provider.subscribed ? "ring-1 ring-accent" : ""}`}>
             {logo ? <Image src={logo} alt="" width={34} height={21} className="h-[19px] w-auto object-contain" /> : <span className="text-xs text-ink-muted">{provider.name}</span>}

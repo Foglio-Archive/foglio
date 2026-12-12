@@ -12,3 +12,6 @@ export const PROVIDERS: readonly { code: ProviderCode; name: string }[] = [
   { code: "apple_tv", name: "Apple TV" },
   { code: "prime_video", name: "Prime Video" },
 ];
+
+// OTT 로고 경로. 로고를 바꾸면 폴더 버전을 올린다: 최적화 이미지가 브라우저에 4시간 캐시되어 같은 주소로는 새 로고가 바로 보이지 않는다.
+export const ottLogoSrc = (code: string) => `/ott/v2/${code}.png`;

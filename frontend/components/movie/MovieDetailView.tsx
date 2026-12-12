@@ -21,6 +21,7 @@ import type { MovieRecord } from "@/lib/types/archive";
 import type { MovieDetail, MovieSummary, PersonSummary } from "@/lib/types/movie";
 
 import styles from "./MovieDetailView.module.css";
+import { ottLogoSrc } from "@/lib/design/providers";
 
 type Result = { key: string; data: MovieDetail | null; missing: boolean; failed: boolean };
 
@@ -121,7 +122,7 @@ function SimilarSection({ id }: { id: number }) {
 
 // 홈과 같은 OTT 로고 원본을 써서 어느 화면에서나 같은 로고가 보이게 한다.
 const PROVIDER_LOGOS: Record<string, string> = Object.fromEntries(
-  ["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"].map((code) => [code, `/ott/${code}.png`]),
+  ["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"].map((code) => [code, ottLogoSrc(code)]),
 );
 
 // 영화가 바뀌면 지역 상태도 새로 만들어 다른 작품의 선택을 남기지 않는다.

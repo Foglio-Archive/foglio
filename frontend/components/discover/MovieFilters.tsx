@@ -8,6 +8,7 @@ import baseStyles from "@/components/search/Search.module.css";
 import type { Genre, Provider } from "@/lib/api/catalog";
 import type { SearchQuery, SearchSort } from "@/lib/api/movies";
 import type { ProviderCode } from "@/lib/types/auth";
+import { ottLogoSrc } from "@/lib/design/providers";
 
 // 장르와 구독 선택 규칙은 검색과 더보기에서 공유하고 시안에 따른 순서와 크기만 주입한다.
 export function MovieFilters({ query, update, subscriptions, classes = baseStyles, sorts = SORTS, showProviderFilter = true, genres, providers, extra }: {
@@ -23,7 +24,7 @@ export function MovieFilters({ query, update, subscriptions, classes = baseStyle
             {choices.map((provider) => (
               <label key={provider.code} className={styles.option}>
                 <input type="checkbox" checked={query.providerCodes.some((code) => code === provider.code)} onChange={() => update({ providerCodes: toggle(query.providerCodes, provider.code as ProviderCode) })} />
-                <Image src={`/ott/${provider.code}.png`} alt="" width={24} height={24} className="h-6 w-6 object-contain" />{provider.name}
+                <Image src={ottLogoSrc(provider.code)} alt="" width={24} height={24} className="h-6 w-6 object-contain" />{provider.name}
               </label>
             ))}
           </fieldset>
