@@ -36,7 +36,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: web
-        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-web@sha256:055f53d3eb097f3a713b1c41871842807d8633fe894815f5adb316cca32002cb
+        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-web@sha256:4ad48e34a007784a5e024427da91b735e1c33681dd703ebbb0c8dd61dc91a344
         ports:
         - name: http
           containerPort: 8000
