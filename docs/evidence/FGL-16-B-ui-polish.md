@@ -122,3 +122,33 @@ POST /api/ai/search/suggest {"q":"interstelar"} (쿠키 없음, 같은 출처) �
 
 - 로그인 쿠키가 필요해서 실제 검색 결과(`matched_person`, 추천어)를 확인하지 못했다. 비밀번호는 입력하지 않았다.
 - 브라우저 확장이 연결되지 않아 화면 확인(티켓 글자 맞춤, 필모그래피 배치, 움직이는 이미지)을 하지 못했다.
+
+## FGL-16 B 남은 작업 (28·30·31번)
+
+A(“톰크루즈” 띄어쓰기 보정, 백엔드)는 작업 중 사용자 요청으로 취소했다. 백엔드 변경은 커밋 전에 모두 되돌렸다.
+
+| 항목 | 변경 | 파일 |
+|---|---|---|
+| B (28) 프로필 이미지 8종 | 시트 이미지에서 원 8개를 잘라 `public/avatars/1~8.png`(256px, 원 바깥 투명)로 만들었다. `avatarSrc(id)`는 범위 밖이면 1번을 쓴다. 개인 설정의 "프로필 이미지 변경" 버튼을 켰고, 누르면 기존 `Modal`(네이티브 `<dialog>`)이 열린다. 창 안에는 4×2 라디오 그룹(모바일도 4열)이 있고, 현재 선택은 강조색 테두리와 체크로 표시한다. 고르면 미리보기에 반영하고 창을 닫는다. 저장은 기존 "변경사항 저장"으로 한다. Esc·바깥 클릭으로 닫히고, 닫히면 포커스가 버튼으로 돌아간다. 방향키로 포커스를 옮기고 Enter·Space로 고른다. 헤더와 마이페이지 사이드바는 공통 훅 `useCurrentUser`(/api/me와 기존 `foglio:user-updated` 이벤트)로 avatar_id 이미지를 보여 준다. 이 이벤트는 이제 저장된 User 전체를 넘기므로 새로고침 없이 바뀐다. 쓰지 않게 된 `brand/default-avatar.jpg`, `archive/profile.png`는 지웠다. | `lib/design/avatars.ts`, `components/layout/useCurrentUser.ts`, `Header.tsx`, `MypageSidebar.tsx`, `SettingsView.tsx`, `Settings.module.css` |
+| C (30) 홈 추천 줄 화살표 | 공통 훅 `useScrollRow`를 만들었다. 양 끝에서는 그쪽 버튼이 꺼지고(순환 없음), scroll·resize·항목 수가 바뀌면 상태를 다시 잰다. 버튼을 누르면 한 화면에 온전히 보이는 항목 수만큼 `scrollBy`한다. 홈 `ScrollRow`는 기존 `ArrowButton`을 재사용한다. 적용한 줄은 TOP 10(기존 5개 단위 고정 이동을 대체), 취향, 상영 중, 개봉 예정, 아티스트, 장르, 명작이다. 큐레이션과 내 OTT는 제외했고 인기 캐러셀은 그대로다. 접근성 이름은 "이전 영화"/"다음 영화"이고, 장르 줄만 "이전 장르"/"다음 장르"다. 스크롤할 것이 없으면 화살표를 숨기고, 639px 이하에서도 숨긴다. 영화 상세 "비슷한 영화"도 같은 훅을 쓰도록 바꿨다. | `components/ui/useScrollRow.ts`, `home/PosterRow.tsx`, `HomeSections.tsx`, `PopularCarousel.tsx`, `Home.module.css`, `movie/MovieDetailView.tsx` |
+| D (31) 홈 맨 아래 간격 | 로고와 문구가 세로로 놓여 있어 세로 간격을 줬다. 문구의 `margin-top:-6px`를 데스크톱 14px, 1023px 이하 12px로 바꿨다. 로고는 `display:block`으로 바꿔 인라인 이미지 아래 여백을 없앴다. | `Home.module.css` |
+
+이미지 출처는 팀 제공 이미지다. 변환은 frontend에 이미 있는 `sharp`로 저장소 밖 스크립트에서 했다.
+- 원 찾기: 배경색(251,239,227)과 다른 픽셀이 8개 이상인 가로·세로 줄 중 가장 길게 이어진 구간을 원으로 봤다. 이웃 칸 원의 가장자리는 이렇게 걸러진다.
+- 원 크기: 원이 세로로 4~8px 길어서 짧은 쪽 지름을 썼다. 크림색 번짐을 없애려고 4px 안쪽을 잘랐다.
+- 마스크: 256px로 줄인 뒤 1px 알파 경계를 줬다.
+- 결과 확인: 어두운 배경 합성본과 가장자리 확대본을 눈으로 확인했다.
+
+### 검증
+
+```text
+frontend$ npm run lint       → 경고·오류 없음
+frontend$ npm run typecheck  → next typegen 성공, tsc 오류 없음
+frontend$ npm run build      → 성공
+foglio-verify$ git -c user.name=sangjun merge --no-edit fix/FGL-16-ui-polish-b fix/FGL-16-kino-person-b
+foglio-verify$ MSYS_NO_PATHCONV=1 MOCK_MAIL_DIR=/data/mock-mail docker compose -p foglio --env-file ../foglio/.env up --build -d
+3000/8000/8001/8002 /api/health/live, /api/health/ready → 8개 모두 200
+GET /avatars/1.png, /avatars/8.png → 200 image/png
+```
+
+확인하지 못한 것: 브라우저 확장이 연결되지 않아 화면 확인(선택 창, 화살표 위치, 푸터 간격, 모바일)을 하지 못했다. 로그인한 화면은 비밀번호 입력이 필요해 확인하지 않았다.
