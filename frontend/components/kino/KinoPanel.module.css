@@ -2,7 +2,7 @@
 .panel::backdrop { background: transparent; }
 .shell { height: 100%; display: flex; flex-direction: column; }
 .header { flex: 0 0 88px; display: flex; align-items: center; gap: 14px; padding: 0 24px; border: 1px solid var(--color-line); background: var(--color-surface); }
-.avatar, .smallAvatar { flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent); color: var(--color-surface); font-weight: 700; }
+.avatar, .smallAvatar { position: relative; flex: none; overflow: hidden; border-radius: 50%; }
 .avatar { width: 48px; height: 48px; font-size: 21px; }
 .heading { flex: 1; min-width: 0; }
 .heading h2 { font-size: 27px; line-height: 32px; font-weight: 700; }
@@ -12,7 +12,7 @@
 .close { width: 42px; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--color-paper); overflow-wrap: anywhere; }
 .welcome { display: flex; flex-direction: column; align-items: center; padding: 58px 28px 40px; }
-.welcome > img { width: 220px; height: 124px; border-radius: 12px; object-fit: cover; }
+.wave, .wave img { display: block; width: 200px; height: 200px; }
 .welcome h3 { margin-top: 15px; font-size: 32px; line-height: 38px; font-weight: 700; }
 .welcome > p { margin-top: 15px; font-size: 23px; line-height: 27px; color: var(--color-ink-muted); }
 .welcome h4 { margin-top: 52px; margin-bottom: 15px; font-size: 19px; line-height: 23px; font-weight: 600; color: var(--color-accent); }
@@ -43,7 +43,9 @@
 .generating, .error { display: grid; justify-items: start; gap: 20px; margin-top: 20px; }
 .generating h3, .error h3 { font-size: 22px; line-height: 1.4; font-weight: 600; }
 .generating p, .error > p { font-size: 19px; line-height: 1.5; color: var(--color-ink-muted); }
-.progress { display: grid; place-items: center; width: 220px; height: 48px; border-radius: 9px; background: var(--color-accent-soft); color: var(--color-accent); font-size: 19px; font-weight: 600; }
+.thinking img { display: block; width: 120px; height: auto; transition: width .2s; }
+.thinkingSmall img { width: 56px; }
+@media (prefers-reduced-motion: reduce) { .thinking img { transition: none; } }
 .error button { width: 220px; height: 48px; border-radius: 9px; background: var(--color-accent); color: var(--color-surface); font-size: 19px; font-weight: 600; }
 .incomplete { margin: 14px 0; font-size: 16px; color: var(--color-ink-muted); }
 .mockNotice { padding: 8px 28px; border-bottom: 1px solid var(--color-line); font-size: 13px; line-height: 1.4; color: var(--color-accent); background: var(--color-surface); }

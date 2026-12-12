@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { KinoPanel } from "@/components/kino/KinoPanel";
 import { useKinoChat } from "@/components/kino/useKinoChat";
 
@@ -16,9 +18,9 @@ export function KiLauncher() {
         aria-controls="kino-panel"
         aria-expanded={chat.open}
         onClick={() => chat.setOpen(true)}
-        className="fixed right-4 bottom-4 z-30 grid size-16 place-items-center rounded-full bg-accent text-lg font-bold text-paper shadow-lg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:right-10 sm:bottom-10"
+        className="fixed right-4 bottom-4 z-30 size-16 overflow-hidden rounded-full bg-accent shadow-lg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:right-10 sm:bottom-10"
       >
-        KI
+        <Image src="/kino/kino-avatar.png" alt="" fill sizes="80px" priority />
       </button>
       <KinoPanel chat={chat} />
     </>
