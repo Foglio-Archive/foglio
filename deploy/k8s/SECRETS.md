@@ -13,12 +13,14 @@
 | | `SES_FROM_EMAIL` | OTP 발신 주소 | SES 인증 identity. 개인 이메일이라 ConfigMap 대신 Secret에 둔다 |
 | `foglio-ai-secrets` (foglio) | `AI_WEB_INTERNAL_TOKEN` | AI → Web | Web 값과 같음 |
 | | `GAME_AI_INTERNAL_TOKEN` | Game → AI `/internal` | Game 값과 같음 |
+| | `OPENAI_API_KEY` | AI → OpenAI (FGL-16-B, `AI_PROVIDER=openai`) | OpenAI 프로젝트 API 키. 이 키가 없는데 `AI_PROVIDER=openai`이면 AI가 시작하지 않는다 |
 | `foglio-game-internal` (foglio, A 계약 PR #34) | `GAME_WEB_INTERNAL_TOKEN` | Game → Web | Web 값과 같음 |
 | | `GAME_AI_INTERNAL_TOKEN` | Game → AI | AI 값과 같음 |
 | `grafana-admin` (monitoring, A 계약 PR #37) | `admin-user`, `admin-password` | Grafana 관리자 | 무작위 비밀번호 |
 
 - 정적 AWS 키는 넣지 않는다. Bedrock은 Pod Identity(`foglio-ai`), SES는 Pod Identity(`foglio-web`)로 호출한다.
-- 현재 코드에는 JWT 서명 키와 OpenAI 키가 없다(세션은 DB, AI는 Bedrock만 사용). 코드가 바뀌면 이 표를 먼저 고친다.
+- 현재 코드에는 JWT 서명 키가 없다(세션은 DB). AI는 ConfigMap `AI_PROVIDER`로 OpenAI와 Bedrock 중 하나를 쓴다. OpenAI면 위 표의 `OPENAI_API_KEY`가 필요하다. 코드가 바뀌면 이 표를 먼저 고친다.
+- 기존 Secret에 키 하나만 더할 때(예: `OPENAI_API_KEY`)는 다른 키 값을 다시 입력하지 않도록 `kubectl patch`로 그 키만 넣는다. 값은 저장소 밖 env 파일에서 읽어 patch하고, 값 자체는 출력하지 않는다. 절차는 `docs/evidence/FGL-16-B-ai-openai.md`.
 - 헤더 이름(`X-Foglio-Game-Token`, `X-Foglio-AI-Token`)은 비밀이 아니다. 코드 기본값을 쓴다.
 
 ## 2. 생성 절차
