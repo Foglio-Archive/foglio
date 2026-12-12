@@ -31,7 +31,7 @@ spec:
       # Next.js 캐시 쓰기 경로를 보존하기 위해 루트 파일시스템의 읽기 전용 설정은 생략한다.
       containers:
       - name: frontend
-        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-frontend@sha256:cae17f7838fd9fcc0aa39bca9a8679dade640dd2085c1e5549ece4a0f8c9308d
+        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-frontend@sha256:87f72adc7c4aab0f2914d20673ddf22bb6cba20074488362561ae73d6086edc6
         ports:
         - name: http
           containerPort: 3000
