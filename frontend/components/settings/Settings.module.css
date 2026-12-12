@@ -65,7 +65,7 @@
   .ottGrid > :nth-child(4n + 1) { grid-column-start: 1; }
   .genreTitle { margin-top: 36.64px; }
   .genreGrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6.7px 12px; margin-top: 14.06px; }
-  .genreChip { padding-right: 8px; font-size: 20.039px; }
+  .genreChip { padding: 0 10px; font-size: 18px; }
   .actions { margin-top: 19.7px; }
   .logout { width: 210.938px; height: 58.008px; font-size: 20.039px; }
   .save { width: 242.578px; height: 58.008px; font-size: 20.039px; }
