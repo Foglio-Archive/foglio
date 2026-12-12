@@ -2,15 +2,16 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 
-import { USER_UPDATED_EVENT } from "@/components/layout/MypageSidebar";
+import { USER_UPDATED_EVENT } from "@/components/layout/useCurrentUser";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { getMe, logout } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { getSettings, saveSettings, type SettingsDraft } from "@/lib/api/settings";
+import { AVATARS, avatarSrc } from "@/lib/design/avatars";
 import { GENRES } from "@/lib/design/genres";
 import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { ProviderCode, User } from "@/lib/types/auth";
@@ -52,6 +53,7 @@ export function SettingsView() {
   const [leave, setLeave] = useState<Leave>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pickingAvatar, setPickingAvatar] = useState(false);
 
   // 사용자 정보와 설정을 함께 불러와 화면 상태에 넣는다. 401은 로그인, 온보딩 미완료는 초기 설정으로 보낸다.
   const load = useCallback((signal?: AbortSignal) => {
@@ -114,6 +116,16 @@ export function SettingsView() {
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
   }
 
+  // 라디오 그룹 방향키: 4열 격자 안에서 포커스만 옮기고, 고르기는 Enter·Space·클릭으로 한다(고르면 창이 닫히므로).
+  function moveAvatarFocus(event: KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    const index = options.indexOf(document.activeElement as HTMLButtonElement);
+    options[(index + step + options.length) % options.length]?.focus();
+  }
+
   async function onSave() {
     if (!draft || !dirty || saving) return;
     const nickname = draft.nickname.trim();
@@ -133,7 +145,7 @@ export function SettingsView() {
       };
       setLoaded({ user: result.user, saved });
       setDraft(saved);
-      window.dispatchEvent(new CustomEvent(USER_UPDATED_EVENT, { detail: result.user.nickname }));
+      window.dispatchEvent(new CustomEvent(USER_UPDATED_EVENT, { detail: result.user }));
       show("변경사항을 저장했어요.");
     } catch (error) {
       // 실패해도 초안은 그대로 둔다.
@@ -183,12 +195,42 @@ export function SettingsView() {
 
       <h2 className={styles.sectionTitle}>프로필</h2>
       <div className={styles.avatarRow}>
-        <Image src="/brand/default-avatar.jpg" alt="프로필 이미지" width={101} height={101} className={styles.avatar} />
-        {/* 8종 기본 이미지가 아직 디자인에 없어 선택 창은 이미지가 준비되면 연다(명세 이미지 B안). */}
-        <button type="button" className={styles.avatarButton} disabled title="기본 프로필 이미지 8종 준비 중">
+        <Image src={avatarSrc(draft.avatar_id)} alt="프로필 이미지" width={101} height={101} className={styles.avatar} />
+        <button type="button" className={styles.avatarButton} disabled={saving} onClick={() => setPickingAvatar(true)}>
           프로필 이미지 변경
         </button>
       </div>
+
+      {/* 고르면 미리보기만 바꾸고 닫는다. 실제 저장은 "변경사항 저장"으로 한다. */}
+      <Modal open={pickingAvatar} title="프로필 이미지 선택" onClose={() => setPickingAvatar(false)}>
+        <div role="radiogroup" aria-label="프로필 이미지" className={styles.avatarGrid} onKeyDown={moveAvatarFocus}>
+          {AVATARS.map((avatar) => {
+            const checked = avatar.id === draft.avatar_id;
+            return (
+              <button
+                key={avatar.id}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                aria-label={avatar.name}
+                tabIndex={checked ? 0 : -1}
+                className={styles.avatarOption}
+                onClick={() => {
+                  update({ avatar_id: avatar.id });
+                  setPickingAvatar(false);
+                }}
+              >
+                <Image src={avatarSrc(avatar.id)} alt="" width={96} height={96} />
+                {checked && (
+                  <svg className={styles.avatarCheck} viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </Modal>
 
       <div className={styles.fields}>
         <label className={styles.field}>
