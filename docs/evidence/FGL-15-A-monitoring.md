@@ -3,6 +3,7 @@
 - 작업일: 2026-12-10
 - 브랜치: `infra/FGL-15-monitoring` (기준: `main`)
 - 범위: Prometheus, Grafana 설치 파일과 필수 지표 대시보드 준비. EKS 클러스터가 아직 없어 실제 설치와 캡처는 하지 않았다.
+- 갱신(2026-12-12): 1~5장은 클러스터 생성 전(2026-12-10) 기록이다. EKS 설치 뒤 A가 직접 조회한 결과와 전후 비교 캡처는 6장에 있다.
 
 ## 1. 결정과 이유
 
@@ -115,7 +116,7 @@ SYNTAX_OK
 
 shellcheck는 설치되어 있지 않아 실행하지 않았다.
 
-## 4. 확인하지 못한 것과 남은 일
+## 4. 확인하지 못한 것과 남은 일 (2026-12-10 기준, 결과는 6장)
 
 - 클러스터가 없어 설치, `helm template` 렌더링, PromQL 실제 실행을 하지 못했다. PromQL은 kube-state-metrics, cAdvisor, node-exporter 표준 지표 이름 기준으로 눈으로만 검토했다.
 - EKS Auto Mode에서 node-exporter(hostNetwork, hostPID, 9100 포트) DaemonSet 기동 여부와 `karpenter.sh/do-not-disrupt` 주석 적용 여부는 실제 클러스터에서 확인해야 한다.
@@ -148,3 +149,45 @@ kubectl kustomize deploy/monitoring
 첫 명령은 `YAML_OK`, 두 번째 명령은 종료 코드 0이었다. 렌더링 결과를 다시 파싱해 `monitoring`의 `foglio-required-dashboard` ConfigMap 하나와 내부 대시보드 JSON을 확인했다. Application의 소스 3개, 자동 Sync 설정 부재, 두 Sync 옵션도 단언으로 확인했다. `git diff --check`는 출력 없이 종료 코드 0이었다.
 
 이번 변경에서는 클러스터 적용과 설치를 실행하지 않았다. 실제 Argo CD 버전과 프로젝트 권한, 차트 설치, 지표 수집, Grafana 접속 및 캡처는 B와 설치 후 확인해야 한다.
+
+## 6. EKS 설치 뒤 A 직접 조회와 전후 비교 (2026-12-11~12)
+
+B가 2026-12-11 Argo CD `foglio-monitoring`을 최초 Sync한 뒤, A는 A 신원(`foglio-hyeji`)으로 `kubectl -n monitoring port-forward`만 써서 Prometheus와 Grafana를 열었다. Grafana는 외부 주소가 없고(클러스터의 Ingress는 `foglio/foglio` 하나), 관리자 비밀번호는 B에게 따로 받아 문서에 적지 않았다.
+
+### 6-1. 설치 상태
+
+- 실행 중인 차트: `kube-prometheus-stack-94.6.0`(Git에 고정한 버전과 같음), Grafana 차트 `grafana-14.8.0`.
+- `monitoring` Pod 5개(Grafana, Prometheus, operator, kube-state-metrics, node-exporter) 모두 Running, 재시작 0(2026-12-12 확인).
+- Prometheus 수집 대상 9개 모두 `up`(kubelet 3, node-exporter, kube-state-metrics, operator, Prometheus 2, Grafana). 4장에서 걱정한 Auto Mode 노드의 node-exporter도 정상 수집됐다.
+- 대시보드 7개 지표 모두 값이 나왔다. 4장의 "7-1, 7-2가 비는 경우"는 `argocd` 네임스페이스(request, limit 없음)에서만 나타났고, `foglio` Pod 4개는 모두 값이 있다.
+
+### 6-2. 기준 화면 (2026-12-11 21:25, `foglio`, 최근 1시간)
+
+![A Grafana 기준 화면](FGL-15-A/grafana-a-20261211-2125-baseline.png)
+
+- Node: 1대, CPU 7.81%(최대 13.6%), Memory 66.6%(최대 69.9%). 기준(CPU 50%, Memory 85%) 안이다.
+- Pod Memory: Web 134MiB, Frontend 75MiB, AI 62MiB, Game 44MiB. 시작과 첫 요청 뒤로는 평평하다.
+- Restart 4개 모두 0, Deployment 4개 모두 desired 1 = ready 1.
+- Web Pod가 두 줄인 것은 21:05 Web Deployment가 같은 이미지로 다시 배포돼 이전 Pod 선이 끊긴 것이다.
+
+### 6-3. 전후 비교 (Frontend eks-v3 Sync와 되돌리기, MISSION 06)
+
+| 시각 | 한 일 | 바뀐 지표 | 해석 |
+|---|---|---|---|
+| 21:25 | 변경 전 기준(6-2) | Frontend Pod 1개, 메모리 75MiB, 재시작 0 | eks-v2 안정 상태 |
+| 21:55 | A가 Argo CD `hyeji` 계정으로 Frontend eks-v3 Sync(#52) | 새 Pod 시작 직후 메모리 44MiB, 재시작 0, Replica 1/1 유지 | Rolling 교체 중에도 ready 1 유지 |
+| 23:39 | A가 eks-v2로 되돌려 Sync(#53) | eks-v3 Pod는 21:55~23:39 동안 71~73MiB로 평평, 재시작 0. 새 Pod로 교체, Replica 1/1 유지 | v3 운영 1시간 44분 동안 메모리 증가 없음 |
+| 12-12 02:14 | 되돌린 뒤 2시간 35분 경과(Prometheus API) | Frontend 메모리 79.8MiB, CPU 5분 평균 1.2m 코어, 재시작 0, `foglio` Deployment 4개 Replica 1/1 | 기준(75~79MiB) 범위로 돌아와 정상 |
+
+![eks-v3 Sync 뒤](FGL-15-A/grafana-a-20261211-2157-v3-sync.png)
+
+21:57, 최근 30분. Pod Memory 패널에서 Frontend 선이 21:41(B의 같은 이미지 설정 변경)과 21:55(eks-v3 Sync)에 다른 색으로 이어지는 것이 Pod 교체 두 번이다. Node CPU 12%, Memory 68%.
+
+![eks-v2 되돌린 뒤](FGL-15-A/grafana-a-20261211-2340-v2-rollback.png)
+
+23:40, 최근 3시간. eks-v3 Pod 선이 21:55부터 끝까지 73MiB 근처에서 평평하다. Node CPU 8.4%, Memory 70%.
+
+### 6-4. 남은 것
+
+- B의 직접 조회 증적은 `FGL-16-B-checkpoint-b.md` 7장과 `FGL-16-B/grafana-b-20261212.jpg`에 있다.
+- 장애 실습(M01, M06) 중 화면은 실습 PR(#55, #56) 뒤 각 보고서에 남긴다.
