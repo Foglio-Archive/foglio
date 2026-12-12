@@ -9,10 +9,17 @@ import { MovieFilters } from "@/components/discover/MovieFilters";
 import { MovieCard } from "@/components/discover/MovieCard";
 import { Pagination } from "@/components/discover/CollectionControls";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
-import { searchMovies, type SearchPage, type SearchQuery } from "@/lib/api/movies";
+import { searchMovies, suggestSearch, type SearchPage, type SearchQuery } from "@/lib/api/movies";
 import { useCatalog } from "@/lib/api/useCatalog";
 import styles from "./Search.module.css";
 
+
+// 받침 유무로 "을/를"을 고른다. 한글이 아니면 둘 다 적는다.
+function objectParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return "을(를)";
+  return code % 28 ? "을" : "를";
+}
 
 // 검색어가 없으면 정렬에 맞는 목록 제목을 쓴다.
 const LIST_TITLES: Record<SearchQuery["sort"], string> = { popular: "인기 영화", rating: "평점 높은 영화", release_desc: "최신 영화", release_asc: "오래된 영화" };
@@ -28,6 +35,7 @@ export function SearchView() {
   const [draft, setDraft] = useState(query.q);
   const [result, setResult] = useState<{ key: string; data?: SearchPage; failed?: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [suggested, setSuggested] = useState<{ q: string; text: string } | null>(null);
 
   // 주소의 검색어가 바뀌면(뒤로 가기 포함) 입력칸도 맞춘다.
   const [syncedQ, setSyncedQ] = useState(query.q);
@@ -48,6 +56,21 @@ export function SearchView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey, attempt]);
 
+  const current = result?.key === `${queryKey}:${attempt}` ? result : null;
+  const data = current?.data;
+  // 검색 결과가 3편 이하일 때만(첫 페이지) AI 추천어를 묻는다. 실패하면 조용히 숨긴다.
+  const q = query.q.trim();
+  const sparse = Boolean(q && data && query.page === 1 && (data.total ?? data.items.length) <= 3);
+  useEffect(() => {
+    if (!sparse) return;
+    const controller = new AbortController();
+    suggestSearch(q, controller.signal)
+      .then(({ suggestion }) => !controller.signal.aborted && suggestion && setSuggested({ q, text: suggestion }))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [sparse, q]);
+  const suggestion = sparse && suggested?.q === q ? suggested.text : null;
+
   // 검색, 필터, 정렬을 바꾸면 1페이지로 돌아간다(명세 WF-05).
   const update = (patch: Partial<SearchQuery>, keepPage = false) => {
     const next = { ...query, ...patch, page: keepPage ? (patch.page ?? query.page) : 1 };
@@ -63,9 +86,6 @@ export function SearchView() {
     update({ q: draft });
   };
 
-  const current = result?.key === `${queryKey}:${attempt}` ? result : null;
-  const data = current?.data;
-
   return (
     <div className={styles.page}>
       <header className={styles.head}>
@@ -74,13 +94,14 @@ export function SearchView() {
       </header>
 
       <form role="search" className={styles.searchBox} onSubmit={onSubmit}>
-        <label htmlFor="movie-search" className="sr-only">영화 제목으로 검색</label>
-        <input id="movie-search" type="search" value={draft} maxLength={100} onChange={(event) => setDraft(event.target.value)} placeholder="영화 제목으로 검색" className={styles.searchInput} />
+        <label htmlFor="movie-search" className="sr-only">영화 제목이나 배우·감독 이름으로 검색</label>
+        <input id="movie-search" type="search" value={draft} maxLength={100} onChange={(event) => setDraft(event.target.value)} placeholder="영화 제목이나 배우·감독 이름으로 검색" className={styles.searchInput} />
         <button type="submit" className={styles.searchButton}>검색</button>
       </form>
 
       <MovieFilters genres={catalog.genres} providers={catalog.providers} query={query} update={update} subscriptions={subscriptions} />
 
+      {suggestion && <p className={styles.suggestion}>혹시 <button type="button" className={styles.link} onClick={() => update({ q: suggestion })}><strong>{suggestion}</strong></button>{objectParticle(suggestion)} 찾으셨나요?</p>}
       {catalog.failed && <ErrorState message="필터 정보를 불러오지 못했어요." onRetry={catalog.retry} />}
       {data?.truncated && <p role="status">조회 범위 제한: 일부 작품만 표시돼요.</p>}
       {!current || (query.scope === "my_ott" && catalog.loading) ? (
@@ -102,7 +123,7 @@ export function SearchView() {
         </>
       ) : data ? (
         <>
-          <h2 className={styles.count}><span className={styles.countTitle}>{query.q ? "검색 결과" : LIST_TITLES[query.sort]}</span>{data.total !== null && <span className={styles.countNumber}>{data.total.toLocaleString("ko-KR")}편</span>}</h2>
+          <h2 className={styles.count}><span className={styles.countTitle}>{data.matched_person ? <><Link href={`/people/${data.matched_person.id}`} className={styles.personLink}>{data.matched_person.name}</Link> 출연·연출 영화</> : query.q ? "검색 결과" : LIST_TITLES[query.sort]}</span>{data.total !== null && <span className={styles.countNumber}>{data.total.toLocaleString("ko-KR")}편</span>}</h2>
           <ul className={styles.grid}>
             {data.items.map((movie) => <li key={movie.id}><MovieCard movie={movie} /></li>)}
           </ul>

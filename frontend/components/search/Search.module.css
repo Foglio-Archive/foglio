@@ -79,3 +79,9 @@
   .dropdown { position: static; }
   .panel, .filters > .dropdown:last-child .panel { left: 0; right: auto; min-width: 0; width: 100%; max-width: 100%; }
 }
+
+/* 오타 추천어(AI)와 배우·감독 이름 검색 제목 */
+.suggestion { margin-top: 20px; font-size: 18px; line-height: 26px; color: var(--color-ink-muted); }
+.suggestion button { color: var(--color-accent); font-size: inherit; cursor: pointer; }
+.personLink { color: var(--color-accent); text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 1023px) { .suggestion { font-size: 15px; } }
