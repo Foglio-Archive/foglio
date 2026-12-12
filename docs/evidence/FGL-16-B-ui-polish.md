@@ -67,3 +67,58 @@ frontend /api/health/live, /ready → 200; web/ai/game /api/health/live, /ready 
 ## 배포 순서
 
 탐색 "전체" OTT 필터(9)는 Web `scope=all` 허용(백엔드 PR)이 먼저 배포돼야 한다. 프론트엔드만 먼저 나가면 그 조합에서 400이 난다. EKS 반영은 Frontend/Web/AI 새 이미지 빌드·ECR push, digest PR, Argo CD 수동 Sync가 필요하다(별도 승인).
+
+---
+
+# 17~27번 추가 개선 (B)
+
+브랜치 `fix/FGL-16-ui-polish-b`. 백엔드 짝은 `fix/FGL-16-kino-person-b`(`docs/evidence/FGL-16-B-kino-person.md`).
+
+## 변경
+
+| 번호 | 내용 | 파일 |
+|---|---|---|
+| 17 | 탐색 결과가 3편 이하(첫 페이지)일 때만 `POST /api/ai/search/suggest` 호출. "혹시 **인터스텔라**를 찾으셨나요?"를 누르면 그 검색어로 다시 검색. 실패나 null이면 숨김. 받침에 따라 을/를 | `components/search/SearchView.tsx`, `lib/api/movies.ts`, `Search.module.css` |
+| 18 | 응답의 `matched_person`이 있으면 목록 제목을 "톰 크루즈 출연·연출 영화"로 바꾸고 이름은 `/people/{id}` 링크. 검색칸 안내 문구는 "영화 제목이나 배우·감독 이름으로 검색" | 같은 파일 |
+| 19 | 티켓 제목·원제·DATE/RUNTIME/GENRE/DIRECTOR 값이 칸을 넘으면 넘친 비율만큼 `--fit` 값을 줄임(최소 0.6, 그래도 넘치면 말줄임). 공통 훅 `useFitText`가 ResizeObserver와 `document.fonts.ready`에 반응. DIRECTOR와 컬렉션 포스터형 "연도, 감독" 줄은 대표 감독 한 명만 보여 주고, `title`에는 전체 목록 | `components/archive/useFitText.ts`, `Ticket.tsx`, `CollectionView.tsx`, `Archive.module.css` |
+| 20 | 아카이브 제목·소제목을 1024px 이상에서 48.515625px/58px, 22.1484375px, 위 간격 7.390625px로 맞춤. 1024~1599px에서 36px/18px로 줄이던 규칙 제거. 모바일 소제목 16px/26px, 위 간격 8px | `Archive.module.css` |
+| 21 | 개인 설정 1024px 이상 `.ottGrid` margin-top 1.12px → 14.06px | `Settings.module.css` |
+| 22 | 아티스트 카드의 하트를 "내가 본 작품" 줄 오른쪽 끝에 맞춤. 36px 테두리·둥근 모서리·크림 배경 박스로 감쌈. 접근성 이름 유지 | `Taste.module.css` |
+| 23 | 필모그래피를 시안대로 개편. 머리: 사진 / 이름·원어명·역할·출생·소개 첫 문장 / "좋아하는 아티스트" 테두리 버튼(기존 FavoriteArtistButton의 `labeled` 변형). 이어서 "아티스트 소개 더 보기", 구분선, "필모그래피" 제목. 필터: 역할 탭(있는 역할만), 본 영화·정렬은 공통 Dropdown(`closeOnSelect`). 정렬은 기존 API의 `sort` 사용(최신·오래된·인기·평점순). 카드: "2014 · ★ 4.7" 아래 강조색 "감독 · 봤어요". 모바일: 세로 배치, 버튼 전체 폭 | `components/movie/PersonView.tsx`, `ArtistIdentity.tsx`, `MovieCard.tsx`(`note`), `lib/api/people.ts`, `Taste.module.css` |
+| 24 | 파비콘 `app/favicon.ico`(16·32·48 PNG 엔트리), `app/icon.png`(512, 투명), `app/apple-icon.png`(180, #F5F0E8) | 팀 제공 이미지 |
+| 25 | 키노 버튼과 패널 머리·답변 옆 아바타를 `public/kino/kino-avatar.png`(256, 원 바깥 투명)로 바꿈. 버튼 크기·위치·퀴즈 규칙과 "키노 AI 열기" 유지, alt="" | `KiLauncher.tsx`, `KinoPanel.tsx/.module.css` |
+| 26 | 첫 화면을 `kino-wave.webp`(320×320, 30프레임, 100ms, loop 0)로 바꿈. `<picture>` + `prefers-reduced-motion: reduce`이면 `kino-wave-still.png` | `KinoPanel.tsx` |
+| 27 | "응답 생성 중..." 자리를 `kino-think.webp`(320×302, 원과 말풍선 유지, 반짝이 제거)로 바꿈. 장식 이미지, sr-only "응답 생성 중" 유지. 답변 글자가 나오면 120px → 56px. reduced-motion이면 정지 PNG | `KinoPanel.tsx/.module.css` |
+
+이미지 출처: 팀 제공 이미지. 변환은 저장소 밖 임시 venv의 Pillow·numpy·scipy로 했다. 저장소 의존성은 추가하지 않았다.
+
+- 파비콘: 테두리에서 flood-fill로 크림 배경을 지우고, 가장 큰 덩어리(티켓)만 남겨 반짝이를 제거
+- 아바타: 알파 경계에 원을 맞추고, 원을 3px 안쪽으로 줄인 1px 그라데이션 마스크 적용
+- wave: 원 중심 (320,180), 반지름 180, 출력 마스크 반지름 159.5px
+- think: 원은 프레임별로 맞춘 값의 중앙값(차이 0.12px 이하). 말풍선은 모든 프레임 합집합 영역 (387,31)–(486,119)에서 밝은 픽셀과 외곽선을 남김
+- 모든 WebP: quality 80, 1MB 이하
+
+## 검증
+
+```text
+frontend$ npx tsc --noEmit -p .   → 오류 없음
+frontend$ npm run lint            → 경고·오류 없음
+frontend$ npm run build           → 성공. 라우트 목록에 /icon.png, /apple-icon.png, /favicon.ico (.next/server/app에 생성 확인)
+```
+
+통합(`C:\dev\foglio\foglio-verify`, 두 브랜치 merge, push 안 함):
+
+```text
+git -c user.name=sangjun merge --no-edit fix/FGL-16-ui-polish-b fix/FGL-16-kino-person-b
+MSYS_NO_PATHCONV=1 MOCK_MAIL_DIR=/data/mock-mail docker compose -p foglio --env-file ../foglio/.env up --build -d
+3000/8000/8001/8002 /api/health/live, /api/health/ready → 모두 200
+GET /favicon.ico → 200 image/x-icon; /icon.png, /apple-icon.png, /kino/kino-avatar.png → 200 image/png
+GET /kino/kino-wave.webp, /kino/kino-think.webp → 200 image/webp
+GET /api/movies?q=톰크루즈 (쿠키 없음) → 401 AUTH_REQUIRED
+POST /api/ai/search/suggest {"q":"interstelar"} (쿠키 없음, 같은 출처) → 401 AUTH_REQUIRED
+```
+
+확인하지 못한 것:
+
+- 로그인 쿠키가 필요해서 실제 검색 결과(`matched_person`, 추천어)를 확인하지 못했다. 비밀번호는 입력하지 않았다.
+- 브라우저 확장이 연결되지 않아 화면 확인(티켓 글자 맞춤, 필모그래피 배치, 움직이는 이미지)을 하지 못했다.
