@@ -235,6 +235,9 @@ def _candidate_row(item: dict) -> dict:
     )
 
 
+SEARCH_RETRY_HINT = "결과가 없습니다. 맞춤법·띄어쓰기를 고치거나 영문 원제로 한 번 더 찾아보세요."
+
+
 def _list_view(items: list[dict], body: dict, capped: bool, shared: bool, ledger: Ledger) -> dict:
     usable = sum(i["recommendable"] and not i["movie"]["watched"] for i in items)
     # Discover and person lists are for recommendations: a title that can never be a card is
@@ -250,6 +253,8 @@ def _list_view(items: list[dict], body: dict, capped: bool, shared: bool, ledger
         "usable": usable,  # recommendable and unwatched on this page
         "candidates": len(ledger.candidates),
     }
+    if body["action"] == "search" and not items:
+        view["hint"] = SEARCH_RETRY_HINT
     if body["action"] == "person":
         view["person"] = body["person"]["name"] if body["person"] else None
         if not body["person"]:

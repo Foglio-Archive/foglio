@@ -1,4 +1,4 @@
-# FGL-16-B 검색 OTT 필터 · 상세 OTT 목록 · 키노 인물 검색 계약 변경
+# FGL-16-B 검색 OTT 필터 · 상세 OTT 목록 · 키노 인물 검색 · 오타 추천어 계약 변경
 
 FGL-09 내부 계약(`FGL-09-internal.md`)과 FGL-05/06 공개 검색 규칙을 다음과 같이 바꾼다. 구현보다 먼저 이 문서를 확정한다.
 
@@ -33,3 +33,46 @@ TMDB KR 제공처 1796 "Netflix Standard with Ads"는 카탈로그에 매핑하�
 ## 4. 키노 도구 `search_person_movies`
 
 AI는 모델 도구 `search_person_movies(name, role, sort, page)`로 위 `person` 동작을 부른다. 배우·감독 이름이 나온 질문에서 이 도구를 먼저 쓴다. 돌려받은 후보는 `search_movies` 결과와 같은 후보 규칙(추천 가능 판정, 이미 본 작품 처리, OTT 확인)을 거친다.
+
+## 5. 공개 `POST /api/ai/search/suggest` — 오타 검색어 추천
+
+탐색 검색 결과가 없을 때 프론트엔드가 부르는 "혹시 이것을 찾으세요?" 추천어. AI 서비스 공개 경로라 ALB `/api/ai/*`(로컬은 `next.config.ts`의 `/api/ai/:path*` rewrite)로 그대로 들어온다.
+
+요청: 같은 출처 쿠키, `Content-Type: application/json`, 키노와 같은 Origin 검사.
+
+```json
+{"q": "인터스탤라"}
+```
+
+- `q`: 앞뒤 공백을 뺀 뒤 1~100자. 그 밖의 값이나 정의되지 않은 필드는 422 `VALIDATION_ERROR`.
+
+응답 200 (`Cache-Control: no-store`):
+
+```json
+{"suggestion": "인터스텔라", "kind": "movie"}
+{"suggestion": "톰 크루즈", "kind": "person"}
+{"suggestion": null, "kind": null}
+```
+
+- `kind`는 `movie`·`person`·`null`. `suggestion`과 `kind`는 둘 다 값이 있거나 둘 다 `null`이다.
+- 고칠 것이 없으면(이미 맞음, 무엇인지 모름, 영화와 무관) `null`. 추천어가 원래 검색어와 같아도 `null`이다. 같음 비교는 앞뒤 공백을 빼고 연속 공백을 하나로 줄인 뒤 대소문자를 무시한다. 그래서 띄어쓰기만 고친 추천(`톰크루즈` → `톰 크루즈`)은 돌려주고, 대소문자만 다른 추천(`interstellar` → `Interstellar`)은 `null`이다.
+- 모델 오류·시간 초과(10초)·출력 JSON 파싱 실패·스키마 불일치·100자 초과·제어 문자 포함 출력도 **200 `null`**이다(503을 쓰지 않는다). 프론트엔드는 `null`이든 오류든 추천 줄을 조용히 숨긴다.
+- 모델 호출은 1회, 도구 없음, 낮은 추론 강도. 검색어는 신뢰할 수 없는 데이터로 구분자 안의 JSON 문자열로만 전달하며, 그 안의 지시는 따르지 않는다. 로그에는 검색어와 추천어를 남기지 않는다.
+
+오류 (HTTP 시작 전, 공통 `error` JSON):
+
+| 상태 | code | 경우 |
+| --- | --- | --- |
+| 401 | `AUTH_REQUIRED` | 세션 없음·만료 |
+| 409 | `ONBOARDING_REQUIRED` | 초기 설정 전 |
+| 403 / 415 | `CSRF_REJECTED` / `UNSUPPORTED_MEDIA_TYPE` | 다른 출처, JSON 아님 |
+| 422 | `VALIDATION_ERROR` | `q` 검증 실패 |
+| 429 | `RATE_LIMITED` (+`Retry-After`) | 키노·취향 분석과 같은 사용자 한도(분당 10회, 동시 1건)와 서비스 동시 한도를 함께 쓴다 |
+| 503 | `UPSTREAM_UNAVAILABLE` | 세션 확인용 Web 호출 실패 |
+
+설정: `OPENAI_SUGGEST_MODEL_ID`·`BEDROCK_SUGGEST_MODEL_ID`(비우면 공용 모델), `OPENAI_SUGGEST_REASONING_EFFORT`(비우면 `none`).
+
+## 6. 키노 검색 재시도
+
+- 프롬프트: 제목·인물 이름의 맞춤법과 띄어쓰기를 바로잡아 도구를 부르고, 결과가 없으면 영문 원제로 한 번 더 찾는다.
+- `search_movies` 결과가 0편이면 도구 결과에 `hint`(맞춤법·띄어쓰기 수정 또는 영문 원제로 다시 찾으라는 안내)를 붙인다. 도구 호출 상한(요청당 5회)은 그대로다.

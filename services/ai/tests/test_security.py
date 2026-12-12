@@ -87,7 +87,7 @@ def test_logs_hold_metrics_only(client, model, web, caplog):  # SEC-06
     for key in (
         "request_id=req-",
         "model=",
-        "prompt=kino-v3",
+        "prompt=kino-v4",
         "outcome=ok",
         "model_calls=2",
         "tool_calls=1",
