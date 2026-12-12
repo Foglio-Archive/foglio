@@ -15,6 +15,10 @@ spec:
       app.kubernetes.io/name: foglio-ai
   template:
     metadata:
+      annotations:
+        # ConfigMap·Secret은 envFrom이라 바뀌어도 Pod가 다시 뜨지 않는다. 값을 바꾸는 PR에서 이 값을 올려
+        # Argo Sync만으로 롤링 교체한다(kubectl rollout restart를 쓰지 않는다).
+        foglio/config-rev: "2026-12-13-openai"
       labels:
         app.kubernetes.io/name: foglio-ai
         app.kubernetes.io/part-of: foglio
