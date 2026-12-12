@@ -82,10 +82,26 @@ export function QuizView() {
       {quiz.result && <>
         <h2 ref={heading} tabIndex={-1} className={styles.score} aria-label={`${quiz.result.total}문제 중 ${quiz.result.score}문제 정답`}>{quiz.result.score} / {quiz.result.total}</h2>
         <p className={styles.title}>{quiz.result.title}</p>
-        <div className={styles.reviews} aria-label="문제별 해설">{quiz.result.review.map((item, index) => <details key={item.question.id}>
-          <summary><span>{index + 1}. {CATEGORY_LABELS[item.question.category] ?? "영화 퀴즈"}</span><span className={`${styles.reviewStatus} ${item.selected_option_id !== item.correct_option_id ? styles.incorrect : ""}`}>{item.selected_option_id === item.correct_option_id ? "정답" : "오답"}</span></summary>
-          <div className={styles.explanation}><h3>{item.question.text}</h3><p>내 선택: {item.question.options.find((option) => option.id === item.selected_option_id)?.text}</p><p>정답: {item.question.options.find((option) => option.id === item.correct_option_id)?.text}</p><p>{item.explanation}</p></div>
-        </details>)}</div>
+        <div className={styles.reviews} aria-label="문제별 해설">{quiz.result.review.map((item, index) => {
+          const right = item.selected_option_id === item.correct_option_id;
+          return <details key={item.question.id} className={styles.review}>
+            <summary><span className={styles.reviewTitle}><span className={styles.reviewIndex}>{index + 1}</span>{CATEGORY_LABELS[item.question.category] ?? "영화 퀴즈"}</span><span className={`${styles.reviewStatus} ${right ? styles.right : styles.incorrect}`}>{right ? "✓ 정답" : "✕ 오답"}</span></summary>
+            <div className={styles.explanation}>
+              <h3>{item.question.text}</h3>
+              <ul className={styles.reviewOptions} aria-label="보기">
+                {item.question.options.map((option, optionIndex) => {
+                  const isCorrect = option.id === item.correct_option_id;
+                  const isMine = option.id === item.selected_option_id;
+                  return <li key={option.id} className={`${styles.reviewOption} ${isCorrect ? styles.reviewCorrect : isMine ? styles.reviewWrong : ""}`}>
+                    <span>{String.fromCharCode(65 + optionIndex)}. {option.text}</span>
+                    {(isCorrect || isMine) && <span className={styles.reviewTags}>{isCorrect && <strong className={styles.tagCorrect}>정답</strong>}{isMine && <strong className={styles.tagMine}>내 선택</strong>}</span>}
+                  </li>;
+                })}
+              </ul>
+              <div className={styles.explanationBox}><strong>해설</strong><p>{item.explanation}</p></div>
+            </div>
+          </details>;
+        })}</div>
         <p className={styles.reviewHint}>문제를 누르면 정답과 해설을 볼 수 있어요.</p>
       </>}
       {(failure || leaveError) && <div className={styles.error} role="alert"><p>{failure?.message ?? leaveError}</p>{!!quiz.remaining && <p>{quiz.remaining}초 후 다시 시도할 수 있어요.</p>}

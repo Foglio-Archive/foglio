@@ -13,6 +13,10 @@ import { searchMovies, type SearchPage, type SearchQuery } from "@/lib/api/movie
 import { useCatalog } from "@/lib/api/useCatalog";
 import styles from "./Search.module.css";
 
+
+// 검색어가 없으면 정렬에 맞는 목록 제목을 쓴다.
+const LIST_TITLES: Record<SearchQuery["sort"], string> = { popular: "인기 영화", rating: "평점 높은 영화", release_desc: "최신 영화", release_asc: "오래된 영화" };
+
 export function SearchView() {
   const router = useRouter();
   const pathname = usePathname();
@@ -47,11 +51,12 @@ export function SearchView() {
   // 검색, 필터, 정렬을 바꾸면 1페이지로 돌아간다(명세 WF-05).
   const update = (patch: Partial<SearchQuery>, keepPage = false) => {
     const next = { ...query, ...patch, page: keepPage ? (patch.page ?? query.page) : 1 };
-    if (next.scope === "all") next.providerCodes = [];
+    // 전체: 필터 가능한 모든 OTT를 유지한다. 내 OTT: 구독하지 않은 OTT 선택은 뺀다.
+    if (next.scope === "my_ott") next.providerCodes = next.providerCodes.filter((code) => subscriptions.includes(code));
     router.push(`${pathname}${writeQuery(next, params)}`, { scroll: keepPage });
   };
 
-  const hasFilters = query.scope === "my_ott" || query.genreIds.length > 0 || query.sort !== "popular";
+  const hasFilters = query.scope === "my_ott" || query.genreIds.length > 0 || query.providerCodes.length > 0 || query.sort !== "popular";
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -97,7 +102,7 @@ export function SearchView() {
         </>
       ) : data ? (
         <>
-          <p className={styles.count}>{query.q || query.genreIds.length || query.scope === "my_ott" ? "검색 결과" : "인기 영화"} {data.total === null ? "" : `${data.total.toLocaleString("ko-KR")}편`}</p>
+          <h2 className={styles.count}><span className={styles.countTitle}>{query.q ? "검색 결과" : LIST_TITLES[query.sort]}</span>{data.total !== null && <span className={styles.countNumber}>{data.total.toLocaleString("ko-KR")}편</span>}</h2>
           <ul className={styles.grid}>
             {data.items.map((movie) => <li key={movie.id}><MovieCard movie={movie} /></li>)}
           </ul>

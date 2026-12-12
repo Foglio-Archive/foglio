@@ -6,12 +6,20 @@
 .tabs { display: flex; gap: 10.546875px; }
 .tabs button, .providerChip { display: inline-flex; align-items: center; gap: 10px; min-height: 44.296875px; padding: 0 14px; border: 1px solid var(--color-line); border-radius: 8.4375px; background: var(--color-surface); font-size: 18px; font-weight: 700; cursor: pointer; }
 .tabs button[aria-pressed="true"] { color: white; background: var(--color-accent); border-color: var(--color-accent); }
-.tabs button:hover:not([aria-pressed="true"]), .selectControl:hover { border-color: var(--color-accent); background: var(--color-accent-soft); }
-.selectControl { position: relative; width: 232.03125px; height: 46.40625px; border: 1px solid var(--color-line); border-radius: 8.4375px; background: var(--color-surface); }
-.select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.selectText { display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 14px; font-size: 20.0390625px; line-height: 24px; font-weight: 700; }
-.selectArrow { width: 0; height: 0; border-top: 5px solid currentColor; border-right: 3px solid transparent; border-left: 3px solid transparent; }
-.selectControl:focus-within { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.tabs button:hover:not([aria-pressed="true"]), .selectControl:hover:not([aria-expanded="true"]) { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.selectWrap { position: relative; }
+.selectControl { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 232.03125px; height: 44.296875px; padding: 0 16px; border: 1px solid var(--color-line); border-radius: 8.4375px; background: var(--color-surface); font-size: 18px; font-weight: 700; cursor: pointer; }
+.selectControl[aria-expanded="true"] { border-color: var(--color-accent); }
+.selectControl svg { flex-shrink: 0; transition: transform 0.15s; }
+.selectControl[aria-expanded="true"] svg { transform: rotate(180deg); }
+.selectPanel { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 100%; padding: 8px; border: 1px solid var(--color-line); border-radius: 10.546875px; background: #fffaf2; box-shadow: 0 12px 30px rgb(33 29 27 / 12%); }
+.selectOptions { display: grid; gap: 6px; }
+.selectOption { position: relative; display: flex; align-items: center; min-height: 42px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.selectOption:hover { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.selectOption input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.selectOption:has(input:checked) { background: var(--color-accent); border-color: var(--color-accent); color: #fffaf2; }
+.selectOption:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.selectControl:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
 .stats > div { position: relative; min-width: 0; min-height: 122.34375px; padding: 17px 20px 16px; border: 1px solid var(--color-line); border-radius: 8.4375px; background: var(--color-surface); }
 .stats dt { color: var(--color-ink-muted); font-size: 18.984375px; line-height: 23px; }
@@ -88,10 +96,12 @@
 .personFilters label { display: flex; align-items: center; gap: 8px; }
 .personFilters select { min-height: 44px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-surface); padding: 0 12px; }
 .watchlistTools { justify-content: flex-start; gap: 10.546875px; }
-.watchlistTools .select { margin-left: auto; }
 .watchlistSort { margin-left: auto; }
-.providerChip { gap: 8px; min-width: 147.65625px; justify-content: center; cursor: default; }
-.providerChip img { width: 34px; height: 21px; object-fit: contain; }
+.watchlistTools { align-items: center; }
+.watchlistScope { flex-wrap: wrap; }
+.watchlistScope .providerChip { flex: 0 0 auto; justify-content: center; width: 76px; min-width: 0; padding: 0 10px; cursor: pointer; }
+.watchlistScope .providerChip[aria-pressed="true"] { color: var(--color-accent); background: var(--color-accent-soft); border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.providerChip img { width: 40px; height: 26px; object-fit: contain; }
 .watchlistGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 25.3125px; margin-top: 42.1875px; }
 .watchlistGrid h2 { font-size: 24.2578125px; line-height: 29px; }
 .watchlistGrid .watchlistTitle { font-size: 24.2578125px; line-height: 29px; }
@@ -104,20 +114,21 @@
   .page { padding-top: 56.9296875px; }
   .header h1 { font-size: 48.515625px; line-height: 58px; }
   .header p { margin-top: 7.390625px; font-size: 22.1484375px; }
-  .reportHeader .selectControl { align-self: flex-start; width: 210.9375px; height: 52.734375px; margin-top: 22.1484375px; }
+  .reportHeader .selectWrap { align-self: flex-start; margin-top: 22.1484375px; }
+  .reportHeader .selectControl { width: 210.9375px; height: 52.734375px; }
   .toolbar, .stats { margin-top: 29.8984375px; }
   .tabs button { width: 168.75px; padding: 0 14px; font-size: 20.0390625px; }
   .stats { width: calc(100% - 25.3125px); gap: 29.53125px; }
   .stats dd { font-size: 40.078125px; }
   .artistGrid { width: calc(100% - 20.0390625px); }
-  .watchlistGrid { width: calc(100% - 23.203125px); }
-  .watchlistTools .tabs button { width: 147.65625px; }
+  .watchlistGrid { width: calc(100% - 23.203125px); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .watchlistTools .tabs button:not(.providerChip) { width: 120px; }
 }
 @media (min-width: 1600px) {
   .charts { grid-template-columns: 506.25px minmax(0, 1fr); }
   .genreChart { padding-left: 16.875px; }
   .legend li { font-size: 23px; }
-  .artistGrid, .watchlistGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .artistGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .artistCard { min-height: 432.421875px; }
   .artistLink h2 { font-size: 24.2578125px; }
   .artistLink > p { font-size: 18.984375px; }

@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import styles from "./AuthScreens.module.css";
 
@@ -19,9 +18,9 @@ export function AuthSplitLayout({ title, description, children }: { title: strin
         />
         {/* Figma "Cinema hero / contrast overlay": #20242A, 불투명도 18% */}
         <div aria-hidden="true" className={styles.heroOverlay} />
-        <Link href="/" className={styles.heroLogo} aria-label="Foglio 홈">
+        <div className={styles.heroLogo}>
           <Image src="/brand/foglio-logo-white.png" alt="Foglio" width={170} height={78} loading="eager" />
-        </Link>
+        </div>
         <p className={styles.heroTitle}>
           THE CINEMA
           <br />
@@ -31,9 +30,9 @@ export function AuthSplitLayout({ title, description, children }: { title: strin
 
       <section className={styles.panel}>
         <div className={styles.content}>
-          <Link href="/" className={styles.mobileLogo} aria-label="Foglio 홈">
+          <div className={styles.mobileLogo}>
             <Image src="/brand/foglio-logo.png" alt="Foglio" width={132} height={60} loading="eager" />
-          </Link>
+          </div>
           <h1 className={styles.title}>{title}</h1>
           <p className={styles.description}>{description}</p>
           <div className={styles.formSlot}>{children}</div>

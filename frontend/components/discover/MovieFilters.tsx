@@ -15,10 +15,12 @@ export function MovieFilters({ query, update, subscriptions, classes = baseStyle
   genres: Genre[]; providers: Provider[]; classes?: Record<string, string>; sorts?: { value: SearchSort; label: string }[]; showProviderFilter?: boolean; extra?: ReactNode;
 }) {
   const styles = classes;
-  const providerFilter = (<Dropdown classes={styles} label={query.providerCodes.length ? `OTT ${query.providerCodes.length}` : "OTT"} active={query.providerCodes.length > 0} disabled={query.scope !== "my_ott" || subscriptions.length === 0} disabledHint="내 OTT를 고르면 구독 중인 OTT로 좁힐 수 있어요">
+  // 전체 범위에서는 필터 가능한 모든 OTT를, 내 OTT 범위에서는 구독 중인 OTT만 고를 수 있다.
+  const choices = providers.filter((provider) => provider.available_for_filter && (query.scope === "all" || subscriptions.some((code) => code === provider.code)));
+  const providerFilter = (<Dropdown classes={styles} label={query.providerCodes.length ? `OTT ${query.providerCodes.length}` : "OTT"} active={query.providerCodes.length > 0} disabled={choices.length === 0} disabledHint="구독 중인 OTT를 개인 설정에서 골라 주세요">
           <fieldset className={styles.options}>
-            <legend className="sr-only">구독 OTT 선택</legend>
-            {providers.filter((provider) => provider.available_for_filter && subscriptions.some((code) => code === provider.code)).map((provider) => (
+            <legend className="sr-only">{query.scope === "all" ? "OTT 선택" : "구독 OTT 선택"}</legend>
+            {choices.map((provider) => (
               <label key={provider.code} className={styles.option}>
                 <input type="checkbox" checked={query.providerCodes.some((code) => code === provider.code)} onChange={() => update({ providerCodes: toggle(query.providerCodes, provider.code as ProviderCode) })} />
                 <Image src={`/ott/${provider.code}.png`} alt="" width={24} height={24} className="h-6 w-6 object-contain" />{provider.name}
@@ -43,7 +45,7 @@ export function MovieFilters({ query, update, subscriptions, classes = baseStyle
           {query.genreIds.length > 0 && <button type="button" className={styles.reset} onClick={() => update({ genreIds: [] })}>장르 선택 해제</button>}
         </Dropdown>
         {showProviderFilter && providerFilter}
-        {extra ?? <Dropdown classes={styles} label={sorts.find((option) => option.value === query.sort)?.label ?? "인기순"}>
+        {extra ?? <Dropdown classes={styles} closeOnSelect label={sorts.find((option) => option.value === query.sort)?.label ?? "인기순"}>
           <div role="radiogroup" aria-label="정렬" className={styles.options}>
             {sorts.map((option) => (
               <label key={option.value} className={styles.option}>

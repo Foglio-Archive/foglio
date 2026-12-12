@@ -35,7 +35,7 @@ export function PersonView({ id }: { id: number }) {
   }, [key]);
   const current = result?.key === key ? result : null;
   const person = current?.person;
-  return <DiscoverShell title={person?.name ?? "아티스트 필모그래피"} subtitle="아티스트의 작품 목록">
+  return <DiscoverShell title={person?.name ?? "아티스트 필모그래피"} subtitle="아티스트의 작품 목록" backLabel="뒤로" historyBack>
     {!current ? <div role="status" aria-label="인물 정보 불러오는 중"><Skeleton className="h-48 motion-reduce:animate-none" /></div> : current.missing ? <EmptyState message="인물을 찾을 수 없어요." /> : current.error ? <ErrorState message={tasteErrorMessage(current.error, "인물 정보를 불러오지 못했어요.")} onRetry={() => setAttempt((value) => value + 1)} /> : person && current.movies && <>
       <div className={tasteStyles.personHeader}><div className={tasteStyles.personPortrait}><ArtistPortrait name={person.name} url={person.profile_url} sizes="128px" /></div><div>{person.original_name && <p className="mb-3 text-ink-muted">{person.original_name}</p>}<RoleBadges roles={person.roles} /></div><FavoriteArtistButton id={person.id} name={person.name} favorite={person.favorite} /></div>
       {person.biography && <details className={tasteStyles.personBio}><summary>아티스트 소개</summary><p>{person.biography}</p></details>}

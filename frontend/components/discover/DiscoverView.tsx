@@ -19,9 +19,12 @@ import styles from "./Discover.module.css";
 const classes = { ...shared, ...styles };
 
 // 모든 더보기 화면은 같은 머리말과 구분선을 사용한다.
-export function DiscoverShell({ title, subtitle, backHref = "/", backLabel = "홈", children }: { title: string; subtitle: string; backHref?: string; backLabel?: string; children: ReactNode }) {
+// historyBack: 들어온 화면이 여러 곳인 페이지(인물)는 브라우저 기록으로 돌아가고, 기록이 없으면 backHref로 간다.
+export function DiscoverShell({ title, subtitle, backHref = "/", backLabel = "홈", historyBack = false, children }: { title: string; subtitle: string; backHref?: string; backLabel?: string; historyBack?: boolean; children: ReactNode }) {
   return <section className={styles.page} aria-label={title}>
-    <Link href={backHref} className={styles.back}>‹ <span>{backLabel}</span></Link>
+    {historyBack
+      ? <button type="button" aria-label="뒤로가기" className={styles.back} onClick={() => { if (window.history.length > 1) window.history.back(); else window.location.assign(backHref); }}>‹ <span>{backLabel}</span></button>
+      : <Link href={backHref} className={styles.back}>‹ <span>{backLabel}</span></Link>}
     <header className={styles.head}><h1 className={styles.title}>{title}</h1><p className={styles.subtitle}>{subtitle}</p></header>
     <div className={styles.divider} />
     {children}
@@ -72,7 +75,8 @@ export function DiscoverView({ collection }: { collection: DiscoverCollection })
   // 조건을 바꾸면 첫 페이지로, 페이지 이동은 화면 위로 돌아간다.
   const update = (patch: Partial<SearchQuery>, keepPage = false) => {
     const next = { ...query, ...patch, page: keepPage ? patch.page ?? query.page : 1 };
-    if (next.scope === "all") next.providerCodes = [];
+    // 전체: 필터 가능한 모든 OTT를 유지한다. 내 OTT: 구독하지 않은 OTT 선택은 뺀다.
+    if (next.scope === "my_ott") next.providerCodes = next.providerCodes.filter((code) => subscriptions.includes(code));
     router.push(`${pathname}${writeQuery(next, params, defaultSort)}`, { scroll: keepPage });
   };
   const sorts = SORTS.map((sort) => ({ ...sort, label: sort.value === "popular" ? "추천순" : sort.value === "release_asc" && "section" in collection && collection.section === "upcoming" ? "개봉일순" : sort.label }));

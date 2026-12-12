@@ -12,7 +12,9 @@ import { useToast } from "@/components/ui/Toast";
 import { isApiError } from "@/lib/api/errors";
 import { useCatalog } from "@/lib/api/useCatalog";
 import { deleteWatchlist, getWatchlist, recordErrorMessage } from "@/lib/api/records";
+import { PROVIDERS } from "@/lib/design/providers";
 import type { WatchlistItem, WatchlistPage, WatchlistQuery, WatchlistSort } from "@/lib/types/archive";
+import type { ProviderCode } from "@/lib/types/auth";
 
 import { useRecordsVersion } from "./useWatched";
 import styles from "./Archive.module.css";
@@ -28,26 +30,30 @@ const SORTS: { value: WatchlistSort; label: string }[] = [
 // 홈, 상세와 같은 OTT 로고 원본을 쓴다.
 const LOGO_CODES = new Set(["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"]);
 
+const providerName = (code: ProviderCode) => PROVIDERS.find((item) => item.code === code)?.name ?? code;
+
 type Result = { key: string; pages: WatchlistPage[]; failed: unknown };
 
 // 조건(범위, 정렬)과 불러온 페이지 수를 묶어 늦게 온 응답이 새 조건의 결과를 덮지 않게 한다.
-function useWatchlist(scope: WatchlistQuery["scope"], sort: WatchlistSort) {
+// provider: 고른 구독 OTT 하나(없으면 전체). 구독 OTT 필터는 scope=my_ott + provider_codes로 보낸다.
+function useWatchlist(provider: ProviderCode | null, sort: WatchlistSort) {
+  const scope: WatchlistQuery["scope"] = provider ? "my_ott" : "all";
   const version = useRecordsVersion();
   const [attempt, setAttempt] = useState(0);
   const [pageCount, setPageCount] = useState(1);
   const [result, setResult] = useState<Result | null>(null);
-  const base = JSON.stringify([scope, sort]);
+  const base = JSON.stringify([provider, sort]);
   const key = JSON.stringify([base, version, attempt, pageCount]);
 
   useEffect(() => {
     const controller = new AbortController();
     // 더 보기로 늘린 페이지까지 다시 받아 변경 뒤에도 같은 범위를 유지한다.
-    Promise.all(Array.from({ length: pageCount }, (_, index) => getWatchlist({ scope, sort, page: index + 1 }, controller.signal))).then(
+    Promise.all(Array.from({ length: pageCount }, (_, index) => getWatchlist({ scope, sort, page: index + 1, providerCodes: provider ? [provider] : [] }, controller.signal))).then(
       (pages) => setResult({ key, pages, failed: null }),
       (error: unknown) => !controller.signal.aborted && setResult({ key, pages: [], failed: error }),
     );
     return () => controller.abort();
-    // key가 scope, sort, version, attempt, pageCount를 모두 담는다.
+    // key가 provider, sort, version, attempt, pageCount를 모두 담는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -93,7 +99,7 @@ function WatchlistCard({ item, busy, onRemove }: { item: WatchlistItem; busy: bo
       <Link href={`/movies/${movie.id}`} className={styles.posterLink}>
         <Poster title={movie.title} posterUrl={movie.poster_url} posterPath={movie.poster_path} genreIds={movie.genre_ids} sizes="(max-width: 1023px) 50vw, 243px" className={styles.posterImage} />
         <p title={movie.title} className={`${styles.posterTitle} ${tasteStyles.watchlistTitle}`}>{movie.title}</p>
-        <p className={styles.posterMeta}>{[movie.release_year, movie.rating === null ? null : `평점 ${movie.rating.toFixed(1)}`].filter((value) => value !== null).join(" / ")}</p>
+        <p className={styles.posterMeta}>{movie.release_year}{movie.release_year !== null && movie.rating !== null && " / "}{movie.rating !== null && <span aria-label={`평점 ${movie.rating.toFixed(1)}`}>★ {movie.rating.toFixed(1)}</span>}</p>
       </Link>
       <Providers item={item} />
       <div className={tasteStyles.watchlistActions}><button type="button" disabled={busy} onClick={onRemove} aria-label={`${movie.title} 보고 싶은 목록에서 빼기`} className="disabled:cursor-wait disabled:opacity-60">{busy ? "빼는 중..." : "북마크 해제"}</button><Link href={`/movies/${movie.id}`} aria-label={`${movie.title} 상세 보기`}>상세 보기</Link></div>
@@ -105,10 +111,10 @@ function WatchlistCard({ item, busy, onRemove }: { item: WatchlistItem; busy: bo
 export function WatchlistView() {
   const show = useToast();
   const catalog = useCatalog();
-  const [scope, setScope] = useState<WatchlistQuery["scope"]>("all");
+  const [provider, setProvider] = useState<ProviderCode | null>(null);
   const [sort, setSort] = useState<WatchlistSort>("recent");
   const [removing, setRemoving] = useState<number | null>(null);
-  const { pages, error, loading, retry, more, reset } = useWatchlist(scope, sort);
+  const { pages, error, loading, retry, more, reset } = useWatchlist(provider, sort);
   const last = pages?.[pages.length - 1] ?? null;
   const items = pages?.flatMap((page) => page.items) ?? [];
   const truncated = pages?.some((page) => page.truncated) ?? false;
@@ -139,14 +145,14 @@ export function WatchlistView() {
         <h1 id="watchlist-title">보고 싶은 목록</h1>
         <p>{subtitle}</p>
         <div className={`${tasteStyles.toolbar} ${tasteStyles.watchlistTools}`}>
-          <div role="group" aria-label="OTT 범위" className={tasteStyles.tabs}>
-            {(["all", "my_ott"] as const).map((option) => (
-              <button key={option} type="button" aria-pressed={scope === option} onClick={() => { setScope(option); reset(); }}>
-                {option === "all" ? "전체" : "내 OTT"}
+          <div role="group" aria-label="OTT 범위" className={`${tasteStyles.tabs} ${tasteStyles.watchlistScope}`}>
+            <button type="button" aria-pressed={provider === null} onClick={() => { setProvider(null); reset(); }}>전체</button>
+            {catalog.subscriptions.map((code) => (
+              <button key={code} type="button" aria-pressed={provider === code} title={providerName(code)} aria-label={`${providerName(code)}에서 볼 수 있는 작품만 보기`} className={tasteStyles.providerChip} onClick={() => { setProvider(provider === code ? null : code); reset(); }}>
+                <ProviderLogo code={code} />
               </button>
             ))}
           </div>
-          {catalog.subscriptions.map((code) => <span key={code} className={tasteStyles.providerChip} title="내 구독 OTT"><ProviderLogo code={code} label /></span>)}
           <div className={tasteStyles.watchlistSort}>
             <TasteSelect label="정렬" value={sort} options={SORTS} onChange={(value) => { setSort(value as WatchlistSort); reset(); }} />
           </div>
@@ -163,7 +169,7 @@ export function WatchlistView() {
         <div className={tasteStyles.state}><ErrorState message={errorMessage} onRetry={retry} /></div>
       ) : items.length === 0 ? (
         <div className={tasteStyles.state}>
-          <EmptyState message={scope === "my_ott" ? "내 OTT에서 볼 수 있는 담아 둔 작품이 없어요." : "아직 담아 둔 작품이 없어요."} action={<Link href="/search" className="text-accent underline underline-offset-4">영화 탐색하기</Link>} />
+          <EmptyState message={provider ? `${providerName(provider)}에서 볼 수 있는 담아 둔 작품이 없어요.` : "아직 담아 둔 작품이 없어요."} action={<Link href="/search" className="text-accent underline underline-offset-4">영화 탐색하기</Link>} />
         </div>
       ) : (
         <>

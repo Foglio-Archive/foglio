@@ -54,15 +54,17 @@
   .avatarRow { align-items: flex-start; gap: 25.31px; margin-top: 21.95px; }
   .avatar { width: 101.25px; height: 101.25px; }
   .avatarButton { width: 263.672px; height: 48.516px; margin-top: 15.82px; font-size: 20.039px; }
-  .fields { grid-template-columns: 474.609px 527.344px; gap: 0 42.19px; margin-top: 30.59px; }
+  .fields { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 0 42.19px; margin-top: 30.59px; }
   .field { gap: 10.75px; }
   .label { font-size: 18.984px; line-height: 23px; }
   .input { font-size: 20.039px; }
   .joined { margin-top: 17.93px; font-size: 18.984px; line-height: 23px; }
   .ottTitle { margin-top: 35px; line-height: 30px; }
-  .ottGrid { grid-template-columns: repeat(4, 139.219px); gap: 10.7px 10.78px; margin-top: 1.12px; }
+  /* OTT와 장르가 같은 7열 격자를 써서 칸 경계가 맞는다. OTT는 한 줄에 4개(1~4열)다. */
+  .ottGrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10.7px 12px; margin-top: 1.12px; }
+  .ottGrid > :nth-child(4n + 1) { grid-column-start: 1; }
   .genreTitle { margin-top: 36.64px; }
-  .genreGrid { grid-template-columns: repeat(7, 136px); gap: 6.7px 15.33px; margin-top: 14.06px; }
+  .genreGrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6.7px 12px; margin-top: 14.06px; }
   .genreChip { padding-right: 8px; font-size: 20.039px; }
   .actions { margin-top: 19.7px; }
   .logout { width: 210.938px; height: 58.008px; font-size: 20.039px; }

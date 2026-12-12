@@ -29,7 +29,7 @@ export function writeQuery(query: SearchQuery, keep: URLSearchParams, defaultSor
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.scope === "my_ott") params.set("scope", "my_ott");
   if (query.genreIds.length) params.set("genre_ids", query.genreIds.join(","));
-  if (query.scope === "my_ott" && query.providerCodes.length) params.set("provider_codes", query.providerCodes.join(","));
+  if (query.providerCodes.length) params.set("provider_codes", query.providerCodes.join(","));
   if (query.sort !== defaultSort) params.set("sort", query.sort);
   if (query.page > 1) params.set("page", String(query.page));
   // 홈의 기간 조건을 더보기에서도 유지한다.
