@@ -1,6 +1,8 @@
-"""Container start gate: storage check -> alembic upgrade head -> seed check.
+"""Container start gate: storage check -> alembic upgrade head -> seed check -> OTT mapping.
 
-Exits non-zero on any failure so uvicorn never starts on an unmigrated DB.
+Exits non-zero on any failure of the first three so uvicorn never starts on an unmigrated DB.
+The OTT mapping step (providers.ensure) only logs its failure: TMDB being down must not keep
+the API from starting, and the mapping can be retried by hand (README).
 Run as: python -m app.prestart && exec uvicorn ...
 """
 
@@ -11,11 +13,13 @@ from pathlib import Path
 
 from alembic import command
 from sqlalchemy import func, make_url, select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import engine
 from app.core.migrations import alembic_config
 from app.models import Genre, Provider
+from app.services import providers
 
 # Minimum catalog seeded by revision 0001.
 MIN_GENRES = 19
@@ -46,7 +50,9 @@ def check_seed() -> None:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
-    log.setLevel(logging.INFO)  # alembic.ini lowers the root logger to WARN
+    # alembic.ini lowers the root logger to WARN; keep our start-up steps visible.
+    for name in ("prestart", "app.providers"):
+        logging.getLogger(name).setLevel(logging.INFO)
     try:
         check_storage(settings.database_url)
         command.upgrade(alembic_config(), "head")
@@ -54,6 +60,8 @@ def main() -> int:
     except Exception:
         log.exception("prestart failed; not starting the API")
         return 1
+    with Session(engine, expire_on_commit=False) as db:
+        providers.ensure(db)  # logs and returns False on failure; the API still starts
     return 0
 
 

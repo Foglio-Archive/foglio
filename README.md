@@ -61,6 +61,24 @@ uvicorn app.main:app --reload --port 8000
 
 로컬 실행 시 Web의 기본 DB는 `services/web/foglio.db`입니다. Web은 `uvicorn` 전에 `alembic upgrade head`(또는 `python -m app.prestart`)를 실행해야 Readiness가 200이 됩니다. 컨테이너는 기동 시 자동으로 수행합니다.
 
+### OTT 공급자 매핑 (Web 기동 시 자동)
+
+`python -m app.prestart`는 마이그레이션과 시드 확인 뒤 OTT 매핑을 확인합니다(`app/services/providers.py`의 `ensure`).
+
+- 검증된 OTT 7개(`VERIFIED`)가 모두 `available_for_filter=1`이고 TMDB ID가 맞으면 아무것도 바꾸지 않고 TMDB도 부르지 않습니다. 로그: `provider mapping ok`.
+- 새 DB이거나 일부가 빠져 있으면, 빠진 코드만 TMDB KR 공급자 목록으로 확인한 뒤 갱신합니다. 로그: `provider sync done: updated ...`. 쿠팡플레이는 검증 전이라 계속 0입니다.
+- OTT 코드(행)를 새로 만들거나 지우지 않습니다. 사용자 구독(`user_providers`)과 기록은 건드리지 않습니다.
+- TMDB 장애, 시간 초과, 토큰 오류가 나면 기존 값을 그대로 두고 Web은 정상 기동합니다. 이때 성공 로그는 남기지 않고 `ERROR [app.providers] provider sync failed ... retry: ...`를 남깁니다. 목록에 없는 ID가 있으면 `provider sync incomplete: still unmapped ...`입니다.
+
+복구 방법:
+
+1. 로그에서 `provider sync failed` 또는 `incomplete`를 확인합니다.
+2. TMDB 토큰(`TMDB_API_TOKEN`)과 TMDB 상태를 확인합니다.
+3. 재시도: Web을 다시 시작하면 빠진 코드만 다시 동기화합니다. 재시작 없이 하려면 Web 컨테이너 안에서 `python -m app.services.providers sync`를 실행합니다. 여러 번 실행해도 결과는 같습니다(이미 맞는 행은 `updated: (none)`).
+4. 매핑을 바꾸기 전에 `python -m app.services.providers report`로 현재 TMDB KR 목록을 확인할 수 있습니다.
+
+운영(EKS)에서 수동 명령을 실행할 때는 별도 승인을 받습니다.
+
 ## 검증
 
 ```powershell

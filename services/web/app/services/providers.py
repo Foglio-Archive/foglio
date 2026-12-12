@@ -7,6 +7,9 @@ their row unchanged, so they stay available_for_filter=0 until verified.
 
     python -m app.services.providers report   # print the live KR list for review
     python -m app.services.providers sync     # apply VERIFIED (idempotent)
+
+Web start-up (app.prestart) calls ensure(): it syncs only codes that are not mapped yet and
+never stops the API when TMDB is down (README "OTT 공급자 매핑" has the recovery steps).
 """
 
 import json
@@ -65,6 +68,59 @@ def sync(db: Session, verified: dict[str, list[int]] = VERIFIED) -> list[str]:
             updated.append(provider.code)
     db.commit()
     return updated
+
+
+def unmapped_codes(db: Session, verified: dict[str, list[int]] = VERIFIED) -> list[str]:
+    """Verified codes whose row is not active with exactly the verified ids (read only)."""
+    rows = {p.code: p for p in db.scalars(select(Provider).where(Provider.code.in_(verified)))}
+    missing = []
+    for code, ids in verified.items():
+        row = rows.get(code)
+        if row is None:
+            continue  # seed rows are checked by prestart; sync never creates rows
+        try:
+            current = json.loads(row.tmdb_provider_ids_json)
+        except ValueError:
+            current = None
+        if row.available_for_filter != 1 or current != sorted(set(ids)):
+            missing.append(code)
+    db.rollback()  # end the read transaction before sync() takes the write lock
+    return sorted(missing)
+
+
+def ensure(db: Session, verified: dict[str, list[int]] = VERIFIED) -> bool:
+    """Start-up check. Calls TMDB only when a verified code is unmapped; never raises.
+
+    Returns True only when every verified code is active afterwards. On failure the
+    existing rows are kept (sync() writes nothing before TMDB answers) and the API still
+    starts; the error log names the manual retry command.
+    """
+    retry = "retry: python -m app.services.providers sync"
+    try:
+        missing = unmapped_codes(db, verified)
+        if not missing:
+            log.info(
+                "provider mapping ok: %d verified codes active (TMDB not called)", len(verified)
+            )
+            return True
+        log.info("provider mapping missing: %s; syncing from TMDB", ", ".join(missing))
+        updated = sync(db, {code: verified[code] for code in missing})
+        still = unmapped_codes(db, verified)
+    except TmdbError as exc:
+        db.rollback()
+        log.error("provider sync failed: TMDB %s; existing mappings kept, API starts (%s)",
+                  exc.code, retry)  # fmt: skip
+        return False
+    except Exception:
+        db.rollback()
+        log.exception("provider sync failed; existing mappings kept, API starts (%s)", retry)
+        return False
+    if still:
+        log.error("provider sync incomplete: still unmapped %s (updated: %s; %s)",
+                  ", ".join(still), ", ".join(updated) or "none", retry)  # fmt: skip
+        return False
+    log.info("provider sync done: updated %s", ", ".join(updated) or "none")
+    return True
 
 
 def main(argv: list[str]) -> int:
