@@ -15,7 +15,7 @@
 | 10 | AI 배포, Bedrock 호출 | 완료 |
 | 11 | Game, Frontend, ALB | 완료. Frontend Sync는 **B가 `hyeji` 계정으로 수행** (상준 지시) |
 | 12 | 브라우저 통합 기능 검증 | 9/9 통과 (Kino는 조치 후) |
-| 13 | 모니터링·비용 | 완료. Grafana UI 화면 증적(A/B 각자)은 미완 |
+| 13 | 모니터링·비용 | 완료. Grafana UI 화면 증적: B 완료(12-12), A는 A가 따로 |
 
 ## 1. 사전 조치: B 공인 IP 변경 (EKS API, ALB 허용 CIDR)
 
@@ -129,7 +129,12 @@ PVC foglio-db Bound, 같은 PV 유지
 - Pod 메모리: web 93Mi, ai 53Mi, game 42Mi, frontend 47Mi.
 - NodePool `foglio-workload` 사용량: cpu 2, 노드 1. 상한(cpu 4 / memory 16Gi)은 변경하지 않음.
 - 예산: 월 30 USD 중 13.663 USD. ALB 1개, EBS 볼륨 1개.
-- 미완: Grafana UI 화면 쿼리 증적 (A, B 각자 계정).
+- Grafana UI 조회 (B): 2026-12-12 14:21 KST(05:21:22Z), B가 Grafana 관리자 계정으로 직접 로그인해 `Foglio 필수 지표` 대시보드(데이터 소스 Prometheus, 네임스페이스 `foglio`, 최근 30분)를 조회했다. 접속은 `kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3002:80`.
+  - 화면: 노드 CPU 7.43%, 노드 메모리 71.3%, Pod 메모리 web 185 MiB·frontend 84.4 MiB·ai 59.5 MiB·game 43.1 MiB, Pod 재시작 0, Deployment 4개 desired 1 / ready 1. "No data" 패널 0개.
+  - 캡처: `docs/evidence/FGL-16-B/grafana-b-20261212.jpg`
+  - A 계정 조회 증적은 A가 따로 남긴다.
+
+![Grafana Foglio 필수 지표 (B 조회)](FGL-16-B/grafana-b-20261212.jpg)
 
 ## 8. 최종 상태 (21:12)
 
