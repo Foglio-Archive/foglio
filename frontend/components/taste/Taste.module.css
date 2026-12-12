@@ -149,6 +149,11 @@
   .artistCard { padding: 10px 10px 48px; min-height: 0; }
   .artistLink h2 { font-size: 18px; }
   .artistLink .roles, .artistLink > p { font-size: 14px; }
+  .watchlistScope { flex: 1 1 100%; gap: 8px; }
+  .watchlistScope > button:first-child { flex: 0 0 auto; width: 72px; }
+  .watchlistScope .providerChip { width: 64px; }
+  .watchlistSort { flex: 1 1 100%; margin-left: 0; }
+  .watchlistSort .selectWrap, .watchlistSort .selectControl { width: 100%; }
   .watchlistGrid h2 { font-size: 19px; }
   .watchlistGrid .watchlistTitle { font-size: 19px; }
   .personHeader { gap: 12px; }
