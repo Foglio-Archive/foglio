@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: ai
-        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-ai@sha256:f3356d7a7c790572bcc6f2eb1d8f55dc36cf1a380bc43f2251183e55ca248121
+        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-ai@sha256:9aff2c7834dae35e600c7b89de0509f80ec2335fc9a224f486f68d643b04abd3
         ports:
         - name: http
           containerPort: 8000
