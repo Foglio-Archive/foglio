@@ -91,6 +91,7 @@ export async function saveRating(movieId: number, rating: number | null): Promis
 // GET /api/me/watchlist. 내 OTT 범위에서 일부 작품 확인이 실패하면 truncated=true, total=null이다.
 export function getWatchlist(query: WatchlistQuery, signal?: AbortSignal): Promise<WatchlistPage> {
   const params = new URLSearchParams({ scope: query.scope, sort: query.sort, page: String(query.page), page_size: String(MAX_PAGE_SIZE) });
+  if (query.providerCodes?.length) params.set("provider_codes", query.providerCodes.join(","));
   return apiRequest(`/api/me/watchlist?${params}`, { signal });
 }
 

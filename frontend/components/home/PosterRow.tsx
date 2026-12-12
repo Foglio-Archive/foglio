@@ -1,7 +1,11 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
+"use client";
 
+import Link from "next/link";
+import { Children, type ReactNode } from "react";
+
+import { ArrowButton } from "@/components/home/PopularCarousel";
 import { Poster } from "@/components/movie/Poster";
+import { useScrollRow } from "@/components/ui/useScrollRow";
 import type { SectionItem } from "@/lib/types/movie";
 import styles from "./Home.module.css";
 
@@ -16,9 +20,24 @@ export function MovieCard({ item, caption }: { item: SectionItem; caption: React
   </div>;
 }
 
-// 목록만 스크롤해 모바일 문서 전체가 가로로 넘치지 않게 한다.
-export function PosterRow({ items, caption }: { items: SectionItem[]; caption: (item: SectionItem) => ReactNode }) {
-  return <ul className={styles.row}>{items.map((item) => <li key={item.id}><MovieCard item={item} caption={caption(item)} /></li>)}</ul>;
+// 홈 가로 줄 공통: 목록만 스크롤해 모바일 문서 전체가 가로로 넘치지 않게 하고, 양옆에 이전/다음 버튼을 둔다.
+// 스크롤할 것이 없으면 버튼을 숨기고, 모바일(639px 이하)은 터치 스크롤만 쓴다.
+export function ScrollRow({ ordered = false, className = "", listClassName = styles.row, noun = "영화", children }: { ordered?: boolean; className?: string; listClassName?: string; noun?: string; children: ReactNode }) {
+  const { ref, measure, move, edge, scrollable } = useScrollRow(Children.count(children));
+  const List = ordered ? "ol" : "ul";
+  return <div className={`${styles.scrollRow} ${className}`}>
+    <List ref={ref} className={listClassName} onScroll={measure}>{children}</List>
+    {scrollable && <>
+      <ArrowButton direction="prev" noun={noun} disabled={edge.start} onClick={() => move(-1)} />
+      <ArrowButton direction="next" noun={noun} disabled={edge.end} onClick={() => move(1)} />
+    </>}
+  </div>;
+}
+
+// 내 OTT 줄은 화살표 없이 둔다(FGL-16 30번 제외 대상).
+export function PosterRow({ items, caption, arrows = true }: { items: SectionItem[]; caption: (item: SectionItem) => ReactNode; arrows?: boolean }) {
+  const cards = items.map((item) => <li key={item.id}><MovieCard item={item} caption={caption(item)} /></li>);
+  return arrows ? <ScrollRow>{cards}</ScrollRow> : <ul className={styles.row}>{cards}</ul>;
 }
 
 // 평점이 없는 작품은 연도만 표시한다.

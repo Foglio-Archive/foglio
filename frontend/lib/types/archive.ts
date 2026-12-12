@@ -48,4 +48,4 @@ export type WatchlistItem = {
 export type WatchlistPage = MoviePage<WatchlistItem>;
 
 export type WatchlistSort = "recent" | "title" | "rating" | "release_desc";
-export type WatchlistQuery = { scope: "all" | "my_ott"; sort: WatchlistSort; page: number };
+export type WatchlistQuery = { scope: "all" | "my_ott"; sort: WatchlistSort; page: number; providerCodes?: string[] };

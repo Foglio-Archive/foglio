@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -9,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { completeOnboarding, getMe } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/errors";
 import { GENRES } from "@/lib/design/genres";
-import { PROVIDERS } from "@/lib/design/providers";
+import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { ProviderCode } from "@/lib/types/auth";
 import styles from "./AuthScreens.module.css";
 
@@ -33,7 +32,7 @@ function ChoiceCard({ label, selected, onToggle, providerCode, disabled }: {
       className={styles.choice}
     >
       {providerCode && (
-        <Image src={`/ott/${providerCode}.png`} alt="" width={54} height={34} unoptimized
+        <Image src={ottLogoSrc(providerCode)} alt="" width={54} height={34} unoptimized
           className={`${styles.providerLogo} ${providerCode === "prime_video" ? styles.wordmark : ""}`} />
       )}
       {!wordmarkOnly && <span className={styles.choiceLabel}>{label}</span>}
@@ -66,7 +65,7 @@ export function OnboardingFlow() {
     const controller = new AbortController();
     getMe(controller.signal)
       .then((user) => {
-        if (user.onboarding_completed) router.replace("/");
+        if (user.onboarding_completed) window.location.replace("/");
       })
       .catch((reason) => {
         if (reason instanceof ApiError && reason.status === 401) router.replace("/login");
@@ -79,14 +78,15 @@ export function OnboardingFlow() {
     setError(null);
     try {
       await completeOnboarding(providerCodes, genreIds);
-      router.push("/");
+      // 전체 이동으로 홈을 연다. 클라이언트 이동은 캐시된 "/ -> /onboarding" 리다이렉트를 다시 쓸 수 있다.
+      window.location.replace("/");
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) {
         router.replace("/login");
       } else if (reason instanceof ApiError && reason.code === "ONBOARDING_ALREADY_COMPLETED") {
         // 다른 값으로 이미 완료된 계정. 서버 상태를 다시 읽고 홈으로 보낸다(설정 변경은 개인 설정에서).
         await getMe().catch(() => null);
-        router.replace("/");
+        window.location.replace("/");
       } else {
         // 선택한 OTT, 장르는 그대로 두고 다시 시도할 수 있게 한다.
         setError("설정을 저장하지 못했어요. 다시 시도해 주세요.");
@@ -99,9 +99,9 @@ export function OnboardingFlow() {
 
   return (
     <div className={styles.onboarding}>
-      <Link href="/" aria-label="Foglio 홈" className={styles.brand}>
+      <div className={styles.brand}>
         <Image src="/brand/foglio-logo.png" alt="Foglio" width={150} height={68} loading="eager" />
-      </Link>
+      </div>
 
       <section className={`${styles.onboardingSection} ${step === 1 ? styles.ottSection : ""}`} aria-busy={saving}>
         <p className={styles.step}>STEP 0{step} / 02</p>

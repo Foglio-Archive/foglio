@@ -114,6 +114,7 @@
 .providerList { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .chip { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 116px; height: 46.406px; padding: 0 14px; border: 1.055px solid var(--color-line); border-radius: 24px; font-size: 16.875px; font-weight: 700; white-space: nowrap; }
 .chip img { width: 34px; height: 22px; object-fit: contain; }
+.chipSubscribed { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); }
 .more { flex-shrink: 0; display: grid; place-items: center; width: 44.297px; height: 44.297px; border: 1.055px solid var(--color-line); border-radius: 50%; font-size: 20.039px; font-weight: 700; cursor: pointer; }
 .records { border-left: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent); padding-left: 26.1px; }
 .recordButtons { display: flex; gap: 12.66px; margin-top: 8.75px; }
@@ -135,6 +136,7 @@
 .similarPoster > span { visibility: hidden; }
 .similarCaption { position: absolute; bottom: 4.22px; left: 5.93px; right: 5.93px; height: 29.53px; padding: 4px 7px; background: color-mix(in srgb, var(--color-ink) 55%, transparent); color: var(--color-ticket-paper); font-size: 17.93px; line-height: 21px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .next { flex: 0 0 42.188px; display: grid; place-items: center; height: 44.297px; border: 1.055px solid var(--color-line); border-radius: 50%; cursor: pointer; }
+.next:disabled { opacity: 0.35; cursor: default; }
 .page button:focus-visible, .page a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; }
 
 /* 좁은 데스크톱에서는 비율을 줄이고 모바일에서는 읽기 순서대로 쌓는다. */

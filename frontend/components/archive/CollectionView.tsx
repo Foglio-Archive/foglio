@@ -105,13 +105,15 @@ function TicketCard({ item, armed, pressed, onStamp }: { item: WatchedItem; arme
 // 포스터형에서도 제목 이동과 별점 입력의 클릭 영역을 분리한다.
 function PosterCard({ item, onRate }: { item: WatchedItem; onRate: () => void }) {
   const rating = item.record.personal_rating;
-  const director = item.directors.map((person) => person.name).join(", ") || "정보 없음";
+  // 줄에는 대표 감독 한 명만, 전체 목록은 title로 보여 준다.
+  const director = item.directors[0]?.name ?? "정보 없음";
+  const allDirectors = item.directors.map((person) => person.name).join(", ") || director;
   return (
     <li className={styles.posterCard}>
       <Link href={`/movies/${item.movie.id}`} className={styles.posterLink}>
         <Poster title={item.movie.title} posterUrl={item.movie.poster_url} posterPath={item.movie.poster_path} genreIds={item.movie.genre_ids} sizes="(max-width: 1023px) 50vw, 243px" className={styles.posterImage} />
         <p title={item.movie.title} className={styles.posterTitle}>{item.movie.title}</p>
-        <p title={director} className={styles.posterMeta}>{[item.movie.release_year, director].filter(Boolean).join(", ")}</p>
+        <p title={allDirectors} className={styles.posterMeta}>{[item.movie.release_year, director].filter(Boolean).join(", ")}</p>
       </Link>
       <button
         type="button"

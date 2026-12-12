@@ -1,12 +1,12 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 
 import { Poster } from "@/components/movie/Poster";
 import { findGenre } from "@/lib/design/genres";
-import { PROVIDERS } from "@/lib/design/providers";
+import { PROVIDERS, ottLogoSrc } from "@/lib/design/providers";
 import type { KinoCategory, KinoRecommendation } from "@/lib/types/kino";
 import type { useKinoChat } from "./useKinoChat";
 import styles from "./KinoPanel.module.css";
@@ -17,6 +17,16 @@ const GROUPS: { category: KinoCategory; title: string }[] = [
   { category: "other_ott", title: "다른 OTT에서 만나는 영화" },
   { category: "general", title: "키노가 추천하는 영화" },
 ];
+
+// 움직이는 WebP는 최적화하지 않고 그대로 쓰고, 움직임 줄이기 설정이면 첫 프레임 정지 이미지로 바꾼다.
+function MotionImage({ src, still, alt, width, height, className }: { src: string; still: string; alt: string; width: number; height: number; className?: string }) {
+  const { props } = getImageProps({ src, alt, width, height, unoptimized: true });
+  return <picture className={className}><source media="(prefers-reduced-motion: reduce)" srcSet={still} /><img {...props} alt={alt} /></picture>;
+}
+
+function KinoAvatar({ className }: { className: string }) {
+  return <span className={className} aria-hidden="true"><Image src="/kino/kino-avatar.png" alt="" fill sizes="48px" /></span>;
+}
 
 // 서버 영화 ID로만 상세 링크를 만들고 기존 포스터와 OTT 자산을 재사용한다.
 function Recommendation({ item, onNavigate }: { item: KinoRecommendation; onNavigate: () => void }) {
@@ -30,7 +40,7 @@ function Recommendation({ item, onNavigate }: { item: KinoRecommendation; onNavi
       <div className={styles.providers}>{providers.map((provider) => {
         const known = PROVIDERS.find((entry) => entry.code === provider.code);
         return <span key={provider.provider_id} className={styles.provider}>
-          {known && <Image src={`/ott/${known.code}.png`} width={30} height={18} alt="" />}
+          {known && <Image src={ottLogoSrc(known.code)} width={30} height={18} alt="" />}
           {provider.name}
         </span>;
       })}</div>
@@ -76,7 +86,7 @@ export function KinoPanel({ chat }: { chat: ReturnType<typeof useKinoChat> }) {
     onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div className={styles.shell}>
       <header className={styles.header}>
-        <span className={styles.avatar} aria-hidden="true">KI</span>
+        <KinoAvatar className={styles.avatar} />
         <div className={styles.heading}><h2 id={titleId}>키노</h2><p>AI 영화 도우미</p></div>
         <button type="button" className={styles.newChat} onClick={() => { chat.reset(); input.current?.focus(); }}>새 대화</button>
         <button type="button" className={styles.close} aria-label="키노 닫기" onClick={close}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.5" /></svg></button>
@@ -87,14 +97,14 @@ export function KinoPanel({ chat }: { chat: ReturnType<typeof useKinoChat> }) {
       }}>
         {source === "mock" && <p className={styles.mockNotice}>검증용 예시 응답이야. 영화와 OTT 정보는 실제 추천과 다를 수 있어.</p>}
         {!turns.length ? <div className={styles.welcome}>
-          <Image src="/images/kino-character.png" width={220} height={124} alt="팝콘을 든 키노" priority />
+          <MotionImage src="/kino/kino-wave.webp" still="/kino/kino-wave-still.png" width={320} height={320} alt="손을 흔드는 키노" className={styles.wave} />
           <h3>안녕! 나는 키노야.</h3><p>오늘 어떤 영화가 보고 싶어?</p>
           <h4>이렇게 물어봐도 좋아</h4>
           <div className={styles.questions}>{QUESTIONS.map((question) => <button key={question} type="button" onClick={() => send(question)}>{question}<span aria-hidden="true">&gt;</span></button>)}</div>
         </div> : <div className={styles.conversation}>
           {turns.map((turn, index) => <section key={turn.id} aria-label={`대화 ${index + 1}`} className={styles.turn}>
             <div className={styles.user}><p>{turn.prompt}</p></div>
-            {turn.text && <div className={styles.answer}><span className={styles.smallAvatar} aria-hidden="true">KI</span><p data-kino-answer="">{turn.text}</p></div>}
+            {turn.text && <div className={styles.answer}><KinoAvatar className={styles.smallAvatar} /><p data-kino-answer="">{turn.text}</p></div>}
             {turn.items.length > 0 && <div className={styles.recommendations}>{GROUPS.map(({ category, title }) => {
               const items = turn.items.filter((item) => item.category === category);
               return items.length > 0 && <section key={category} aria-label={title} className={styles.group}>
@@ -106,7 +116,8 @@ export function KinoPanel({ chat }: { chat: ReturnType<typeof useKinoChat> }) {
             })}</div>}
             {turn.status === "streaming" && <div className={styles.generating}>
               {!turn.text && <><h3>네 취향과 구독 중인 OTT를 확인하고 있어요.</h3><p>추천 영화를 찾고 있어. 잠시만 기다려 줘!</p></>}
-              <span className={styles.progress}>응답 생성 중...</span>
+              {/* 답변 글자가 나오기 시작하면 작게 줄여 글 읽기를 가리지 않는다. */}
+              <div className={`${styles.thinking} ${turn.text ? styles.thinkingSmall : ""}`}><MotionImage src="/kino/kino-think.webp" still="/kino/kino-think-still.png" width={320} height={302} alt="" /><span className="sr-only">응답 생성 중</span></div>
             </div>}
             {turn.status === "cancelled" && <p className={styles.incomplete}>응답을 중지했어. 완성되지 않은 답변이야.</p>}
             {turn.status === "error" && <div className={styles.error} role="alert">

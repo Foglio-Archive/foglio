@@ -18,8 +18,8 @@ import type { SectionItem } from "@/lib/types/movie";
 const VISIBLE_PROVIDERS = 3;
 
 // 화살표는 본문 바깥에 두고 비활성 상태를 버튼 자체에 전달한다.
-export function ArrowButton({ direction, disabled, onClick, ranking = false }: { direction: "prev" | "next"; disabled: boolean; onClick: () => void; ranking?: boolean }) {
-  return <button type="button" aria-label={ranking ? (direction === "prev" ? "이전 순위 5개" : "다음 순위 5개") : (direction === "prev" ? "이전 작품" : "다음 작품")} disabled={disabled} onClick={onClick} className={`${styles.arrow} ${direction === "prev" ? styles.previous : styles.next}`}>
+export function ArrowButton({ direction, disabled, onClick, noun = "작품" }: { direction: "prev" | "next"; disabled: boolean; onClick: () => void; noun?: string }) {
+  return <button type="button" aria-label={`${direction === "prev" ? "이전" : "다음"} ${noun}`} disabled={disabled} onClick={onClick} className={`${styles.arrow} ${direction === "prev" ? styles.previous : styles.next}`}>
     <Image src={`/icons/home/chevron-${direction === "prev" ? "left" : "right"}.svg`} width={37} height={37} alt="" />
   </button>;
 }
@@ -99,7 +99,7 @@ function ExpandedInfo({ item }: { item: SectionItem }) {
       <ul className={styles.providers}>
         {shown.map((provider) => (
           <li key={provider.provider_id} className={`${styles.chip} ${styles.providerChip}`} title={`${provider.name}: ${provider.types.join(", ")}${provider.subscribed ? " (내 구독)" : ""}`}>
-            {provider.logo_url ? <Image src={provider.logo_url} alt={provider.name} width={34} height={21} /> : provider.code ? <ProviderLogo code={provider.code as ProviderCode} /> : <span>{provider.name}</span>}
+            {provider.code ? <ProviderLogo code={provider.code as ProviderCode} /> : provider.logo_url ? <Image src={provider.logo_url} alt={provider.name} width={34} height={21} /> : <span>{provider.name}</span>}
           </li>
         ))}
         {!allProviders && providers.length > VISIBLE_PROVIDERS && (

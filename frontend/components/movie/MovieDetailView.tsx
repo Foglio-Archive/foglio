@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import { useScrollRow } from "@/components/ui/useScrollRow";
 import { ApiError } from "@/lib/api/errors";
 import { deleteWatched, deleteWatchlist, findWatchedRecord, putWatched, putWatchlist, recordErrorMessage, refreshOnConflict } from "@/lib/api/records";
 import { getMovieDetail, getSimilar } from "@/lib/api/movies";
@@ -21,6 +22,7 @@ import type { MovieRecord } from "@/lib/types/archive";
 import type { MovieDetail, MovieSummary, PersonSummary } from "@/lib/types/movie";
 
 import styles from "./MovieDetailView.module.css";
+import { ottLogoSrc } from "@/lib/design/providers";
 
 type Result = { key: string; data: MovieDetail | null; missing: boolean; failed: boolean };
 
@@ -54,14 +56,22 @@ function PeopleList({ title, people }: { title: string; people: PersonSummary[] 
   );
 }
 
-// 다음 카드는 가로 목록 안에서만 이동해 페이지 폭을 늘리지 않는다.
+// TMDB KR 등급 코드를 관람 등급 문구로 바꾼다. 모르는 값은 그대로 둔다.
+const CERTIFICATIONS: Record<string, string> = { ALL: "전체 관람가", "12": "12세 관람가", "15": "15세 관람가", "18": "청소년 관람불가", "19": "청소년 관람불가" };
+function certificationLabel(value: string | null | undefined) {
+  return value ? CERTIFICATIONS[value.trim().toUpperCase()] ?? value : null;
+}
+
+// 이전·다음 카드는 가로 목록 안에서만 이동해 페이지 폭을 늘리지 않는다. 양 끝에서는 그 방향 버튼을 끈다.
 function SimilarMovies({ movies }: { movies: MovieSummary[] }) {
-  const row = useRef<HTMLUListElement>(null);
+  const { ref: row, measure, move, edge } = useScrollRow(movies.length);
+  const arrow = (d: string) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d={d} /></svg>;
   return (
     <section aria-labelledby="similar-title" className={styles.similar}>
       <h2 id="similar-title">비슷한 영화</h2>
       <div className={styles.similarContent}>
-        <ul ref={row} className={styles.similarRow}>
+        <button type="button" aria-label="이전 비슷한 영화" className={styles.next} disabled={edge.start} onClick={() => move(-1)}>{arrow("M20 12H4m7-7-7 7 7 7")}</button>
+        <ul ref={row} className={styles.similarRow} onScroll={measure}>
           {movies.map((movie) => (
             <li key={movie.id}>
               <Link href={`/movies/${movie.id}`} className={styles.similarCard}>
@@ -71,14 +81,7 @@ function SimilarMovies({ movies }: { movies: MovieSummary[] }) {
             </li>
           ))}
         </ul>
-        <button type="button" aria-label="다음 비슷한 영화" className={styles.next} onClick={() => {
-          const element = row.current;
-          if (!element) return;
-          const end = element.scrollLeft + element.clientWidth >= element.scrollWidth - 2;
-          element.scrollTo({ left: end ? 0 : element.scrollLeft + element.clientWidth, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-        }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
-        </button>
+        <button type="button" aria-label="다음 비슷한 영화" className={styles.next} disabled={edge.end} onClick={() => move(1)}>{arrow("M4 12h16m-7-7 7 7-7 7")}</button>
       </div>
     </section>
   );
@@ -101,11 +104,6 @@ function SimilarSection({ id }: { id: number }) {
   if (current.failed) return <ErrorState message="비슷한 영화를 불러오지 못했어요." onRetry={() => setAttempt((value) => value + 1)} />;
   return <>{current.data?.items.length ? <SimilarMovies movies={current.data.items} /> : <EmptyState message="비슷한 영화가 없어요." />}</>;
 }
-
-// 홈과 같은 OTT 로고 원본을 써서 어느 화면에서나 같은 로고가 보이게 한다.
-const PROVIDER_LOGOS: Record<string, string> = Object.fromEntries(
-  ["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"].map((code) => [code, `/ott/${code}.png`]),
-);
 
 // 영화가 바뀌면 지역 상태도 새로 만들어 다른 작품의 선택을 남기지 않는다.
 function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer: boolean }) {
@@ -224,7 +222,7 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
               <svg width="36" height="49" viewBox="0 0 36 49" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M1 47V5a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v42L18 36Z" /></svg>
             </button>
           </header>
-          <div className={styles.genre}><span data-measure="genre">{[movie.genres.map((genre) => genre.name).join(", "), runtime, movie.certification].filter(Boolean).join("   |   ")}</span></div>
+          <div className={styles.genre}><span data-measure="genre">{[movie.genres.map((genre) => genre.name).join(", "), runtime, certificationLabel(movie.certification)].filter(Boolean).join("   |   ")}</span></div>
           <section className={styles.story} aria-label="줄거리와 제작진">
             <div className={styles.synopsis}>
               <p data-measure="overview">{movie.overview || "줄거리 정보가 없어요."}</p>
@@ -248,8 +246,8 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
                 <div className={styles.providerContent}>
                   <ul id={`movie-${movie.id}-providers`} className={styles.providerList}>
                     {providers.map((provider) => {
-                      const logo = provider.logo_url ?? (provider.code ? PROVIDER_LOGOS[provider.code] : null);
-                      return <li key={provider.provider_id} className={styles.chip}>{logo && <Image src={logo} width={34} height={22} alt="" />}<span>{provider.name}{provider.subscribed ? " (내 구독)" : ""}<small> {provider.types.map((type) => ({ flatrate: "구독", rent: "대여", buy: "구매", free: "무료", ads: "광고 포함" })[type] ?? type).join(", ")}</small></span></li>;
+                      const logo = provider.code ? ottLogoSrc(provider.code) : provider.logo_url;
+                      return <li key={provider.provider_id} className={`${styles.chip} ${provider.subscribed ? styles.chipSubscribed : ""}`}>{logo && <Image src={logo} width={34} height={22} alt="" />}<span>{provider.name}{provider.subscribed && <span className="sr-only"> (내 구독)</span>}<small> {provider.types.map((type) => ({ flatrate: "구독", rent: "대여", buy: "구매", free: "무료", ads: "광고 포함" })[type] ?? type).join(", ")}</small></span></li>;
                     })}
                   </ul>
                   {movie.providers.length > 3 && <button type="button" className={styles.more} aria-label={allProviders ? "OTT 접기" : `OTT 더보기 (+${movie.providers.length - 3})`} aria-expanded={allProviders} aria-controls={`movie-${movie.id}-providers`} onClick={() => setAllProviders((value) => !value)}>{allProviders ? "-" : "+"}</button>}

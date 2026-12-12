@@ -1,10 +1,14 @@
+"use client";
+
 import Image from "next/image";
+import { useRef } from "react";
 
 import { Poster } from "@/components/movie/Poster";
 import { RatingStamp } from "@/components/rating/RatingStamp";
 import { ticketPaperFor, type TicketPaper } from "@/lib/design/genres";
 import type { WatchedItem } from "@/lib/types/archive";
 
+import { useFitText } from "./useFitText";
 import styles from "./Archive.module.css";
 
 const PAPER_CLASS: Record<TicketPaper | "default", string> = {
@@ -41,25 +45,29 @@ export function Ticket({ item, compact = false, pressed = false }: { item: Watch
   const dark = paper === "charcoal";
   const lightStamp = dark || paper === "burgundy";
   const asset = paper === "blue" || paper === "gold" || paper === "cream" ? `/archive/paper-${paper}.svg` : null;
-  const fields: [string, string][] = [
-    ["DATE", record.watched_date?.replaceAll("-", ".") ?? "정보 없음"],
-    ["RUNTIME", item.runtime_minutes !== null ? `${item.runtime_minutes} MIN` : "정보 없음"],
-    ["GENRE", item.primary_genre_name_en ?? "정보 없음"],
-    // 영문 원어명을 기본으로 쓰고, 원어명이 영문이 아니면(일본어 등) 한글 이름을 쓴다.
-    ["DIRECTOR", item.directors.map((person) => (person.original_name && /[A-Za-z]/.test(person.original_name) ? person.original_name : person.name)).join(", ") || "정보 없음"],
+  // 영문 원어명을 기본으로 쓰고, 원어명이 영문이 아니면(일본어 등) 한글 이름을 쓴다.
+  const directors = item.directors.map((person) => (person.original_name && /[A-Za-z]/.test(person.original_name) ? person.original_name : person.name));
+  // 칸에는 대표 감독 한 명만, 마우스를 올리면 전체 목록을 보여 준다.
+  const fields: [string, string, string][] = [
+    ["DATE", record.watched_date?.replaceAll("-", ".") ?? "정보 없음", ""],
+    ["RUNTIME", item.runtime_minutes !== null ? `${item.runtime_minutes} MIN` : "정보 없음", ""],
+    ["GENRE", item.primary_genre_name_en ?? "정보 없음", ""],
+    ["DIRECTOR", directors[0] ?? "정보 없음", directors.join(", ")],
   ];
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFitText(rootRef, [movie.title, movie.original_title, ...fields.map(([, value]) => value)].join("|"));
 
   return (
-    <div className={`${styles.ticket} ${dark ? "text-paper" : "text-ink"}`}>
+    <div ref={rootRef} className={`${styles.ticket} ${dark ? "text-paper" : "text-ink"}`}>
       <div aria-hidden="true" className={`${styles.ticketPaper} ${asset ? "" : `${styles.tintedPaper} ${paperClass(movie.genre_ids)}`}`}>
         {asset && <Image src={asset} alt="" fill unoptimized />}
       </div>
       <p className={styles.ticketBrand}>FOGLIO<br />CINEMA TICKET</p>
       <p className={styles.ticketNumber}>NO. {record.ticket_number ?? "------"}</p>
-      <p title={movie.title} className={styles.ticketTitle}>{movie.title}</p>
-      <p title={movie.original_title} className={styles.ticketOriginal}>{movie.original_title}</p>
+      <p data-fit title={movie.title} className={styles.ticketTitle}>{movie.title}</p>
+      <p data-fit title={movie.original_title} className={styles.ticketOriginal}>{movie.original_title}</p>
       <dl className={styles.ticketFields}>
-        {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd title={value}>{value}</dd></div>)}
+        {fields.map(([label, value, full]) => <div key={label}><dt>{label}</dt><dd data-fit title={full || value}>{value}</dd></div>)}
       </dl>
       <div className={styles.ticketPoster}>
         <Poster title={movie.title} posterUrl={movie.poster_url} posterPath={movie.poster_path} genreIds={movie.genre_ids} sizes={compact ? "204px" : "334px"} />

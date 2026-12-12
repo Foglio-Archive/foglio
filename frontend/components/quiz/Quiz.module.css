@@ -34,14 +34,30 @@
 .result { padding-top: 19px; }
 .score { font-size: 88px; line-height: 107px; font-weight: 700; text-align: center; margin: 0; color: var(--color-accent); }
 .title { text-align: center; font-size: 28px; line-height: 34px; margin-top: 12px; font-weight: 700; }
-.reviews { margin-top: 27px; }
-.reviews summary { display: flex; justify-content: space-between; gap: 20px; cursor: pointer; font-size: 26px; line-height: 31px; padding: 13px 0; list-style: none; }
+.reviews { display: grid; gap: 12px; margin-top: 27px; }
+.review { border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-surface); }
+.review[open] { border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-line)); }
+.reviews summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; font-size: 20px; line-height: 28px; padding: 14px 18px; list-style: none; }
 .reviews summary::-webkit-details-marker { display: none; }
-.reviewStatus { font-size: 26px; font-weight: 700; padding-right: 70px; flex-shrink: 0; }
-.incorrect { color: var(--color-accent); }
-.explanation { padding: 8px 0 22px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
-.explanation h3 { font-size: 19px; font-weight: 700; margin-bottom: 12px; }
-.explanation p + p { margin-top: 6px; }
+.reviewTitle { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+.reviewIndex { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--color-accent-soft); color: var(--color-accent); font-size: 16px; }
+.reviewStatus { flex-shrink: 0; padding: 4px 12px; border-radius: 999px; font-size: 16px; font-weight: 700; }
+.right { background: var(--color-accent); color: var(--color-surface); }
+.incorrect { border: 1.5px solid var(--color-accent); color: var(--color-accent); }
+.explanation { padding: 4px 18px 20px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.explanation h3 { font-size: 21px; line-height: 1.5; font-weight: 700; margin-bottom: 14px; }
+.reviewOptions { display: grid; gap: 8px; }
+.reviewOption { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border: 1px solid var(--color-line); border-radius: 8px; font-size: 17px; color: var(--color-ink-muted); }
+.reviewCorrect { border: 2px solid var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: 700; padding: 10px 13px; }
+.reviewWrong { border-style: dashed; border-color: var(--color-ink-muted); color: var(--color-ink); }
+.reviewWrong > span:first-child { text-decoration: line-through; text-decoration-color: var(--color-ink-muted); }
+.reviewTags { display: flex; gap: 6px; flex-shrink: 0; }
+.tagCorrect, .tagMine { padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.tagCorrect { background: var(--color-accent); color: var(--color-surface); }
+.tagMine { border: 1px solid currentColor; }
+.explanationBox { margin-top: 14px; padding: 14px 16px; border-left: 3px solid var(--color-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--color-accent-soft) 60%, transparent); }
+.explanationBox strong { display: block; margin-bottom: 4px; font-size: 15px; color: var(--color-accent); }
+.explanationBox p { font-size: 17px; line-height: 1.75; color: var(--color-ink); }
 .reviewHint { font-size: 14px; color: var(--color-ink-muted); margin-top: 12px; }
 .result .actions { padding-top: 10px; }
 .error { margin-top: 24px; padding: 16px; border: 1px solid var(--color-accent); border-radius: 8px; color: var(--color-accent); line-height: 1.6; }
@@ -79,8 +95,11 @@
   .score { font-size: 66px; line-height: 84px; }
   .title { font-size: 24px; margin-top: 6px; }
   .reviews { margin-top: 24px; }
-  .reviews summary { font-size: 20px; line-height: 28px; }
-  .reviewStatus { font-size: 17px; padding-right: 0; }
+  .reviews summary { font-size: 17px; line-height: 24px; padding: 12px 14px; }
+  .reviewStatus { font-size: 14px; }
+  .explanation { padding: 2px 14px 16px; }
+  .explanation h3 { font-size: 18px; }
+  .reviewOption, .explanationBox p { font-size: 15px; }
   .loading { min-height: 440px; }
   .loading h2 { font-size: 24px; }
   .loading p { font-size: 16px; }

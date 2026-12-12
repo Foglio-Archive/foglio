@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useCurrentUser } from "@/components/layout/useCurrentUser";
 import { NotificationBell } from "@/components/notification/NotificationBell";
+import { avatarSrc } from "@/lib/design/avatars";
 
 type Section = "home" | "explore" | "game" | "profile";
 
@@ -33,6 +35,7 @@ function activeSection(pathname: string): Section {
 
 export function Header() {
   const section = activeSection(usePathname());
+  const user = useCurrentUser();
 
   return (
     // Figma 2:33 Header / desktop: 높이 96px, 테두리 없이 배경색만 쓴다.
@@ -76,8 +79,12 @@ export function Header() {
             aria-current={section === "profile" ? "page" : undefined}
             className={`ml-3 block size-9 shrink-0 overflow-hidden rounded-full sm:ml-5 lg:ml-[42px] lg:size-12 ${section === "profile" ? "ring-2 ring-accent ring-offset-2 ring-offset-paper" : ""}`}
           >
-            {/* 프로필 사진은 /api/me 연동 전까지 Figma 기본 이미지를 쓴다. */}
-            <Image src="/brand/default-avatar.jpg" alt="" width={48} height={48} className="size-full object-cover" />
+            {/* 사용자 정보를 받기 전에는 다른 사진이 잠깐 보이지 않게 빈 원만 둔다. */}
+            {user ? (
+              <Image src={avatarSrc(user.avatar_id)} alt="" width={48} height={48} className="size-full object-cover" />
+            ) : (
+              <span aria-hidden="true" className="block size-full bg-line" />
+            )}
           </Link>
         </div>
       </div>
