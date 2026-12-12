@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useRecordsVersion } from "@/components/archive/useWatched";
 import { Poster } from "@/components/movie/Poster";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import { useScrollRow } from "@/components/ui/useScrollRow";
 import { ApiError } from "@/lib/api/errors";
 import { deleteWatched, deleteWatchlist, findWatchedRecord, putWatched, putWatchlist, recordErrorMessage, refreshOnConflict } from "@/lib/api/records";
 import { getMovieDetail, getSimilar } from "@/lib/api/movies";
@@ -63,23 +64,7 @@ function certificationLabel(value: string | null | undefined) {
 
 // 이전·다음 카드는 가로 목록 안에서만 이동해 페이지 폭을 늘리지 않는다. 양 끝에서는 그 방향 버튼을 끈다.
 function SimilarMovies({ movies }: { movies: MovieSummary[] }) {
-  const row = useRef<HTMLUListElement>(null);
-  const [edge, setEdge] = useState({ start: true, end: false });
-  const measure = useCallback(() => {
-    const element = row.current;
-    if (!element) return;
-    setEdge({ start: element.scrollLeft <= 2, end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 2 });
-  }, []);
-  useEffect(() => {
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [measure, movies]);
-  function move(direction: 1 | -1) {
-    const element = row.current;
-    if (!element) return;
-    element.scrollBy({ left: direction * element.clientWidth, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }
+  const { ref: row, measure, move, edge } = useScrollRow(movies.length);
   const arrow = (d: string) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d={d} /></svg>;
   return (
     <section aria-labelledby="similar-title" className={styles.similar}>
