@@ -99,7 +99,7 @@ function ExpandedInfo({ item }: { item: SectionItem }) {
       <ul className={styles.providers}>
         {shown.map((provider) => (
           <li key={provider.provider_id} className={`${styles.chip} ${styles.providerChip}`} title={`${provider.name}: ${provider.types.join(", ")}${provider.subscribed ? " (내 구독)" : ""}`}>
-            {provider.logo_url ? <Image src={provider.logo_url} alt={provider.name} width={34} height={21} /> : provider.code ? <ProviderLogo code={provider.code as ProviderCode} /> : <span>{provider.name}</span>}
+            {provider.code ? <ProviderLogo code={provider.code as ProviderCode} /> : provider.logo_url ? <Image src={provider.logo_url} alt={provider.name} width={34} height={21} /> : <span>{provider.name}</span>}
           </li>
         ))}
         {!allProviders && providers.length > VISIBLE_PROVIDERS && (

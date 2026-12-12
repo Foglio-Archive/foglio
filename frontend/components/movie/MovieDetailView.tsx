@@ -120,11 +120,6 @@ function SimilarSection({ id }: { id: number }) {
   return <>{current.data?.items.length ? <SimilarMovies movies={current.data.items} /> : <EmptyState message="비슷한 영화가 없어요." />}</>;
 }
 
-// 홈과 같은 OTT 로고 원본을 써서 어느 화면에서나 같은 로고가 보이게 한다.
-const PROVIDER_LOGOS: Record<string, string> = Object.fromEntries(
-  ["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"].map((code) => [code, ottLogoSrc(code)]),
-);
-
 // 영화가 바뀌면 지역 상태도 새로 만들어 다른 작품의 선택을 남기지 않는다.
 function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer: boolean }) {
   const router = useRouter();
@@ -266,7 +261,7 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
                 <div className={styles.providerContent}>
                   <ul id={`movie-${movie.id}-providers`} className={styles.providerList}>
                     {providers.map((provider) => {
-                      const logo = provider.logo_url ?? (provider.code ? PROVIDER_LOGOS[provider.code] : null);
+                      const logo = provider.code ? ottLogoSrc(provider.code) : provider.logo_url;
                       return <li key={provider.provider_id} className={`${styles.chip} ${provider.subscribed ? styles.chipSubscribed : ""}`}>{logo && <Image src={logo} width={34} height={22} alt="" />}<span>{provider.name}{provider.subscribed && <span className="sr-only"> (내 구독)</span>}<small> {provider.types.map((type) => ({ flatrate: "구독", rent: "대여", buy: "구매", free: "무료", ads: "광고 포함" })[type] ?? type).join(", ")}</small></span></li>;
                     })}
                   </ul>

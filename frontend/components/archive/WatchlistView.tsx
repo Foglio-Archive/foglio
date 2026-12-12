@@ -27,8 +27,6 @@ const SORTS: { value: WatchlistSort; label: string }[] = [
   { value: "release_desc", label: "최신 개봉순" },
 ];
 
-// 홈, 상세와 같은 OTT 로고 원본을 쓴다.
-const LOGO_CODES = new Set(["netflix", "disney_plus", "wavve", "apple_tv", "watcha", "tving", "coupang_play"]);
 
 const providerName = (code: ProviderCode) => PROVIDERS.find((item) => item.code === code)?.name ?? code;
 
@@ -79,9 +77,9 @@ function Providers({ item }: { item: WatchlistItem }) {
   return (
     <ul aria-label={`시청 가능한 OTT: ${label}`} title={label} className="mt-[5px] flex h-[23px] items-center gap-1.5 overflow-hidden">
       {item.providers.slice(0, 4).map((provider) => {
-        const logo = provider.code && LOGO_CODES.has(provider.code) ? ottLogoSrc(provider.code) : provider.logo_url;
+        const logo = provider.code ? ottLogoSrc(provider.code) : provider.logo_url;
         return (
-          <li key={provider.provider_id} className={`flex h-[23px] shrink-0 items-center rounded px-1 ${provider.subscribed ? "ring-1 ring-accent" : ""}`}>
+          <li key={provider.provider_id} className={`flex h-[23px] shrink-0 items-center rounded px-1 ${provider.subscribed ? "border border-accent bg-accent-soft" : "border border-transparent"}`}>
             {logo ? <Image src={logo} alt="" width={34} height={21} className="h-[19px] w-auto object-contain" /> : <span className="text-xs text-ink-muted">{provider.name}</span>}
           </li>
         );
