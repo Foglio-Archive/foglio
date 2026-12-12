@@ -40,7 +40,7 @@
 |---|---|---|
 | Node, Namespace, Pod, Deployment, Service, PVC 상태 조회 | get/list/watch | AmazonEKSViewPolicy. Node 조회가 안 되면 ClusterRole `foglio-a-node-view`(nodes get/list/watch) 추가 |
 | Pod 로그, Event 조회 | pods/log get, events get/list/watch | AmazonEKSViewPolicy(Kubernetes `view` 기준). Apply 뒤 `kubectl auth can-i`로 확인 |
-| port-forward | Role `foglio-a-portforward`: pods get/list, `pods/portforward` create | namespace `foglio`, `monitoring`에만 RoleBinding |
+| port-forward | Role `foglio-a-portforward`: `pods/portforward` create만. Service가 가리키는 Pod를 찾는 pods get/list는 AmazonEKSViewPolicy에서 받는다 | namespace `monitoring`, `argocd`(최초), `foglio`(#51에서 사용자 승인 후 추가)에만 RoleBinding(그룹 `foglio-a-operators`) |
 | Frontend/Game 장애 조사 | 위 조회, 로그, Event | 수정·exec 권한 없이 조사한다. 롤백은 Git 변경과 Argo CD Sync로 한다 |
 | Grafana 확인 | `monitoring`의 Grafana Service port-forward | Grafana 계정은 Grafana 안에서 따로 발급 |
 
