@@ -372,7 +372,9 @@ def test_watchlist_my_ott_is_flatrate_on_the_users_subscriptions(mail, client, f
     assert watchlist_ids(other, "scope=my_ott") == [3]
     res = client.get("/api/me/watchlist?scope=my_ott&provider_codes=wavve")
     assert res.status_code == 400 and res.json()["error"]["code"] == "INVALID_QUERY"
-    assert client.get("/api/me/watchlist?provider_codes=netflix").status_code == 400
+    # FGL-16-B: scope=all takes any filterable OTT, subscribed or not (wavve for this user).
+    assert watchlist_ids(client, "provider_codes=wavve") == [3]
+    assert client.get("/api/me/watchlist?provider_codes=bogus").status_code == 400
 
 
 def test_watchlist_provider_failures(client, fake_tmdb):

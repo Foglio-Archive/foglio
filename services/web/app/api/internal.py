@@ -62,13 +62,15 @@ def validate(request: Request, db: DbSession) -> dto.ValidatedUser:
 @router.post("/movies/query", dependencies=allow("ai"))
 def movie_query(
     body: Annotated[dto.MovieQuery, Body()], user: OnboardedUser, db: DbSession
-) -> dto.MovieList | dto.MovieFacts | dto.MovieProviders | dto.Upcoming:
+) -> dto.MovieList | dto.MovieFacts | dto.MovieProviders | dto.Upcoming | dto.PersonMovies:
     if isinstance(body, dto.SearchQuery):
         return internal.search(db, user, body)
     if isinstance(body, dto.DiscoverQuery):
         return internal.discover(db, user, body)
     if isinstance(body, dto.UpcomingQuery):
         return internal.upcoming(db, user)
+    if isinstance(body, dto.PersonQuery):
+        return internal.person(db, user, body)
     if body.action == "detail":
         return internal.detail(db, user, body.movie_id)
     return internal.providers(db, user, body.movie_id)

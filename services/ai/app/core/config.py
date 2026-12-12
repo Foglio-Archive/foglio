@@ -22,11 +22,14 @@ class Settings(BaseSettings):
     openai_chat_model_id: str = ""
     openai_taste_model_id: str = ""
     openai_quiz_model_id: str = ""
+    openai_suggest_model_id: str = ""
     # low for all three: medium scored no better for Kino (1.57 vs 1.62) at 2x the latency and
     # cost (docs/evidence/FGL-09-B-R3.md); high and above are not used.
     openai_chat_reasoning_effort: Literal["none", "low", "medium"] = "low"
     openai_taste_reasoning_effort: Literal["none", "low", "medium"] = "low"
     openai_quiz_reasoning_effort: Literal["none", "low", "medium"] = "low"
+    # Search typo suggestion (FGL-16-B): one short spelling fix, no reasoning needed.
+    openai_suggest_reasoning_effort: Literal["none", "low", "medium"] = "none"
 
     # Bedrock (Notion 06 §3). Credentials come from the default AWS chain (Pod Identity on EKS).
     bedrock_region: str = "ap-northeast-2"
@@ -36,6 +39,7 @@ class Settings(BaseSettings):
     bedrock_chat_model_id: str = ""
     bedrock_taste_model_id: str = ""
     bedrock_quiz_model_id: str = ""
+    bedrock_suggest_model_id: str = ""
     # Sent only to OpenAI GPT models; high and above are not used (cost, latency).
     bedrock_reasoning_effort: Literal["none", "low", "medium"] = "low"
     kino_temperature: float = 0.5
@@ -89,6 +93,11 @@ class Settings(BaseSettings):
     @classmethod
     def _effort_low(cls, value):
         return value or "low"
+
+    @field_validator("openai_suggest_reasoning_effort", mode="before")
+    @classmethod
+    def _effort_none(cls, value):
+        return value or "none"
 
 
 settings = Settings()

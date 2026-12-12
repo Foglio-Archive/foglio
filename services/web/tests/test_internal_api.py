@@ -326,3 +326,54 @@ def test_internal_calls_never_write(user, fake_tmdb):  # W-10
         assert call(user, "POST", QUERY, body=body).status_code == 200
     assert call(user, "GET", CONTEXT).status_code == 200
     assert snapshot() == before
+
+
+def person_routes(fake) -> None:
+    fake.route("/search/person", tmdb_page([
+        {"id": 500, "name": "톰 크루즈", "known_for_department": "Acting"},
+        {"id": 501, "name": "Tom Cruise Jr"}]))  # fmt: skip
+    fake.route("/person/500/movie_credits", {
+        "cast": [tmdb_movie(1, popularity=5.0, release_date="1996-05-22", character="Ethan"),
+                 tmdb_movie(2, popularity=9.0, release_date="2022-05-24", character="Maverick"),
+                 tmdb_movie(3, adult=True, character="x")],
+        "crew": [tmdb_movie(4, popularity=7.0, release_date="2010-01-01", job="Director"),
+                 tmdb_movie(5, popularity=8.0, job="Producer")]})  # fmt: skip
+
+
+def test_person_finds_movies_by_name_and_role(user, fake_tmdb):  # FGL-16-B
+    person_routes(fake_tmdb)
+    res = call(user, "POST", QUERY, body={"action": "person", "name": " 톰 크루즈 "})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["person"] == {"id": 500, "name": "톰 크루즈", "known_for_department": "Acting"}
+    assert [i["movie"]["id"] for i in body["items"]] == [2, 4, 1]  # producer and adult left out
+    assert (body["action"], body["page"], body["has_next"]) == ("person", 1, False)
+    assert set(body["items"][0]["movie"]) == set(MovieSummary.model_fields)
+    assert fake_tmdb.params("/search/person")[-1]["query"] == "톰 크루즈"
+
+    def ids(**over):
+        res = call(user, "POST", QUERY, body={"action": "person", "name": "톰 크루즈", **over})
+        return [i["movie"]["id"] for i in res.json()["items"]]
+
+    assert ids(role="actor") == [2, 1]
+    assert ids(role="director") == [4]
+    assert ids(role="actor", sort="release_desc") == [2, 1]
+    assert ids(page=2) == []
+
+
+def test_person_without_a_match_is_empty(user, fake_tmdb):  # FGL-16-B
+    fake_tmdb.route("/search/person", tmdb_page([]))
+    body = call(user, "POST", QUERY, body={"action": "person", "name": "없는사람"}).json()
+    assert (body["person"], body["items"], body["has_next"]) == (None, [], False)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"action": "person", "name": " "}, {"action": "person", "name": "x" * 101},
+     {"action": "person", "name": "x", "role": "writer"},
+     {"action": "person", "name": "x", "sort": "rating"},
+     {"action": "person", "name": "x", "person_id": 1}],
+)  # fmt: skip
+def test_malformed_person_queries_are_422(user, body):  # FGL-16-B
+    res = call(user, "POST", QUERY, body=body)
+    assert (res.status_code, code(res)) == (422, "VALIDATION_ERROR")

@@ -1,4 +1,4 @@
-"""The four read-only Kino tools (Notion 06 §5): fixed allowlist, strict inputs, Web internal
+"""The five read-only Kino tools (Notion 06 §5): fixed allowlist, strict inputs, Web internal
 API only. Results go to the model trimmed and as data; the verified copies stay in the Ledger
 so the final answer can only use what this request really looked up."""
 
@@ -57,6 +57,13 @@ class DiscoverInput(_Input):
     page: Annotated[int, Field(ge=1, le=5)] = 1
 
 
+class PersonInput(_Input):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    role: Literal["any", "actor", "director"] = "any"
+    sort: Literal["popular", "release_desc"] = "popular"
+    page: Annotated[int, Field(ge=1, le=5)] = 1
+
+
 class MovieInput(_Input):
     movie_id: Annotated[int, Field(ge=1, le=2**31 - 1)]
 
@@ -77,6 +84,7 @@ TOOLS = {  # name -> (input model, Web action)
     "discover_movies": (DiscoverInput, "discover"),
     "get_movie_details": (MovieInput, "detail"),
     "get_watch_providers": (MovieInput, "providers"),
+    "search_person_movies": (PersonInput, "person"),
 }
 TOOL_CONFIG = {
     "tools": [
@@ -96,6 +104,12 @@ TOOL_CONFIG = {
             "대한민국 OTT 제공 정보(구독형/대여/구매)를 확인한다.",
             MovieInput,
         ),  # fmt: skip
+        _spec(
+            "search_person_movies",
+            "배우·감독 이름으로 그 인물의 실제 출연·연출 영화 후보를 찾는다. "
+            "role: any(출연+연출), actor, director. sort: popular, release_desc.",
+            PersonInput,
+        ),
     ]
 }
 
@@ -221,11 +235,14 @@ def _candidate_row(item: dict) -> dict:
     )
 
 
+SEARCH_RETRY_HINT = "결과가 없습니다. 맞춤법·띄어쓰기를 고치거나 영문 원제로 한 번 더 찾아보세요."
+
+
 def _list_view(items: list[dict], body: dict, capped: bool, shared: bool, ledger: Ledger) -> dict:
     usable = sum(i["recommendable"] and not i["movie"]["watched"] for i in items)
-    # Discover is for recommendations: a title that can never be a card is not shown (it stays
-    # in the ledger). Search keeps every row for movie questions.
-    if body["action"] == "discover":
+    # Discover and person lists are for recommendations: a title that can never be a card is
+    # not shown (it stays in the ledger). Search keeps every row for movie questions.
+    if body["action"] in ("discover", "person"):
         rows = [_candidate_row(i) for i in items if i["recommendable"]]
     else:
         rows = [_row(i) for i in items]
@@ -236,6 +253,14 @@ def _list_view(items: list[dict], body: dict, capped: bool, shared: bool, ledger
         "usable": usable,  # recommendable and unwatched on this page
         "candidates": len(ledger.candidates),
     }
+    if body["action"] == "search" and not items:
+        view["hint"] = SEARCH_RETRY_HINT
+    if body["action"] == "person":
+        view["person"] = body["person"]["name"] if body["person"] else None
+        if not body["person"]:
+            view["note"] = (
+                "그 이름의 인물을 찾지 못했다. 철자나 다른 표기로 한 번만 다시 찾을 수 있다."
+            )
     if capped:
         view["note"] = "추천 후보 상한(20편)에 도달해 이후 추천 가능 작품은 제외했다."
     elif shared:
@@ -313,7 +338,7 @@ def run_tool(
                     ledger.failed_ids.add(args.movie_id)
         reason = "영화를 찾을 수 없다." if exc.status == 404 else "지금은 확인할 수 없다."
         return {"error": reason, "code": exc.code}, "error"
-    if action in ("search", "discover"):
+    if action in ("search", "discover", "person"):
         ledger.found += 1
         ledger.lists += 1
         shown, capped, shared = ledger.add_candidates(body["items"])

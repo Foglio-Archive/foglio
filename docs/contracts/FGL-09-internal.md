@@ -48,6 +48,7 @@
 | `detail` | `movie_id` 1~2^31-1 | `{action, movie: MovieDetail, recommendable}` |
 | `providers` | `movie_id` | `{action, movie_id, providers: ProviderAvailability[], providers_status}` |
 | `upcoming` | 없음 | `{action, items: [{movie: MovieSummary, kr_release_date}], truncated}` |
+| `person` | `name` 1~100자, `role` any·actor·director, `sort` popular·release_desc, `page` 1~5 | `{action, person, items[], page, has_next}` (FGL-16-B, `FGL-16-B-search-person.md`) |
 
 - `items[]`는 `{movie: MovieSummary, overview, recommendable}`, 최대 20편이며 한 TMDB 페이지에서 성인·중복 작품을 제외한 것이다.
 - `recommendable`은 Web의 `quality.recommendable()` 결과(R5, 투표 100건)다. AI는 이 판정을 다시 구현하지 않는다.

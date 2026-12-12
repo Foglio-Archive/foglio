@@ -157,6 +157,7 @@ def test_t09_t11_t13_single_call_and_reasoning_round_trip(oa, client, web, on_ne
         "discover_movies",
         "get_movie_details",
         "get_watch_providers",
+        "search_person_movies",
     ]
     assert all(t["type"] == "function" for t in first["tools"])  # no built-in tools
     kinds = [(i.get("type"), i.get("role")) for i in second["input"]]

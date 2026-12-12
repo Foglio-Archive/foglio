@@ -81,7 +81,16 @@ class FakeWeb:
         self.users = {SESSION: {"user_id": "user-a", "onboarding_completed": True}}
         self.contexts = {SESSION: context(["netflix"])}
         # action -> items (page 1 only) or {page: items}
-        self.lists: dict[str, list[dict] | dict[int, list[dict]]] = {"search": [], "discover": []}
+        self.lists: dict[str, list[dict] | dict[int, list[dict]]] = {
+            "search": [],
+            "discover": [],
+            "person": [],
+        }
+        self.person: dict | None = {
+            "id": 500,
+            "name": "톰 크루즈",
+            "known_for_department": "Acting",
+        }
         self.details: dict[int, dict] = {}
         self.offers: dict[int, dict] = {}
         self.upcoming = {"action": "upcoming", "items": [], "truncated": False}
@@ -122,12 +131,13 @@ class FakeWeb:
         action = body["action"]
         part = body.get("page", body.get("movie_id"))
         self._check(action, session, f"{action}:{part}" if part is not None else None)
-        if action in ("search", "discover"):
+        if action in ("search", "discover", "person"):
             pages = self.lists[action]
             pages = pages if isinstance(pages, dict) else {1: pages}
             page = body.get("page", 1)
-            return {"action": action, "items": copy.deepcopy(pages.get(page, [])),
-                    "page": page, "has_next": page < max(pages)}  # fmt: skip
+            found = {"action": action, "items": copy.deepcopy(pages.get(page, [])),
+                     "page": page, "has_next": page < max(pages)}  # fmt: skip
+            return found | {"person": self.person} if action == "person" else found
         if action == "upcoming":
             return self.upcoming
         movie_id = body["movie_id"]

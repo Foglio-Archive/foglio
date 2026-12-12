@@ -24,7 +24,7 @@ def search_movies(
     sort: Literal["popular", "rating", "release_desc", "release_asc"] = "popular",
     page: PageNo = 1,
     page_size: PageSize = 20,
-) -> dto.Page[dto.MovieSummary]:
+) -> dto.SearchPage[dto.MovieSummary]:
     return movies.search(
         db,
         user,

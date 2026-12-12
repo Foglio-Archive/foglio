@@ -38,8 +38,17 @@ class UpcomingQuery(_Strict):
     action: Literal["upcoming"]
 
 
+class PersonQuery(_Strict):
+    action: Literal["person"]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    role: Literal["any", "actor", "director"] = "any"
+    sort: Literal["popular", "release_desc"] = "popular"
+    page: ToolPage = 1
+
+
 MovieQuery = Annotated[
-    SearchQuery | DiscoverQuery | MovieIdQuery | UpcomingQuery, Field(discriminator="action")
+    SearchQuery | DiscoverQuery | MovieIdQuery | UpcomingQuery | PersonQuery,
+    Field(discriminator="action"),
 ]
 
 
@@ -56,6 +65,20 @@ class CandidateMovie(BaseModel):
 
 class MovieList(BaseModel):
     action: Literal["search", "discover"]
+    items: list[CandidateMovie]
+    page: int
+    has_next: bool
+
+
+class PersonRef(BaseModel):
+    id: int
+    name: str
+    known_for_department: str | None
+
+
+class PersonMovies(BaseModel):
+    action: Literal["person"] = "person"
+    person: PersonRef | None  # None = TMDB found nobody by that name
     items: list[CandidateMovie]
     page: int
     has_next: bool
