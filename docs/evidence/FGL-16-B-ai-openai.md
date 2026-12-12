@@ -6,11 +6,11 @@
 
 | 파일 | 내용 |
 |---|---|
-| `deploy/k8s/base/ai/configmap.yaml` | `AI_PROVIDER: openai`, `OPENAI_MODEL_ID: gpt-6-luna` 추가. Bedrock 설정은 롤백용으로 그대로 |
+| `deploy/k8s/base/ai/configmap.yaml` | `AI_PROVIDER: openai`, `OPENAI_MODEL_ID: gpt-6-luna`, `OPENAI_CHAT_REASONING_EFFORT: medium` 추가. Bedrock 설정은 롤백용으로 그대로 |
 | `deploy/k8s/base/ai/deployment.yaml` | Pod 템플릿 주석 `foglio/config-rev`. ConfigMap·Secret은 `envFrom`이라 바뀌어도 Pod가 다시 뜨지 않으므로, 이 값을 올려 Argo Sync만으로 롤링 교체한다 |
 | `deploy/k8s/SECRETS.md` | `foglio-ai-secrets`에 `OPENAI_API_KEY` 행 추가, "OpenAI 키 없음" 문구 수정, 키 하나만 더하는 방법 |
 
-기능별 모델·추론 강도는 코드 기본값을 쓴다(Kino·취향 리포트·퀴즈 `low`, 추천어 `none`, 모델은 모두 `OPENAI_MODEL_ID`). Bedrock Pod Identity와 IAM은 바꾸지 않는다.
+키노 채팅 추론 강도는 `medium`(사용자 결정)이다. FGL-09-B-R3 측정에서 medium은 low보다 지연이 약 2배였으므로 적용 후 응답 시간을 확인한다(키노 제한 90초). 취향 리포트·퀴즈 `low`, 추천어 `none`은 코드 기본값이고, 모델은 모두 `OPENAI_MODEL_ID`다. Bedrock Pod Identity와 IAM은 바꾸지 않는다.
 
 ## 적용 순서
 

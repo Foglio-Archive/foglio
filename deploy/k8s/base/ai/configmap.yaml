@@ -12,6 +12,8 @@ data:
   # Bedrock 설정과 Pod Identity는 롤백용으로 그대로 둔다.
   AI_PROVIDER: openai
   OPENAI_MODEL_ID: gpt-6-luna
+  # 키노 채팅만 medium(사용자 결정). 취향 리포트·퀴즈 low, 추천어 none은 코드 기본값.
+  OPENAI_CHAT_REASONING_EFFORT: medium
   # 강사 MISSION 05 Bedrock 경로. IAM 정책(foglio-ai-pod-role)과 같은 모델이어야 한다.
   BEDROCK_REGION: ap-northeast-2
   BEDROCK_MODEL_ID: global.amazon.nova-2-lite-v1:0
