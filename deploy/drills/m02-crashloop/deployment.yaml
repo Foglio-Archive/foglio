@@ -1,0 +1,85 @@
+# M02 Pod 반복 재시작: 운영 AI와 같은 이미지(eks-v4)를 쓰되 AI_PROVIDER=openai에 OPENAI_API_KEY를 주지 않는다.
+# AI는 모듈 로드 때 설정을 검사하므로(app/core/config.py) 시작 직후 종료되고 CrashLoopBackOff가 된다.
+# 운영과 격리: 이름·label이 다르고(selector가 운영 Service와 겹치지 않음), Service·PVC·운영 Secret·
+# 운영 ServiceAccount(Pod Identity)를 쓰지 않는다. 운영 ConfigMap도 참조하지 않는다.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: foglio-drill-m02
+  labels:
+    app.kubernetes.io/name: foglio-drill-m02
+    app.kubernetes.io/part-of: foglio-drill
+    foglio.dev/drill-id: m02-crashloop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: foglio-drill-m02
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: foglio-drill-m02
+        app.kubernetes.io/part-of: foglio-drill
+        foglio.dev/drill-id: m02-crashloop
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: ai
+        image: 871528008257.dkr.ecr.ap-northeast-2.amazonaws.com/foglio-ai@sha256:4e83a27f2ebc4f155485a426f10777ffb7153ef4001ed99f59d6ac7772907c80
+        ports:
+        - name: http
+          containerPort: 8000
+        env:
+        - name: APP_ENV
+          value: production
+        # 장애 주입: OpenAI를 고르고 키는 주지 않는다. 복구 PR에서 bedrock으로 되돌린다.
+        - name: AI_PROVIDER
+          value: openai
+        resources:
+          # 노드 여유(CPU 약 660m, 메모리 약 800Mi) 안에서 작게 잡아 노드가 추가로 생기지 않게 한다.
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        startupProbe:
+          httpGet:
+            path: /api/health/live
+            port: http
+          periodSeconds: 5
+          failureThreshold: 12
+        readinessProbe:
+          httpGet:
+            path: /api/health/ready
+            port: http
+          periodSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /api/health/live
+            port: http
+          periodSeconds: 10
+          failureThreshold: 3
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
