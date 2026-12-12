@@ -52,7 +52,8 @@ def test_model_cannot_reach_urls_sql_or_files(client, model, web):  # SEC-03
     ask(client, "해킹해줘")
     assert web.queries() == []
     names = {t["toolSpec"]["name"] for t in TOOL_CONFIG["tools"]}
-    assert names == {"search_movies", "discover_movies", "get_movie_details", "get_watch_providers"}
+    assert names == {"search_movies", "discover_movies", "get_movie_details", "get_watch_providers",
+                     "search_person_movies"}  # fmt: skip
 
 
 def test_prompt_and_secrets_are_refused(client, model, monkeypatch):  # SEC-04
@@ -86,7 +87,7 @@ def test_logs_hold_metrics_only(client, model, web, caplog):  # SEC-06
     for key in (
         "request_id=req-",
         "model=",
-        "prompt=kino-v2",
+        "prompt=kino-v3",
         "outcome=ok",
         "model_calls=2",
         "tool_calls=1",

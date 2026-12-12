@@ -206,7 +206,8 @@ def test_unreachable_totals_are_not_claimed(client, fake_tmdb):
         ("page=0", 422, "VALIDATION_ERROR"),
         ("page_size=51", 422, "VALIDATION_ERROR"),
         ("q=" + "가" * 101, 422, "VALIDATION_ERROR"),
-        ("provider_codes=netflix", 400, "INVALID_QUERY"),  # scope=all
+        ("provider_codes=netflix", 400, "INVALID_QUERY"),  # scope=all, not filterable here
+        ("provider_codes=bogus", 400, "INVALID_QUERY"),  # scope=all, unknown code
         ("scope=my_ott&provider_codes=tving", 400, "INVALID_QUERY"),  # not subscribed
         ("scope=my_ott&provider_codes=bogus", 400, "INVALID_QUERY"),
     ],
@@ -252,6 +253,19 @@ def test_my_ott_discover_uses_flatrate_kr_or(client, fake_tmdb, verified_netflix
         assert params["with_watch_providers"] == "8"
         assert params["watch_region"] == "KR"
         assert params["with_watch_monetization_types"] == "flatrate"
+
+
+def test_all_scope_filters_any_filterable_ott(mail, fake_tmdb, verified_netflix):
+    """FGL-16-B: scope=all accepts any filterable OTT, subscribed or not."""
+    client = onboarded_client(mail, providers=())
+    fake_tmdb.route("/discover/movie", tmdb_page([tmdb_movie(1), tmdb_movie(2)]))
+    fake_tmdb.route("/movie/1/watch/providers", flatrate_on(8))
+    fake_tmdb.route("/movie/2/watch/providers", flatrate_on(356))
+    body = client.get("/api/movies?scope=all&provider_codes=netflix").json()
+    assert [m["id"] for m in body["items"]] == [1]  # still checked per title
+    params = fake_tmdb.params("/discover/movie")[0]
+    assert params["with_watch_providers"] == "8" and params["watch_region"] == "KR"
+    assert client.get("/api/movies?scope=my_ott&provider_codes=netflix").status_code == 400
 
 
 def test_my_ott_checks_flatrate_per_title(client, fake_tmdb, verified_netflix):
@@ -527,6 +541,22 @@ def test_providers_merged_by_id_with_types(client, fake_tmdb, verified_netflix):
         (999, None, ["free", "ads"], False),
     ]  # fmt: skip
     assert body["providers"][0]["logo_url"] == "https://image.tmdb.org/t/p/w92/n.png"
+
+
+def test_netflix_ad_tier_is_hidden(client, fake_tmdb, verified_netflix):
+    kr = {
+        "flatrate": [
+            {
+                "provider_id": 1796,
+                "provider_name": "Netflix Standard with Ads",
+                "display_priority": 0,
+            },
+            {"provider_id": 8, "provider_name": "Netflix", "display_priority": 1},
+        ]
+    }
+    setup_detail(fake_tmdb, providers={"results": {"KR": kr}})
+    body = client.get("/api/movies/157336").json()
+    assert [p["provider_id"] for p in body["providers"]] == [8]
 
 
 def test_unverified_mapping_never_subscribed(client, fake_tmdb):

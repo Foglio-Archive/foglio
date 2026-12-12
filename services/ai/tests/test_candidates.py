@@ -156,3 +156,33 @@ def test_a_full_watched_store_does_not_stop_paging(client, model, web):
     _, events = ask(client, "추천해줘")
     assert view(model, 2)["has_next"] is True and "상한" not in view(model, 2).get("note", "")
     assert ids(events) == [41]
+
+
+def test_person_tool_finds_an_actors_movies(client, model, web):  # FGL-16-B
+    web.lists["person"] = [candidate(1), candidate(2, recommendable=False), candidate(3)]
+    model.script = [uses(("search_person_movies", {"name": "톰 크루즈", "role": "actor"})),
+                    pick(1, 3)]  # fmt: skip
+    _, events = ask(client, "톰 크루즈 영화 추천해줘")
+    sent = web.queries("person")[0]
+    assert sent == {"action": "person", "name": "톰 크루즈", "role": "actor",
+                    "sort": "popular", "page": 1}  # fmt: skip
+    shown = view(model, 1)
+    assert shown["person"] == "톰 크루즈"
+    assert [m["movie_id"] for m in shown["movies"]] == [1, 3]  # only recommendable rows
+    assert ids(events) == [1, 3]
+
+
+def test_person_tool_reports_an_unknown_name(client, model, web):  # FGL-16-B
+    web.person = None
+    model.script = [uses(("search_person_movies", {"name": "없는사람"})),
+                    final({"intent": "recommend", "selected_movies": []})]  # fmt: skip
+    ask(client, "없는사람 영화")
+    shown = view(model, 1)
+    assert shown["person"] is None and "찾지 못했다" in shown["note"]
+
+
+def test_person_tool_rejects_bad_input(client, model, web):  # FGL-16-B
+    model.script = [uses(("search_person_movies", {"name": "x", "role": "writer"})),
+                    final({"intent": "recommend", "selected_movies": []})]  # fmt: skip
+    ask(client, "x")
+    assert view(model, 1)["fields"] == ["role"] and web.queries("person") == []

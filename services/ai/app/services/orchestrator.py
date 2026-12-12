@@ -23,7 +23,7 @@ from app.core.config import settings
 from app.services.tools import GENRES, TOOL_CONFIG, Ledger, conflict_cues, run_tool
 
 log = logging.getLogger("app.kino")
-PROMPT_VERSION = "kino-v2"
+PROMPT_VERSION = "kino-v3"
 SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "kino_system.txt").read_text("utf-8")
 MY_OTT, OTHER_OTT, GENERAL = 3, 2, 5
 KST = timezone(timedelta(hours=9))  # no DST in Korea

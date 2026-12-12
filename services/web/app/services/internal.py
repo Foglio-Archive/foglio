@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.clients.tmdb import LANGUAGE, REGION
 from app.models import Genre, Provider, User, UserMovieRecord
 from app.schemas import internal as dto
-from app.services import home, movies
+from app.services import home, movies, people
 from app.services.quality import recommendable
 from app.services.report import taste_context
 from app.services.settings import read_settings
@@ -73,6 +73,39 @@ def discover(db: Session, user: User, q: dto.DiscoverQuery) -> dto.MovieList:
         }
     data = movies.get_list("/discover/movie", params, q.page)
     return _candidates(db, user, "discover", data, q.page)
+
+
+PERSON_PAGE = 20
+
+
+def person(db: Session, user: User, q: dto.PersonQuery) -> dto.PersonMovies:
+    """Movies of the best TMDB match for a name (FGL-16-B): the same cached filmography as the
+    public person page, filtered by role, sorted, 20 per page."""
+    params = {"query": q.name, "language": LANGUAGE, "include_adult": "false"}
+    found = [r for r in movies.results(movies.get_list("/search/person", params, 1)) if r.get("id")]
+    if not found:
+        return dto.PersonMovies(person=None, items=[], page=q.page, has_next=False)
+    raw = found[0]  # TMDB orders matches by popularity
+    pid = movies.positive_int(raw.get("id"))
+    roles = {"any": {"actor", "director"}, "actor": {"actor"}, "director": {"director"}}[q.role]
+    films = [f["movie"] for f in people.filmography(pid) if roles & set(f["roles"])]
+    ordered = movies.sort_movies(films, q.sort)
+    start = (q.page - 1) * PERSON_PAGE
+    chunk = ordered[start : start + PERSON_PAGE]
+    summaries = movies.summaries(db, user, chunk)
+    return dto.PersonMovies(
+        person=dto.PersonRef(
+            id=pid,
+            name=movies.text(raw.get("name")) or q.name,
+            known_for_department=movies.text(raw.get("known_for_department")),
+        ),
+        items=[
+            dto.CandidateMovie(movie=s, overview=m["overview"], recommendable=recommendable(m))
+            for m, s in zip(chunk, summaries, strict=True)
+        ],
+        page=q.page,
+        has_next=start + PERSON_PAGE < len(ordered),
+    )
 
 
 def detail(db: Session, user: User, movie_id: int) -> dto.MovieFacts:

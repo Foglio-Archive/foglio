@@ -334,9 +334,16 @@ def parse_csv_codes(value: str | None, field: str) -> list[str]:
 def flatrate_ids(db: Session, user: User, scope: str, codes: list[str]) -> list[int] | None:
     """TMDB provider ids for the OTT filter; None = no OTT filter, [] = nothing can match."""
     if scope == "all":
-        if codes:
-            raise invalid_query("provider_codes", "scope=my_ott에서만 사용할 수 있습니다.")
-        return None
+        if not codes:
+            return None
+        rows = list(
+            db.scalars(
+                select(Provider).where(Provider.code.in_(codes), Provider.available_for_filter == 1)
+            )
+        )
+        if {p.code for p in rows} != set(codes):
+            raise invalid_query("provider_codes", "필터할 수 없는 OTT입니다.")
+        return sorted({pid for p in rows for pid in json.loads(p.tmdb_provider_ids_json)})
     subscribed = set(
         db.scalars(select(UserProvider.provider_code).where(UserProvider.user_id == user.id))
     )
@@ -640,6 +647,9 @@ def kr_release(movie_id: int, ttl: int = TTL_RELEASE_OTT) -> tuple[str | None, s
     return (theatrical[0] if theatrical else None, cert_pool.pop() if len(cert_pool) == 1 else None)
 
 
+HIDDEN_PROVIDER_IDS = {1796}  # Netflix Standard with Ads: separate product, never shown
+
+
 def merge_providers(kr: dict) -> list[dict]:
     """All KR offer types, one entry per provider id, ordered by TMDB display priority."""
     merged: dict[int, dict] = {}
@@ -648,6 +658,8 @@ def merge_providers(kr: dict) -> list[dict]:
             if not isinstance(offer, dict):
                 continue
             pid = positive_int(offer.get("provider_id"))
+            if pid in HIDDEN_PROVIDER_IDS:
+                continue
             entry = merged.setdefault(
                 pid,
                 {
