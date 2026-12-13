@@ -425,9 +425,11 @@ def quiz_facts(
     genre_id: int | None,
     count: int,
     rng: random.Random | None = None,
+    pool_ids: list[int] | None = None,
 ) -> list[dict]:
+    """pool_ids: ask only about these titles (the user's watched list) instead of discover."""
     rng = rng or random.Random()
-    listed = pool_films(genre_id, rng)
+    listed = pool_films(genre_id, rng) if pool_ids is None else [{"id": i} for i in pool_ids]
     chosen = rng.sample(listed, min(len(listed), DETAIL_LIMIT))
     looked = list(movies._pool.map(lambda m: movies._safe(movies.movie_base, m["id"]), chosen))
     failures = [r for r in looked if isinstance(r, TmdbError) and r.status != 404]

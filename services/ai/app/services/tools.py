@@ -134,6 +134,7 @@ class Ledger:
     failed: int = 0  # Web/TMDB could not answer
     failed_ids: set[int] = field(default_factory=set)  # detail lookups that failed
     lists: int = 0  # search/discover calls answered
+    person_ids: set[int] = field(default_factory=set)  # titles a person search returned
     listed: bool = False  # the model saw a list in an earlier turn (set by the tool loop)
 
     def _store(self, movie: dict) -> dict:
@@ -341,6 +342,8 @@ def run_tool(
     if action in ("search", "discover", "person"):
         ledger.found += 1
         ledger.lists += 1
+        if action == "person":
+            ledger.person_ids.update(i["movie"]["id"] for i in body["items"])
         shown, capped, shared = ledger.add_candidates(body["items"])
         return _list_view(shown, body, capped, shared, ledger), "success"
     if action == "detail":

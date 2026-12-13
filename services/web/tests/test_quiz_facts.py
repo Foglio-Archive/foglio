@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.main import app
 from app.services import quiz_facts as qf
 from tests.conftest import tmdb_movie, tmdb_page
+from tests.test_home import mapping  # noqa: F401  (fixture)
 
 GAME = {"X-Foglio-Game-Token": "game-secret"}
 AI = {"X-Foglio-AI-Token": "ai-secret"}
@@ -840,3 +841,27 @@ def test_title_search_asks_for_original_release_dates(films):
     assert get().status_code == 200
     searches = films.fake.params("/search/movie")
     assert searches and all("region" not in p for p in searches)  # KR dates would differ
+
+
+def test_watched_mode_asks_only_about_the_users_titles(films, mail, mapping):  # noqa: F811 (fixture)
+    from tests.conftest import onboarded_client
+    from tests.test_movies import user_id
+    from tests.test_report import seed, watched_on
+
+    client = onboarded_client(mail)
+    cookie = {"Cookie": f"foglio_session={client.cookies.get('foglio_session')}"}
+    watched = (1, 2, 3, 5, 6)
+    params = {"mode": "watched", "count": 5}
+    assert get(params).status_code == 401  # no session: nobody's list
+    uid = user_id(client)
+    for movie_id in watched[:4]:
+        seed(movie_id)
+        watched_on(uid, movie_id, "2026-01-01")
+    res = get(params, headers={**GAME, **cookie})
+    assert (res.status_code, res.json()["error"]["code"]) == (409, "NOT_ENOUGH_WATCHED")
+    seed(watched[4])
+    watched_on(uid, watched[4], "2026-01-02")
+    for _ in range(3):
+        facts = get(params, headers={**GAME, **cookie}).json()["facts"]
+        assert facts and {f["movie_id"] for f in facts} <= set(watched)
+    assert not films.fake.params("/discover/movie")  # the watched list, not discover

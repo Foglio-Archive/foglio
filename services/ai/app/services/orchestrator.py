@@ -23,9 +23,10 @@ from app.core.config import settings
 from app.services.tools import GENRES, TOOL_CONFIG, Ledger, conflict_cues, run_tool
 
 log = logging.getLogger("app.kino")
-PROMPT_VERSION = "kino-v4"
+PROMPT_VERSION = "kino-v6"
 SYSTEM_PROMPT = (Path(__file__).parent.parent / "prompts" / "kino_system.txt").read_text("utf-8")
 MY_OTT, OTHER_OTT, GENERAL = 3, 2, 5
+ELSEWHERE = 5  # a person's titles that no KR subscription OTT carries (asked by name)
 KST = timezone(timedelta(hours=9))  # no DST in Korea
 MAX_SELECTED = 8
 FINAL_ONLY = "도구 호출 한도에 도달했다. 이제 도구 없이 지정된 JSON만 출력하라."
@@ -49,6 +50,14 @@ NOT_A_GREETING = (
 # greeting after an empty turn). A refusal is never second-guessed.
 _WANTS_MOVIES = re.compile(r"추천|볼\s*(만한|수\s*있는)|골라|찾아|말고\s*다른|다른\s*(거|걸|영화)")
 LOOKUP_INTENTS = ("recommend", "movie_info")
+PERSON_LIST = (
+    "[서버 안내] 이번 메시지는 인물이 나온 영화 목록을 묻는다. "
+    "같은 이름의 영화 한 편을 설명하지 말고, search_person_movies 결과에서 골라 "
+    "intent recommend의 지정된 JSON 객체 하나만 출력하라."
+)
+# ponytail: words that ask for a person's films, used only to repair a movie_info answer after a
+# person search ("메시 나온 영화" read as the 2014 documentary 「메시」).
+_PERSON_FILMS = re.compile(r"나온|나오는|출연|필모|작품|영화들|찍은|연출한")
 MIN_CALL_SECONDS = 3.0  # do not start a model call that cannot finish before the deadline
 PARTIAL = " 일부 영화 정보를 불러오지 못했어."  # some lookups failed: fewer results
 
@@ -350,11 +359,27 @@ def context_prompt(ctx: dict) -> str:
     prefs = ctx["preferences"]
     genres = ", ".join(GENRES.get(g, str(g)) for g in prefs["genre_ids"]) or "없음"
     otts = ", ".join(prefs["provider_codes"]) or "미설정"
+    favorites = ", ".join(_artist(a) for a in ctx.get("favorite_artists", [])[:10]) or "없음"
+    frequent = ", ".join(
+        f"{_artist(a)} {a.get('watched_count', 0)}편"
+        for a in (ctx.get("report") or {}).get("top_artists", [])[:5]
+    ) or "없음"  # fmt: skip
     return (
         "[서버가 확인한 현재 사용자 정보]\n"
         f"선호 장르: {genres}\n구독 OTT 코드: {otts}\n"
-        f"관람 기록 수: {len(ctx['watched_movie_ids'])}편 (관람 여부는 도구 결과의 watched로 확인)"
+        f"관람 기록 수: {len(ctx['watched_movie_ids'])}편 "
+        "(관람 여부는 도구 결과의 watched로 확인)\n"
+        f"좋아하는 아티스트(직접 등록): {favorites}\n"
+        f"자주 본 아티스트(관람 기록): {frequent}"
     )
+
+
+ROLE_NAMES = {"director": "감독", "actor": "배우"}
+
+
+def _artist(a: dict) -> str:
+    roles = "·".join(ROLE_NAMES.get(r, "기타") for r in a.get("roles", [])) or "기타"
+    return f"{a['name']}({roles})"
 
 
 _JSON = re.compile(r"\{.*\}", re.S)
@@ -645,6 +670,7 @@ def recommend(
     chat.discarded += sum(dropped.values())
 
     items, unverified, checked = [], 0, 0
+    elsewhere = []  # person-search titles skipped only for lacking a KR subscription OTT
     limits = {"my_ott": 0 if answer.only_other_ott else MY_OTT,
               "other_ott": 0 if answer.only_my_ott else OTHER_OTT}  # fmt: skip
     if not subscribed:
@@ -664,6 +690,8 @@ def recommend(
             unverified += 1  # unknown is not "none": never put into an OTT group
             continue
         elif not flatrate:
+            if not named and movie["id"] in ledger.person_ids and len(elsewhere) < ELSEWHERE:
+                elsewhere.append((pick, movie, quote, moods, offers))
             continue  # rent/buy only, not in Korea, or not on the OTT the user named
         elif not subscribed:
             category, suffix = "general", f" {flatrate[0]['name']}에서 구독으로 볼 수 있어."
@@ -683,6 +711,22 @@ def recommend(
         })  # fmt: skip
 
     partial = PARTIAL if ledger.failed else ""
+    if not items and elsewhere:
+        # Asked for a person's films: say where they are instead of "nothing found".
+        for pick, movie, quote, moods, offers in elsewhere:
+            paid = [p for p in offers if {"rent", "buy"} & set(p["types"])]
+            suffix = (f" 국내 OTT 구독으로는 볼 수 없고, {paid[0]['name']}에서 대여·구매할 수 있어."
+                      if paid else " 국내 OTT에서는 아직 볼 수 없는 작품이야.")  # fmt: skip
+            items.append({
+                "movie": movie,
+                "providers": offers,
+                "reason": reason_for(pick, movie, wanted, liked, quote, moods) + suffix,
+                "category": "elsewhere",
+            })  # fmt: skip
+        titles = ", ".join(f"「{i['movie']['title']}」" for i in items)
+        text = (f"찾은 작품 {len(items)}편은 국내 OTT에서 구독으로 볼 수 없어. "
+                "볼 수 있는 방법을 함께 적었어.")  # fmt: skip
+        return Outcome(f"{text}{partial}\n추천한 영화: {titles}", items)
     if not items:
         if unverified and unverified == checked:
             raise ChatFailure(*WEB_DOWN)  # no OTT could be checked: unknown, not "none"
@@ -829,6 +873,9 @@ def run(chat: Chat, history: list[dict]) -> Outcome:
         elif (answer and answer.intent == "greeting" and not (ledger.found or ledger.failed)
               and _WANTS_MOVIES.search(history[-1]["content"])):  # fmt: skip
             note = NOT_A_GREETING  # a recommendation request read as a greeting, no lookup
+        elif (answer and answer.intent == "movie_info" and ledger.person_ids
+              and _PERSON_FILMS.search(history[-1]["content"])):  # fmt: skip
+            note = PERSON_LIST  # a person's films read as one same-named title
         if note and chat.model_calls < settings.kino_max_model_calls:
             chat.repairs += 1  # one repair turn, inside the same budget
             messages += [{"role": "assistant", "content": [{"text": final or "-"}]},

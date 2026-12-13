@@ -82,7 +82,7 @@ class FakeFacts:
         )
         self.calls = []
 
-    async def fetch(self, selection):
+    async def fetch(self, selection, cookie=None):
         # 선택 조건 전달 여부를 기록한다.
         self.calls.append(selection)
         return self.data

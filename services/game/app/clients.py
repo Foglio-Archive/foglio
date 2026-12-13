@@ -56,6 +56,13 @@ class InternalHttp:
             raise ApiError(502, "UPSTREAM_ERROR", "생성 결과가 올바르지 않습니다.")
         if result.status_code >= 500:
             raise ApiError(503, unavailable, "잠시 후 다시 시도해 주세요.")
+        if result.status_code == 409 and not self.ai:
+            # 사용자가 고칠 수 있는 상태(예: 관람 기록 부족)는 코드와 문구를 그대로 전달한다.
+            try:
+                error = result.json()["error"]
+                raise ApiError(409, str(error["code"])[:64], str(error["message"])[:200])
+            except (ValueError, KeyError, TypeError):
+                pass
         if result.status_code != 200:
             raise ApiError(502, "UPSTREAM_ERROR", "내부 서비스 응답이 올바르지 않습니다.")
         try:
@@ -85,12 +92,16 @@ class WebFactsClient:
         # 사용자 데이터가 없는 사실 조회 클라이언트를 구성한다.
         self.http = http
 
-    async def fetch(self, selection: CreateSession) -> Facts:
-        # 모드와 장르만 전송해 개인 기록의 유입을 막는다.
+    async def fetch(self, selection: CreateSession, cookie: str | None = None) -> Facts:
+        # 모드와 장르만 전송해 개인 기록의 유입을 막는다. watched 모드만 Web이 사용자의 관람 기록을
+        # 쓰도록 세션 쿠키를 함께 보낸다(Game은 관람 기록을 받지 않는다).
+        watched = selection.mode == "watched"
         data = await self.http.request(
             "GET",
             "/internal/quiz/facts",
+            auth=watched,
             params={**selection.model_dump(exclude_none=True), "count": 5},
+            cookies={"foglio_session": cookie} if watched and cookie else None,
         )
         try:
             return Facts.model_validate(data)

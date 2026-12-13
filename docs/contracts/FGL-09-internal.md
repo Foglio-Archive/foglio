@@ -62,15 +62,18 @@
 
 ```json
 {"revision":"...","preferences":{"genre_ids":[878],"provider_codes":["netflix"]},
- "watched_movie_ids":[157336],"high_rated_movie_ids":[157336],"report":{}}
+ "watched_movie_ids":[157336],"high_rated_movie_ids":[157336],"report":{},
+ "favorite_artists":[{"name":"크리스토퍼 놀란","roles":["director"]}]}
 ```
 
 - `report`는 FGL-08 `taste_context()` 값이다. `revision`은 공개 `/api/me/report`와 같다.
 - `high_rated_movie_ids`는 개인 별점 4.0 이상인 작품이다. 이메일·닉네임·세션 정보는 포함하지 않는다.
+- `favorite_artists`(FGL-16-B)는 사용자가 직접 등록한 좋아하는 아티스트의 이름과 역할(최근 등록순, 최대 20명)이다. 키노의 "좋아하는 감독/배우" 질문에 쓴다. TMDB 장애면 빈 목록이며 컨텍스트 자체는 실패하지 않는다.
 
-### 4.4 `GET /internal/quiz/facts?mode=all|genre&genre_id=&count=` (Game 전용, 사용자 없음)
+### 4.4 `GET /internal/quiz/facts?mode=all|genre|watched&genre_id=&count=` (Game 전용)
 
-- 쿠키나 사용자 ID를 받지 않고 개인 기록을 읽지 않는다. `mode=genre`일 때만 `genre_id`(카탈로그 장르) 필수, `count` 1~10(기본 5).
+- `all`·`genre`는 쿠키나 사용자 ID를 받지 않고 개인 기록을 읽지 않는다. `mode=genre`일 때만 `genre_id`(카탈로그 장르) 필수, `count` 1~10(기본 5).
+- `watched`(FGL-16-B, 내가 본 영화 퀴즈)만 Game이 사용자 세션 쿠키를 함께 보낸다. Web은 그 사용자의 관람 기록 영화로만 사실을 만든다(discover 미사용). 관람 기록 ID는 응답에 따로 싣지 않는다. 쿠키가 없거나 만료면 401 `AUTH_REQUIRED`, 관람 기록이 5편 미만이면 409 `NOT_ENOUGH_WATCHED`.
 - 응답은 Game의 `Facts` 계약 그대로다: `{"facts": [Fact]}`. 사실 수는 `count` 이상 최대 10개(유형별 최대 2개)다.
 - `Fact`: `fact_id`, `movie_id`, `movie_title`, `release_year`(TMDB `release_date` 연도, 필수), `title_clue`(title만, 나머지 null), `credit_clue`(release_year만, 나머지 null), `genre_ids`, `category`(director·actor·release_year·genre·title), `correct_candidate_id`, `candidates`(4개, `cand-01`~`cand-04`), `explanation`. Web·AI·Game 세 서비스가 같은 필드 집합을 쓴다 (FGL-10-B-R1에서 `release_year`, `credit_clue` 추가).
 - 영화 후보: TMDB discover(인기순, 투표 100 이상, 성인 제외, 장르 모드는 해당 장르), Web `recommendable()`(R5) 통과작. 1페이지와 무작위 1페이지(최대 5페이지) 중 최대 14편만 상세·크레딧 조회(30분 캐시). 상세 조회 결과에 `recommendable()`·성인·장르를 다시 적용한다 (목록과 상세의 캐시 시점이 다를 수 있음).

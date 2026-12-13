@@ -179,7 +179,9 @@ class QuizService:
             raise ApiError(409, "ONBOARDING_REQUIRED", "온보딩을 완료해 주세요.")
         return user
 
-    async def create(self, user: User, selection: CreateSession) -> QuizSession:
+    async def create(
+        self, user: User, selection: CreateSession, cookie: str | None = None
+    ) -> QuizSession:
         # 실패한 요청도 생성 제한에 포함해 반복 생성으로 인한 과금을 제한한다.
         with self.lock:
             now = self.clock()
@@ -199,7 +201,7 @@ class QuizService:
             times.append(now)
         try:
             async with asyncio.timeout(INTERNAL_TIMEOUT):
-                facts = await self.facts.fetch(selection)
+                facts = await self.facts.fetch(selection, cookie)
         except TimeoutError as exc:
             raise ApiError(503, "UPSTREAM_UNAVAILABLE", "영화 정보를 불러올 수 없습니다.") from exc
         validate_facts(facts, selection)

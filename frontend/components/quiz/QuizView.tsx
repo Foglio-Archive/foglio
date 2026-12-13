@@ -13,6 +13,9 @@ import styles from "./Quiz.module.css";
 const CATEGORY_LABELS: Record<string, string> = { director: "감독", actor: "출연 배우", genre: "장르", title: "영화 제목", release_year: "개봉 연도" };
 
 // 시작부터 결과까지 상태를 유지하고 별도 패널 개폐로 게임을 초기화하지 않는다.
+// 장르 선택 상태에 함께 담는 "내가 본 영화" 모드 값(장르 ID와 겹치지 않는 문자열).
+const WATCHED = "watched";
+
 export function QuizView() {
   const params = useSearchParams();
   const mock = params.get("quiz_mock") === "1";
@@ -54,8 +57,9 @@ export function QuizView() {
         {quiz.interrupted && <p className={styles.notice}>이전 게임이 중단되었어요. 진행 내용은 저장되지 않으니 새 게임을 시작해 주세요.</p>}
         <div className={styles.setup}>
           <button type="button" aria-pressed={!genreId} className={`${styles.mode} ${!genreId ? styles.chosen : ""}`} onClick={() => setGenreId("")}>전체 영화 퀴즈</button>
+          <button type="button" aria-pressed={genreId === WATCHED} className={`${styles.mode} ${genreId === WATCHED ? styles.chosen : ""}`} onClick={() => setGenreId(WATCHED)}>내가 본 영화 퀴즈</button>
           <label className={styles.srOnly} htmlFor="quiz-genre">퀴즈 장르 선택</label>
-          <select id="quiz-genre" className={`${styles.genre} ${genreId ? styles.genreChosen : ""}`} value={genreId} disabled={genreStatus !== "ready"} onChange={(event) => setGenreId(event.target.value)}>
+          <select id="quiz-genre" className={`${styles.genre} ${genreId && genreId !== WATCHED ? styles.genreChosen : ""}`} value={genreId === WATCHED ? "" : genreId} disabled={genreStatus !== "ready"} onChange={(event) => setGenreId(event.target.value)}>
             <option value="">{genreStatus === "loading" ? "장르 불러오는 중..." : genreStatus === "error" ? "장르를 불러오지 못했어요" : "장르 선택"}</option>
             {genres.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
           </select>
@@ -110,7 +114,7 @@ export function QuizView() {
       </div>}
       {!generating && <footer className={styles.actions}>
         {quiz.result ? <Button className={styles.primary} disabled={!!quiz.busy} onClick={() => void quiz.reset()}>{quiz.busy ? "게임 정리 중..." : "다시 하기"}</Button>
-          : !quiz.session ? <Button className={styles.primary} disabled={!!quiz.busy || quiz.remaining > 0} onClick={() => void quiz.start(genreId ? "genre" : "all", genreId ? Number(genreId) : undefined)}>게임 시작</Button>
+          : !quiz.session ? <Button className={styles.primary} disabled={!!quiz.busy || quiz.remaining > 0} onClick={() => void (genreId === WATCHED ? quiz.start("watched") : quiz.start(genreId ? "genre" : "all", genreId ? Number(genreId) : undefined))}>게임 시작</Button>
           : quiz.feedback ? <Button className={styles.primary} disabled={blocked} onClick={() => void quiz.advance()}>{quiz.busy ? "결과 불러오는 중..." : quiz.feedback.completed ? "결과 보기" : "다음 문제"}</Button>
           : <Button className={styles.primary} disabled={blocked || !quiz.selected} onClick={() => void quiz.submit()}>{quiz.busy ? "채점 중..." : "정답 제출"}</Button>}
       </footer>}

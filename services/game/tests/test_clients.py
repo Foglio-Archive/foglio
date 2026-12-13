@@ -193,3 +193,25 @@ def test_web_bad_gateway_stays_unavailable(transport):
     with pytest.raises(ApiError) as error:
         asyncio.run(web().request("GET", "/internal/quiz/facts"))
     assert (error.value.status, error.value.code) == (503, "UPSTREAM_UNAVAILABLE")
+
+
+def test_watched_facts_send_the_session_cookie_only_then(transport):
+    # watched 모드만 Web이 사용자의 관람 기록을 쓰도록 세션 쿠키를 함께 보낸다.
+    state, requests, _ = transport
+    state["body"] = FakeFacts().data.model_dump()
+    facts = WebFactsClient(web())
+    asyncio.run(facts.fetch(CreateSession(mode="watched"), "user-session"))
+    assert requests[0].headers["cookie"] == "foglio_session=user-session"
+    assert dict(requests[0].url.params) == {"mode": "watched", "count": "5"}
+    asyncio.run(facts.fetch(CreateSession(mode="all"), "user-session"))
+    assert "cookie" not in requests[1].headers
+
+
+def test_not_enough_watched_reaches_the_user(transport):
+    # 사용자가 고칠 수 있는 409는 코드와 문구를 그대로 전달한다.
+    state = transport[0]
+    state["status"] = 409
+    state["body"] = {"error": {"code": "NOT_ENOUGH_WATCHED", "message": "본 영화가 부족해요."}}
+    with pytest.raises(ApiError) as error:
+        asyncio.run(WebFactsClient(web()).fetch(CreateSession(mode="watched"), "s"))
+    assert (error.value.status, error.value.code) == (409, "NOT_ENOUGH_WATCHED")

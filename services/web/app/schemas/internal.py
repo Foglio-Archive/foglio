@@ -121,6 +121,7 @@ class ReportContext(BaseModel):
     watched_movie_ids: list[int]
     high_rated_movie_ids: list[int]  # personal rating >= 4.0
     report: dict  # taste_context() values (FGL-08), same read transaction as the revision
+    favorite_artists: list[dict] = []  # [{name, roles}] the user registered, newest first
 
 
 QuizCategory = Literal["director", "title", "release_year", "actor", "genre"]

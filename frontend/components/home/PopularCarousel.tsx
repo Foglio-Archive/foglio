@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { useFitText } from "@/components/archive/useFitText";
 import { Poster } from "@/components/movie/Poster";
 import { useToast } from "@/components/ui/Toast";
 import { getMovieDetail } from "@/lib/api/movies";
@@ -31,6 +32,7 @@ function ExpandedInfo({ item }: { item: SectionItem }) {
   const [brief, setBrief] = useState<{ id: number; data: MovieDetail | null } | null>(null);
   const [bookmarked, setBookmarked] = useState(item.bookmarked);
   const [saving, setSaving] = useState(false);
+  const infoRef = useRef<HTMLDivElement>(null);
   const [allProviders, setAllProviders] = useState(false);
 
   useEffect(() => {
@@ -48,17 +50,19 @@ function ExpandedInfo({ item }: { item: SectionItem }) {
   const genres = item.genre_ids.map((id) => findGenre(id)?.name).filter(Boolean).join(", ");
   const providers = data?.providers ?? [];
   const shown = allProviders ? providers : providers.slice(0, VISIBLE_PROVIDERS);
+  // 긴 제목·원제·장르 줄은 칸에 맞게 글자를 줄인다(최소 60%, 그래도 넘치면 말줄임).
+  useFitText(infoRef, [item.title, item.original_title, genres, data?.runtime_minutes ?? ""].join("|"));
 
   return (
-    <div className={styles.info}>
+    <div ref={infoRef} className={styles.info}>
       <Link href={`/movies/${item.id}`} className="hover:underline">
-        <h3 className={styles.infoTitle}>{item.title}</h3>
+        <h3 data-fit title={item.title} className={styles.infoTitle}>{item.title}</h3>
       </Link>
-      <p className={styles.original}>
+      <p data-fit title={`${item.original_title} | ${item.release_year}`} className={styles.original}>
         {item.original_title} | {item.release_year}
       </p>
       <div className={styles.infoDivider} />
-      <p className={styles.genres}>
+      <p data-fit className={styles.genres}>
         {genres}
         {data?.runtime_minutes != null && ` | ${data.runtime_minutes}분`}
       </p>

@@ -12,12 +12,14 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.models import Genre
+from app.models import Genre, UserMovieRecord
 from app.schemas import internal as dto
 from app.services import internal
 from app.services.auth import DbSession, OnboardedUser, _active_session
 from app.services.movies import invalid_query
 from app.services.quiz_facts import quiz_facts as build_quiz_facts
+
+WATCHED_QUIZ_MIN = 5  # quiz on the user's own watched titles needs at least this many
 
 # caller -> (header, settings field holding its secret)
 CALLERS = {
@@ -78,19 +80,32 @@ def movie_query(
 
 @router.get("/quiz/facts", dependencies=allow("game"))
 def quiz_facts(
+    request: Request,
     db: DbSession,
-    mode: Literal["all", "genre"],
+    mode: Literal["all", "genre", "watched"],
     genre_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
     count: Annotated[int, Query(ge=1, le=10)] = 5,
 ) -> dto.QuizFacts:
-    """Facts for Game's quiz (no user, no cookie): Game token only."""
+    """Facts for Game's quiz: Game token only. `watched` also needs the user's session cookie
+    and asks only about titles that user watched (the ids never leave Web)."""
     if (mode == "genre") != (genre_id is not None):
         raise invalid_query("genre_id", "genre 모드에서만 genre_id를 지정합니다.")
     names = {gid: name for gid, name in db.execute(select(Genre.id, Genre.name_ko))}
     if genre_id is not None and genre_id not in names:
         raise invalid_query("genre_id", "알 수 없는 장르입니다.")
+    pool = None
+    if mode == "watched":
+        found = _active_session(db, request)
+        if not found:
+            raise ApiError(401, "AUTH_REQUIRED", "로그인이 필요합니다.")
+        pool = list(db.scalars(select(UserMovieRecord.movie_id).where(
+            UserMovieRecord.user_id == found[1].id, UserMovieRecord.status == "watched"
+        )))  # fmt: skip
+        if len(pool) < WATCHED_QUIZ_MIN:
+            message = f"본 영화가 {WATCHED_QUIZ_MIN}편 이상 있어야 시작할 수 있어요."
+            raise ApiError(409, "NOT_ENOUGH_WATCHED", message)
     db.close()  # nothing more to read: no connection is held during the TMDB lookups
-    return dto.QuizFacts(facts=build_quiz_facts(names, genre_id, count))
+    return dto.QuizFacts(facts=build_quiz_facts(names, genre_id, count, pool_ids=pool))
 
 
 @router.get("/report/context", dependencies=allow("ai"))
