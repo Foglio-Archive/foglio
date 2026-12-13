@@ -19,6 +19,8 @@ spec:
         # ConfigMap·Secret은 envFrom이라 바뀌어도 Pod가 다시 뜨지 않는다. 값을 바꾸는 PR에서 이 값을 올려
         # Argo Sync만으로 롤링 교체한다(kubectl rollout restart를 쓰지 않는다).
         foglio/config-rev: "2026-12-13-openai"
+        # FGL-16 M08 실습: Git에만 반영하고 수동 Sync 전까지 클러스터와 달라지는지 본다. 복구 PR에서 지운다.
+        foglio.dev/drill-id: "m08-manual-sync"
       labels:
         app.kubernetes.io/name: foglio-ai
         app.kubernetes.io/part-of: foglio
