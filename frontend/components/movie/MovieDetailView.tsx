@@ -259,12 +259,12 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
               <div className={styles.recordButtons} data-measure="records">
                 <button
                   type="button"
-                  className={`${styles.record} ${styles.watched} disabled:cursor-not-allowed`}
+                  className={`${styles.record} ${watched ? styles.watched : ""} disabled:cursor-not-allowed`}
                   aria-pressed={watched}
                   disabled={pending !== null}
                   onClick={() => (watched ? setUnwatchOpen(true) : markWatched())}
                 >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
+                  {watched && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>}
                   {pending === "watch" ? "저장 중..." : "봤어요"}
                 </button>
                 <button
