@@ -14,14 +14,14 @@ export class KinoStreamError extends Error {
 function recommendations(value: unknown): KinoRecommendation[] {
   if (!Array.isArray(value)) throw new KinoStreamError("추천 영화 정보를 읽지 못했어.");
   const seen = new Set<number>();
-  const counts = { my_ott: 0, other_ott: 0, general: 0 };
-  const limits = { my_ott: 3, other_ott: 2, general: 5 };
+  const counts = { my_ott: 0, other_ott: 0, general: 0, elsewhere: 0 };
+  const limits = { my_ott: 3, other_ott: 2, general: 5, elsewhere: 5 };
   return value.filter((item): item is KinoRecommendation => {
     if (!item || typeof item !== "object") return false;
     const { movie, providers, reason } = item;
     const category: unknown = item.category;
     if (!movie || !Number.isSafeInteger(movie.id) || movie.id <= 0 || typeof movie.title !== "string" || !Array.isArray(movie.genre_ids) || !Array.isArray(providers) || typeof reason !== "string") return false;
-    if (category !== "my_ott" && category !== "other_ott" && category !== "general") return false;
+    if (category !== "my_ott" && category !== "other_ott" && category !== "general" && category !== "elsewhere") return false;
     if (seen.has(movie.id) || counts[category] >= limits[category] || seen.size >= 5) return false;
     seen.add(movie.id);
     counts[category] += 1;

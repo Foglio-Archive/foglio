@@ -16,6 +16,7 @@ const GROUPS: { category: KinoCategory; title: string }[] = [
   { category: "my_ott", title: "내 OTT에서 만나는 영화" },
   { category: "other_ott", title: "다른 OTT에서 만나는 영화" },
   { category: "general", title: "키노가 추천하는 영화" },
+  { category: "elsewhere", title: "OTT 밖에서 만나는 영화" },
 ];
 
 // 움직이는 WebP는 최적화하지 않고 그대로 쓰고, 움직임 줄이기 설정이면 첫 프레임 정지 이미지로 바꾼다.
@@ -111,6 +112,7 @@ export function KinoPanel({ chat }: { chat: ReturnType<typeof useKinoChat> }) {
                 <h3>{title}</h3>
                 {category === "other_ott" && <p className={styles.otherHint}>구독하지 않은 서비스의 추천 영화야.</p>}
                 {category === "general" && <p className={styles.otherHint}>구독 서비스를 설정하면 내 OTT에 맞춰 추천받을 수 있어.</p>}
+                {category === "elsewhere" && <p className={styles.otherHint}>국내 OTT에서 구독으로 볼 수 없는 작품이야.</p>}
                 {items.map((item) => <Recommendation key={item.movie.id} item={item} onNavigate={close} />)}
               </section>;
             })}</div>}

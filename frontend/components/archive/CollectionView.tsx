@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Pagination } from "@/components/discover/CollectionControls";
 import { Poster } from "@/components/movie/Poster";
 import { RatingStamp } from "@/components/rating/RatingStamp";
 import { StampRatingModal } from "@/components/rating/StampRatingModal";
@@ -34,6 +35,7 @@ function toTarget(item: WatchedItem): RatingTarget {
 // 보기와 정렬을 주소에 남겨 상세에서 돌아왔을 때 같은 상태로 복원한다.
 function replaceQuery(params: { toString(): string }, key: string, value: string, fallback: string) {
   const next = new URLSearchParams(params.toString());
+  if (key !== "page") next.delete("page"); // 보기 방식·정렬이 바뀌면 첫 페이지부터
   if (value === fallback) next.delete(key);
   else next.set(key, value);
   const query = next.toString();
@@ -128,6 +130,9 @@ function PosterCard({ item, onRate }: { item: WatchedItem; onRate: () => void })
   );
 }
 
+// 한 페이지 개수: 티켓형은 1·2열(10장 = 2열 5줄), 포스터형은 2·3·4열 어디서나 줄이 꽉 차는 12장.
+const PAGE_SIZES: Record<View, number> = { ticket: 10, poster: 12 };
+
 // WF-17 티켓 컬렉션. 티켓형과 포스터형이 같은 목록과 정렬을 공유한다.
 export function CollectionView() {
   const params = useSearchParams();
@@ -154,9 +159,18 @@ export function CollectionView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [stampArmed, stampTarget]);
 
-  const items = (data?.items ?? []).map((item) =>
+  const allItems = (data?.items ?? []).map((item) =>
     saved && saved.data === data && saved.movieId === item.movie.id ? { ...item, record: { ...item.record, personal_rating: saved.value } } : item,
   );
+  // 전체 목록은 한 번에 받아 두고(정렬은 서버) 화면에서만 나눈다. 범위를 벗어난 page는 마지막 페이지로.
+  const pageSize = PAGE_SIZES[view];
+  const totalPages = Math.max(1, Math.ceil(allItems.length / pageSize));
+  const page = Math.min(totalPages, Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1));
+  const items = allItems.slice((page - 1) * pageSize, page * pageSize);
+  function goToPage(next: number) {
+    replaceQuery(params, "page", String(next), "1");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   return (
     <div className={styles.collection}>
@@ -211,6 +225,11 @@ export function CollectionView() {
         <ul className={styles.posterGrid}>
           {items.map((item) => <PosterCard key={item.movie.id} item={item} onRate={() => setStarTarget(toTarget(item))} />)}
         </ul>
+      )}
+      {!loading && !failed && totalPages > 1 && (
+        <div className={styles.collectionPages}>
+          <Pagination page={page} totalPages={totalPages} hasNext={page < totalPages} onPage={goToPage} />
+        </div>
       )}
 
       <StarRatingModal target={starTarget} onClose={() => setStarTarget(null)} onSaved={(movieId, value) => setSaved({ data, movieId, value })} />

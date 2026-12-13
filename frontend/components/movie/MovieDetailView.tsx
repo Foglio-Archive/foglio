@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useFitText } from "@/components/archive/useFitText";
 import { useRecordsVersion } from "@/components/archive/useWatched";
 import { Poster } from "@/components/movie/Poster";
 import { StarRatingModal } from "@/components/rating/StarRatingModal";
@@ -144,6 +145,11 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
   }, [movie.id, needsTicket]);
 
   const runtime = movie.runtime_minutes ? `${Math.floor(movie.runtime_minutes / 60)}시간 ${movie.runtime_minutes % 60}분` : null;
+  const genreLine = [movie.genres.map((genre) => genre.name).join(", "), runtime, certificationLabel(movie.certification)].filter(Boolean).join("   |   ");
+  const originalLine = `${movie.original_title} / ${movie.release_year ?? "개봉 연도 미정"}`;
+  // 긴 제목·원제·장르 줄은 칸에 맞게 글자를 줄인다(최소 60%, 그래도 넘치면 말줄임). 홈 인기 카드와 같은 규칙.
+  const headingRef = useRef<HTMLDivElement>(null);
+  useFitText(headingRef, [movie.title, originalLine, genreLine].join("|"));
 
   // 요청 중에는 같은 버튼을 다시 누를 수 없게 하고, 실패하면 화면 값을 그대로 둔다. 409는 이유를 알리고 최신 값을 다시 받는다.
   async function run(kind: "watch" | "bookmark", task: () => Promise<unknown>, done: string, fail: string) {
@@ -191,13 +197,13 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
         <div className={styles.stub} data-measure="poster">
           <Poster title={movie.title} posterUrl={movie.poster_url} posterPath={movie.poster_path} genreIds={movie.genre_ids} sizes="(max-width: 1023px) 260px, 402px" className={styles.poster} />
         </div>
-        <div className={styles.body} data-measure="ticket-body">
+        <div ref={headingRef} className={styles.body} data-measure="ticket-body">
           <div className={styles.bodyScroll}>
           <div className={styles.ticketNumber}><span>FOGLIO MOVIE TICKET</span><span>NO. {String(movie.id).padStart(6, "0")}</span></div>
           <header className={styles.heading}>
             <div className={styles.titles}>
-              <h1 data-measure="title">{movie.title}</h1>
-              <p className={styles.original}>{movie.original_title} / {movie.release_year ?? "개봉 연도 미정"}</p>
+              <h1 data-measure="title" title={movie.title}><span data-fit className={styles.fit}>{movie.title}</span></h1>
+              <p className={styles.original} title={originalLine}><span data-fit className={styles.fit}>{originalLine}</span></p>
             </div>
             <div className={styles.rating} data-measure="rating">
               <strong><svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 1 3.1 7.2 7.9.7-6 5.2 1.8 7.8-6.8-4.1-6.8 4.1L7 14.1 1 8.9l7.9-.7Z" /></svg>{movie.rating?.toFixed(1) ?? "-"}</strong>
@@ -222,7 +228,7 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
               <svg width="36" height="49" viewBox="0 0 36 49" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M1 47V5a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v42L18 36Z" /></svg>
             </button>
           </header>
-          <div className={styles.genre}><span data-measure="genre">{[movie.genres.map((genre) => genre.name).join(", "), runtime, certificationLabel(movie.certification)].filter(Boolean).join("   |   ")}</span></div>
+          <div className={styles.genre}><span data-measure="genre" data-fit className={styles.fit}>{genreLine}</span></div>
           <section className={styles.story} aria-label="줄거리와 제작진">
             <div className={styles.synopsis}>
               <p data-measure="overview">{movie.overview || "줄거리 정보가 없어요."}</p>
@@ -259,12 +265,12 @@ function DetailContent({ movie, mockTrailer }: { movie: MovieDetail; mockTrailer
               <div className={styles.recordButtons} data-measure="records">
                 <button
                   type="button"
-                  className={`${styles.record} ${styles.watched} disabled:cursor-not-allowed`}
+                  className={`${styles.record} ${watched ? styles.watched : ""} disabled:cursor-not-allowed`}
                   aria-pressed={watched}
                   disabled={pending !== null}
                   onClick={() => (watched ? setUnwatchOpen(true) : markWatched())}
                 >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
+                  {watched && <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>}
                   {pending === "watch" ? "저장 중..." : "봤어요"}
                 </button>
                 <button

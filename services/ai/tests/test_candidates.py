@@ -9,7 +9,7 @@ import pytest
 
 from app.services.orchestrator import TEXT
 from app.services.tools import MAX_LOOKUPS
-from tests.conftest import NETFLIX, ask, candidate, cards, facts, final, text_of, uses
+from tests.conftest import NETFLIX, ask, candidate, cards, facts, final, offer, text_of, uses
 
 
 def pick(*ids, **extra) -> dict:
@@ -186,3 +186,63 @@ def test_person_tool_rejects_bad_input(client, model, web):  # FGL-16-B
                     final({"intent": "recommend", "selected_movies": []})]  # fmt: skip
     ask(client, "x")
     assert view(model, 1)["fields"] == ["role"] and web.queries("person") == []
+
+
+def test_person_titles_without_a_kr_subscription_still_show(client, model, web):  # local fix
+    web.lists["person"] = [candidate(1), candidate(2)]
+    web.offers[1] = {"movie_id": 1, "providers_status": "available",
+                     "providers": [offer("wavve", "웨이브", types=("rent", "buy"))]}  # fmt: skip
+    web.offers[2] = {"movie_id": 2, "providers": [], "providers_status": "empty"}
+    model.script = [uses(("search_person_movies", {"name": "호날두"})), pick(1, 2)]
+    _, events = ask(client, "호날두 나온 영화 알려줘")
+    shown = cards(events)
+    assert [c["movie"]["id"] for c in shown] == [1, 2]
+    assert {c["category"] for c in shown} == {"elsewhere"}
+    assert "웨이브에서 대여·구매할 수 있어" in shown[0]["reason"]
+    assert "국내 OTT에서는 아직 볼 수 없는 작품" in shown[1]["reason"]
+    assert "국내 OTT에서 구독으로 볼 수 없어" in text_of(events)
+
+
+def test_other_lists_without_a_kr_subscription_stay_empty(client, model, web):  # local fix
+    web.lists["discover"] = [candidate(1)]
+    web.offers[1] = {"movie_id": 1, "providers": [], "providers_status": "empty"}
+    model.script = [uses(("discover_movies", {"page": 1})), pick(1), pick(1)]
+    _, events = ask(client, "SF 추천해줘")
+    assert cards(events) == []
+
+
+def test_person_films_are_not_answered_as_one_same_named_title(client, model, web):  # local fix
+    web.lists["person"] = [candidate(1), candidate(2)]
+    model.script = [uses(("search_person_movies", {"name": "리오넬 메시"})),
+                    final({"intent": "movie_info", "movie_id": 1}),  # the 2014 「메시」 reading
+                    pick(1, 2)]  # fmt: skip
+    _, events = ask(client, "메시 나온 영화 알려줘")
+    assert ids(events) == [1, 2]
+    assert "인물이 나온 영화 목록" in model.calls[2][0][-1]["content"][0]["text"]
+
+
+def test_a_title_question_after_no_person_search_stays_movie_info(client, model, web):
+    web.lists["search"] = [candidate(1)]
+    web.details[1] = facts(1)
+    model.script = [
+        uses(("search_movies", {"q": "메시"})),
+        final({"intent": "movie_info", "movie_id": 1}),
+    ]
+    _, events = ask(client, "메시 줄거리 알려줘")
+    assert cards(events) == [] and len(model.calls) == 2
+
+
+def test_context_names_favorite_and_frequent_artists():  # local fix
+    from app.services.orchestrator import context_prompt
+
+    ctx = {
+        "preferences": {"genre_ids": [], "provider_codes": []},
+        "watched_movie_ids": [],
+        "favorite_artists": [{"name": "A", "roles": ["director"]}],
+        "report": {"top_artists": [{"name": "B", "roles": ["actor"], "watched_count": 3}]},
+    }
+    text = context_prompt(ctx)
+    assert "좋아하는 아티스트(직접 등록): A(감독)" in text
+    assert "자주 본 아티스트(관람 기록): B(배우) 3편" in text
+    empty = context_prompt({**ctx, "favorite_artists": [], "report": {}})
+    assert "직접 등록): 없음" in empty and "관람 기록): 없음" in empty

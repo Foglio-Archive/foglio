@@ -6,10 +6,11 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.clients.tmdb import LANGUAGE, REGION
+from app.clients.tmdb import LANGUAGE, REGION, TmdbError
 from app.models import Genre, Provider, User, UserMovieRecord
 from app.schemas import internal as dto
 from app.services import home, movies, people
+from app.services.artists import list_artists
 from app.services.quality import recommendable
 from app.services.report import taste_context
 from app.services.settings import read_settings
@@ -152,10 +153,18 @@ def context(db: Session, user: User, year: int | None) -> dto.ReportContext:
         )
     ).all()
     prefs = read_settings(db, user)
+    try:  # Kino "좋아하는 감독/배우" questions; a TMDB outage only hides them
+        favorites = [
+            {"name": a.person.name, "roles": a.person.roles}
+            for a in list_artists(db, user, role="all", sort="recent", page=1, page_size=20).items
+        ]
+    except TmdbError:
+        favorites = []
     return dto.ReportContext(
         revision=revision,
         preferences=dto.Preferences(genre_ids=prefs.genre_ids, provider_codes=prefs.provider_codes),
         watched_movie_ids=sorted(m for m, _ in rows),
         high_rated_movie_ids=sorted(m for m, half in rows if (half or 0) >= HIGH_RATING_HALF),
         report=data,
+        favorite_artists=favorites,
     )

@@ -13,7 +13,7 @@
 | GET | `/api/game/quiz/sessions/{session_id}/result` | 200, QuizResult |
 | DELETE | `/api/game/quiz/sessions/{session_id}` | 204, 본문 없음 |
 
-생성 입력은 `mode=all|genre`, `genre_id?`이다. genre 모드는 양의 정수 genre_id가 필요하고 all 모드에서는 생략한다. 답안 입력은 question_id와 selected_option_id다. 문제는 5개, 보기는 4개이며 공개 ID는 무작위 UUID다. 생성 응답에는 정답, 해설, fact_id, candidate_id, movie_id가 없다.
+생성 입력은 `mode=all|genre|watched`, `genre_id?`이다. genre 모드는 양의 정수 genre_id가 필요하고 all·watched 모드에서는 생략한다. watched(FGL-16-B)는 사용자가 본 영화로만 문제를 내며, 이 모드에서만 Game이 사용자 세션 쿠키를 Web 사실 조회에 함께 보낸다. Web의 409 `NOT_ENOUGH_WATCHED`(관람 기록 5편 미만)는 같은 코드와 문구로 전달한다. 답안 입력은 question_id와 selected_option_id다. 문제는 5개, 보기는 4개이며 공개 ID는 무작위 UUID다. 생성 응답에는 정답, 해설, fact_id, candidate_id, movie_id가 없다.
 
 답안은 순서대로 제출한다. 동일 답안 재전송은 저장된 피드백을 반환하고 변경 제출은 409 ALREADY_ANSWERED, 순서 위반은 409 QUIZ_OUT_OF_ORDER다. 완료 전 결과는 409 QUIZ_NOT_COMPLETE, 만료는 410 QUIZ_EXPIRED, 다른 사용자 소유는 404 NOT_FOUND다. DELETE 반복은 204이며 만료 상태 제약은 적용한다.
 

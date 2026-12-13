@@ -37,10 +37,10 @@
 .expanded { display:flex; height:453.516px; border-radius:8.438px; background:var(--color-home-card); box-shadow:inset 0 0 0 1.055px var(--color-accent); overflow:hidden; }
 .expandedPoster { width:290.039px; height:453.516px; border-radius:6.328px; }
 .info { position:relative; width:300.586px; padding:28.477px 26.367px 12px 21.094px; }
-.infoTitle { font-size:31.641px; line-height:38px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.original { font-size:18.984px; line-height:23px; margin-top:5.24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.infoTitle { font-size:calc(31.641px * var(--fit, 1)); line-height:38px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.original { font-size:calc(18.984px * var(--fit, 1)); line-height:23px; margin-top:5.24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .infoDivider { border-top:1.055px solid var(--color-line); margin-top:13.91px; }
-.genres { font-size:18.984px; line-height:23px; font-weight:700; margin-top:17.93px; }
+.genres { font-size:calc(18.984px * var(--fit, 1)); line-height:23px; font-weight:700; margin-top:17.93px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .overview { font-size:21.094px; line-height:25px; margin-top:28.68px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
 .rating { position:absolute; top:313.24px; left:21.094px; display:flex; align-items:center; gap:20px; font-size:21.094px; line-height:25px; font-weight:700; }
 .providersTitle { position:absolute; top:355.43px; font-size:18.984px; line-height:23px; font-weight:700; }
@@ -135,7 +135,7 @@
   .expanded > a { display:block; }
   .expandedPoster { width:100%; height:360px; }
   .info { width:100%; min-height:430px; padding:22px; }
-  .infoTitle { font-size:28px; }
+  .infoTitle { font-size:calc(28px * var(--fit, 1)); }
   .rating { top:auto; bottom:105px; left:22px; }
   .providersTitle { top:auto; bottom:72px; }
   .providers { top:auto; bottom:13px; max-width:calc(100% - 44px); }

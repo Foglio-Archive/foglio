@@ -27,9 +27,14 @@ Authenticated = Annotated[User, Depends(authenticated)]
 
 
 @router.post("", status_code=201, dependencies=[Depends(same_origin)], response_model=QuizSession)
-async def create(body: CreateSession, user: Authenticated, game: Service):
-    # 공개 모델만 직렬화해 정답과 내부 근거 유출을 막는다.
-    return await game.create(user, body)
+async def create(
+    body: CreateSession,
+    user: Authenticated,
+    game: Service,
+    foglio_session: Annotated[str | None, Cookie()] = None,
+):
+    # 공개 모델만 직렬화해 정답과 내부 근거 유출을 막는다. 쿠키는 watched 모드에서만 Web에 넘긴다.
+    return await game.create(user, body, foglio_session)
 
 
 @router.post(

@@ -80,7 +80,10 @@
 
 .titles { min-width: 0; }
 .titles { transform: translateY(5px); }
-.titles h1 { width: fit-content; max-width: 100%; font-size: 54.84px; font-weight: 700; line-height: 65px; overflow-wrap: anywhere; }
+.titles h1 { width: fit-content; max-width: 100%; font-size: 54.84px; font-weight: 700; line-height: 65px; }
+/* 제목·원제·장르 한 줄 맞춤: 부모 글자 크기(1em)를 기준으로 useFitText가 넘친 만큼 --fit을 줄인다. */
+.fit { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(1em * var(--fit, 1)); }
+.genre .fit { white-space: pre; }
 .original { margin-top: 4.61px; font: 27.422px/27px var(--font-ticket); }
 .rating { transform: translateY(5px); height: 67.5px; border-inline: 1px solid color-mix(in srgb, var(--color-accent) 65%, transparent); text-align: center; }
 .rating strong { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 36.914px; line-height: 44px; }

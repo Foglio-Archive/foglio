@@ -24,7 +24,7 @@
 | done | `{"finish_reason":"stop"}` |
 | error | `{"code":"AI_UNAVAILABLE","message":"잠시 후 다시 시도해 줘.","retryable":true}` |
 
-각 data는 단일 JSON이며 빈 줄로 이벤트를 구분한다. heartbeat는 15초 주석, 전체 생성 기한은 90초다. `movies`는 선택 사항이다. `category`는 `my_ott`, `other_ott`, `general` 중 하나다. 구독 추천 최대 3개와 다른 OTT 최대 2개, 일반 추천 최대 5개이며 영화 ID 중복은 제거한다. 상세 링크는 `/movies/{movie.id}`로 만든다.
+각 data는 단일 JSON이며 빈 줄로 이벤트를 구분한다. heartbeat는 15초 주석, 전체 생성 기한은 90초다. `movies`는 선택 사항이다. `category`는 `my_ott`, `other_ott`, `general`, `elsewhere` 중 하나다. `elsewhere`(FGL-16-B)는 인물 검색으로 찾은 작품이 국내 구독 OTT에 하나도 없을 때만 쓰며, 이유 문장 끝에 대여·구매처나 국내 OTT 없음을 적는다. 구독 추천 최대 3개와 다른 OTT 최대 2개, 일반 추천 최대 5개, `elsewhere` 최대 5개이며 영화 ID 중복은 제거한다. 상세 링크는 `/movies/{movie.id}`로 만든다.
 
 HTTP 시작 전 실패는 공통 `error.code`, `error.message` JSON이다. SSE 시작 후 error는 done 없이 종료한다. 중간 EOF나 비정상 이벤트도 미완성 응답으로 표시하며 재시도 시 해당 질문을 중복 추가하지 않는다.
 

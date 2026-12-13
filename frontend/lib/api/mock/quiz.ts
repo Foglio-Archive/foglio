@@ -41,7 +41,7 @@ export async function handleQuizMock(request: Request): Promise<Response> {
     if (state === "503") return failure(503, "UPSTREAM_UNAVAILABLE");
     if (state === "429") return failure(429, "RATE_LIMITED");
     const body = await request.json().catch(() => null);
-    if (!body || !["all", "genre"].includes(body.mode) || (body.mode === "genre" && !GENRES.some((genre) => genre.id === body.genre_id))) return failure(422, "VALIDATION_ERROR");
+    if (!body || !["all", "genre", "watched"].includes(body.mode) || (body.mode === "genre" && !GENRES.some((genre) => genre.id === body.genre_id))) return failure(422, "VALIDATION_ERROR");
     prune();
     await new Promise((resolve) => setTimeout(resolve, state === "slow" ? 5000 : 450));
     const questions: PublicQuestion[] = examples.map((item, i) => ({

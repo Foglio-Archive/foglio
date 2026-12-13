@@ -9,11 +9,18 @@ audience: external
 
 | 요청 | 본문 | 응답 |
 | --- | --- | --- |
-| POST /api/game/quiz/sessions | mode: all 또는 genre, genre_id? | QuizSession, 201 |
+| POST /api/game/quiz/sessions | mode: all, genre, watched, genre_id?(genre만) | QuizSession, 201 |
 | POST /api/game/quiz/sessions/{session_id}/answers | question_id, selected_option_id | AnswerFeedback |
 | GET /api/game/quiz/sessions/{session_id}/result | 없음 | QuizResult |
 | DELETE /api/game/quiz/sessions/{session_id} | 없음 | 204 |
 | GET /api/catalog/genres | 없음 | {id, name}[] |
+
+### 1.1 내가 본 영화 퀴즈 (mode=watched, 로컬 추가)
+
+- 사용자가 관람 기록으로 남긴 영화에서만 문제를 낸다. genre_id는 받지 않는다.
+- Game은 이 모드에서만 Web `GET /internal/quiz/facts?mode=watched`에 사용자 세션 쿠키를 함께 보낸다. 관람 기록(영화 ID 목록)은 Web 밖으로 나가지 않고, Game이 받는 것은 다른 모드와 같은 검증된 사실뿐이다.
+- 관람 기록이 5편 미만이면 Web이 `409 NOT_ENOUGH_WATCHED`를 돌려주고, Game은 같은 코드와 문구를 그대로 전달한다.
+- 세션 쿠키가 없거나 만료되면 401 AUTH_REQUIRED.
 
 ## 2. 공개 필드
 

@@ -13,7 +13,7 @@ class Model(BaseModel):
 
 
 class CreateSession(Model):
-    mode: Literal["all", "genre"]
+    mode: Literal["all", "genre", "watched"]
     genre_id: PositiveId | None = None
 
     @model_validator(mode="after")
