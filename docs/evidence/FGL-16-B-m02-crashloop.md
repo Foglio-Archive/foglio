@@ -67,7 +67,31 @@ kubectl apply -k deploy/drills/m02-crashloop
 - `kubectl apply --dry-run=server -k deploy/drills/m02-crashloop` → `configured (server dry run)`
 - 병합 뒤 승인을 받아 `kubectl apply -k`로 적용하고, Pod Ready·재시작 증가 멈춤을 확인한 다음 `kubectl delete -k`로 테스트 리소스를 지운다. 매니페스트는 정리 PR에서 지운다.
 
-복구·정리 결과는 적용 뒤 이 문서에 이어서 적는다.
+### 복구 결과 (#79 병합 `8f02a0c`, 사용자 승인)
+
+| 시각 | 결과 |
+|---|---|
+| 19:22:29 | 복구 전: CrashLoopBackOff, 재시작 10 |
+| 19:22:36 | `kubectl apply -k deploy/drills/m02-crashloop` → `deployment.apps/foglio-drill-m02 configured` |
+| 19:22:42 | 새 Pod `foglio-drill-m02-764cbcd99-wxklz` 컨테이너 시작 |
+| 19:22:54 | `rollout status` → successfully rolled out |
+| 19:22:54~19:24:22 | 15초 간격 6회 확인: Running, Ready True, 재시작 0 유지 |
+
+- `describe`: State Running, Ready True, Restart Count 0
+- 이벤트: Scheduled·Pulled·Created·Started 각 1, `Unhealthy`(Startup probe) 2회는 포트를 열기 직전이며 반복 없음
+- 로그: kubelet의 `/api/health/live`, `/api/health/ready` 요청이 `200 OK`
+- 이전 Pod `foglio-drill-m02-5495f65f95-4dqnc` NotFound(정리됨)
+- 운영: Deployment 4개 1/1, 운영 Pod 재시작 0, `foglio-ai` Endpoints는 운영 Pod만
+
+### 정리 (사용자 승인)
+
+| 시각 | 결과 |
+|---|---|
+| 19:26:43 | 대상 확인(`kubectl kustomize` → Deployment `foglio-drill-m02` 하나) 뒤 `kubectl delete -k deploy/drills/m02-crashloop` → `deployment.apps "foglio-drill-m02" deleted` |
+| 19:26:47 | `kubectl -n foglio get deploy,rs,pods -l app.kubernetes.io/part-of=foglio-drill` → No resources found |
+
+- 운영: Deployment 4개 1/1, Pod 4개 Running 재시작 0, Argo 앱 6개 Synced / Healthy, 노드 1개
+- 실습 매니페스트 `deploy/drills/m02-crashloop/`는 정리 PR에서 지웠다.
 
 ## 정리
 

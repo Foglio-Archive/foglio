@@ -1,9 +1,0 @@
-# FGL-16 M02 실습용 격리 리소스. Argo CD Application 경로(deploy/k8s/...) 밖이라 자동으로 배포되지 않는다.
-# 적용·정리는 사용자 승인 후 B가 수동으로 한다:
-#   kubectl apply -k deploy/drills/m02-crashloop
-#   kubectl delete -k deploy/drills/m02-crashloop
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-namespace: foglio
-resources:
-- deployment.yaml

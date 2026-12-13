@@ -68,7 +68,27 @@ kubectl -n argocd patch application foglio-ai --type merge \
 - 복구 뒤 확인할 것: `foglio-ai` Synced / Healthy, Pod 템플릿 annotation이 `foglio/config-rev`만, Pod Ready·재시작 0, AI health 200, Argo 앱 6개 Synced / Healthy.
 - EKS `publicAccessCidrs`를 원래 2개로 되돌리고, `terraform plan`에 차이가 없는지 확인한다.
 
-복구 결과는 병합·Sync 뒤 이 문서에 이어서 적는다.
+### 복구 결과 (#78 병합 `4b07551`, 사용자 승인 후 수동 Sync)
+
+| 시각 | 상태 |
+|---|---|
+| 18:51:25 | 새로고침 후 OutOfSync / Healthy, revision `4b07551`, 어긋난 리소스 `Deployment/foglio-ai` |
+| 18:51:50 | `kubectl -n argocd patch application foglio-ai --type merge -p '{"operation":{"initiatedBy":{"username":"junk1901-cli"},"sync":{"revision":"4b0755101b492c0340ff2bd3744ed24d076d05c7"}}}'` |
+| 18:51:55 | Succeeded / Synced / Progressing |
+| 18:52:03 | Succeeded / Synced / Healthy |
+
+| 확인 | 결과 |
+|---|---|
+| `kubectl -n foglio rollout status deploy/foglio-ai` | successfully rolled out. generation 6 → 7, ready 1/1 |
+| Pod 템플릿·Pod annotation | `{"foglio/config-rev":"2026-12-13-openai"}` (drill-id 없음) |
+| 새 Pod | `foglio-ai-569d5bb587-xckqg` Running, 재시작 0. ReplicaSet 해시가 실습 전과 같은 `569d5bb587`이라 Pod 템플릿이 실습 전과 같아졌다 |
+| 새 Pod 이벤트 | Scheduled → Pulled → Created → Started, 경고 없음 |
+| 실습 Pod | `foglio-ai-7fdc78c8c4-kw9x7` NotFound(정리됨). 종료 중 probe 실패 이벤트 2건이 남았다 |
+| Argo 앱 6개 | 모두 Synced / Healthy. `foglio-ai` lastSyncRev `4b07551` |
+| Deployment 4개 | 모두 1/1 |
+| AI health | live 200, ready 200 |
+
+EKS `publicAccessCidrs` 되돌리기는 이어진 실습(M02)까지 끝난 뒤 따로 한다.
 
 ## 정리
 
